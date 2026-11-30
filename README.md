@@ -27,14 +27,14 @@ Without `[bots]` the command acts on the bot that received it. Protected achieve
 
 ## Build
 
-Requires the .NET 11 SDK.
+Built against ASF 6.3.11.7 (submodule pinned to that tag, net10.0, SteamKit2 3.5.0). The .NET 11 SDK can build it. When updating ASF, check out the matching tag in the submodule and its TargetFramework.
 
 ```
 git submodule update --init
 dotnet build ASFSamPlugin/ASFSamPlugin.csproj -c Release
 ```
 
-Output: `ASFSamPlugin/bin/Release/net11.0/ASFSamPlugin.dll`.
+Output: `ASFSamPlugin/bin/Release/net10.0/ASFSamPlugin.dll`.
 
 ## Install
 
