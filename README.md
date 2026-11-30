@@ -7,6 +7,7 @@
 ![.NET 10](https://img.shields.io/badge/.net-10-512bd4.svg?style=for-the-badge)
 ![ASF build: win-x64 (trimmed) safe](https://img.shields.io/badge/asf%20build-win--x64%20trimmed%20safe-green.svg?style=for-the-badge)
 ![Type: ASF plugin](https://img.shields.io/badge/type-asf%20plugin-lightgrey.svg?style=for-the-badge)
+[![License: zlib](https://img.shields.io/badge/license-zlib-blue.svg?style=for-the-badge)](LICENSE.txt)
 
 ## 📋 Overview
 
@@ -51,7 +52,7 @@ looks and behaves like the rest of ASF-ui.
    ```
    dist\ASFSamPlugin\  →  <ASF folder>\plugins\ASFSamPlugin\
    ```
-   It contains `ASFSamPlugin.dll` and the `www\` folder; both must come from the same build.
+   It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
 4. **Start ASF.** The log shows `SamPlugin 0.6.6.0 loaded` and `added a SAM link to ASF-ui's menu`.
 
@@ -135,6 +136,9 @@ After installing and the first start, the plugin folder in ASF looks like this:
 ```
 <ASF folder>\plugins\ASFSamPlugin\
 ├── ASFSamPlugin.dll        # the plugin
+├── LICENSE.txt             # zlib License
+├── THIRD-PARTY-NOTICES.md  # credits for SAM, ASF-ui and Font Awesome
+├── LICENSES\Apache-2.0.txt # license text for the ASF-ui parts
 ├── www\                    # the SAM page (index.html, app.js, style.css, icons.js, tooltip.js, asf-ui-menu.js)
 ├── schedules\              # one <bot>_<appID>.json per schedule (created on first start)
 └── asf-ui\index.html       # ASF-ui's page plus the SAM menu script (regenerated every start)
@@ -248,11 +252,29 @@ tools/package.sh
 | `docs/design.md` | ASF-ui classes and tokens the page relies on | All |
 | `dist/` | Package output (not in git) | All |
 | `CONTRIBUTING.md` | Commit message format and build steps | All |
+| `LICENSE.txt` | zlib License | All |
+| `THIRD-PARTY-NOTICES.md` | Credits and licenses for SAM, ASF-ui and Font Awesome | All |
+| `LICENSES/Apache-2.0.txt` | Apache License 2.0 text (ASF-ui) | All |
 | `README.md` | This file | All |
 
 ## 📄 License
 
-No license has been chosen for this project yet. ASF is licensed under Apache 2.0; the icons in `www/icons.js` are Font Awesome Free (CC BY 4.0).
+This project is licensed under the **zlib License**. See [LICENSE.txt](LICENSE.txt) file for details.
+
+### Third-party notices
+
+Parts of ASF-SAM come from other projects, credited in full in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md),
+which is also shipped in the plugin package:
+
+- **[Steam Achievement Manager](https://github.com/gibbed/SteamAchievementManager)** by Rick (gibbed), and
+  [hemiipatu's fork](https://github.com/hemiipatu/SteamAchievementManager): the schema parser and the scheduler
+  are ported from it (zlib License; modified)
+- **[ASF-ui](https://github.com/JustArchiNET/ASF-ui)** by JustArchiNET: the page's design tokens, component styles
+  and tooltip styles are copied and adapted from it (Apache License 2.0, see [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt))
+- **[Font Awesome Free](https://fontawesome.com)** by Fonticons, Inc.: the icons (CC BY 4.0)
+
+The plugin is built against [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm) (Apache 2.0) and
+[SteamKit2](https://github.com/SteamRE/SteamKit) (LGPL 2.1), which ASF already ships; they are not included in the package.
 
 ## 🤝 Contributing
 
@@ -265,6 +287,7 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`fe
 - [Steam Achievement Manager (hemiipatu fork)](https://github.com/hemiipatu/SteamAchievementManager)
 - [SteamKit2](https://github.com/SteamRE/SteamKit)
 - [Steam Hunters](https://steamhunters.com/)
+- [Font Awesome Free license](https://fontawesome.com/license/free)
 
 ---
 

@@ -1,5 +1,7 @@
 "use strict";
 
+// Tooltip markup and behaviour follow ASF-ui's v-tooltip (JustArchiNET/ASF-ui, Apache License 2.0).
+// See THIRD-PARTY-NOTICES.md.
 // Tooltips that look and behave like ASF-ui's (v-tooltip): the same .tooltip / .tooltip-arrow / .tooltip-inner
 // markup with x-placement, so ASF-ui's own CSS styles them on its page and SAM's copy of that CSS styles them in
 // SAM. Shown above the element (below when there's no room), centred, after ASF-ui's tooltip delay setting.

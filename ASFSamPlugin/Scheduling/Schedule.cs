@@ -1,3 +1,7 @@
+// Ported from Steam Achievement Manager (SAM.Game/ScheduleTiming.cs and ScheduleDialog.cs; gibbed's SAM and
+// hemiipatu's fork), Copyright (c) 2024 Rick (gibbed), zlib License. Altered: rewritten for ArchiSteamFarm.
+// See THIRD-PARTY-NOTICES.md.
+
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;

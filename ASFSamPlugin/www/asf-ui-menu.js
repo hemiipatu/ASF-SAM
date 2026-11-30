@@ -1,5 +1,6 @@
 "use strict";
 
+// Contains the Font Awesome Free "trophy" icon (Fonticons, Inc., CC BY 4.0). See THIRD-PARTY-NOTICES.md.
 // Loaded into ASF-ui's page by ASFSamPlugin. Adds:
 //  - a "SAM" entry in the side menu that shows the SAM page inside ASF-ui's content area (URL hash #sam)
 //  - an achievements button on every bot card that opens SAM for that bot (#sam=<bot>)
