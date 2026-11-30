@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "0.3.0.0";
+	const PAGE_VERSION = "0.3.1.0";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 
@@ -171,6 +171,12 @@
 		state.achChanges.clear();
 		state.statChanges.clear();
 		state.game = { appID, name: name || `App ${appID}`, achievements: [], stats: [] };
+		if (typeof schedule !== "undefined") {
+			schedule.view = null;
+			schedule.preview = null;
+			$("sched-url").value = "";
+			$("sched-preview-box").hidden = true;
+		}
 		showView("game");
 		selectTab("achievements");
 		$("game-name").textContent = state.game.name;
@@ -562,6 +568,8 @@
 				const json = await api(this.path());
 				const before = this.view ? this.view.Position : -1;
 				this.view = json.Result || null;
+				// Don't touch the page while the new-schedule form (and its preview) is in use
+				if (!$("sched-form").hidden) return;
 				this.renderCurrent();
 				if (this.view && this.view.Position !== before && before >= 0) reloadGame();
 			} catch { /* keep the last state */ }
@@ -581,9 +589,14 @@
 			$("sched-current").hidden = !hasSchedule;
 			$("sched-form").hidden = hasSchedule;
 			$("sched-cancel").hidden = !hasSchedule;
-			$("sched-preview-box").hidden = true;
-			this.preview = null;
-			if (hasSchedule) this.renderCurrent();
+			if (hasSchedule) {
+				this.preview = null;
+				$("sched-preview-box").hidden = true;
+				this.renderCurrent();
+			} else {
+				// Keep a loaded draft (URL, settings, preview) when the tab is redrawn
+				$("sched-preview-box").hidden = !this.preview;
+			}
 		},
 
 		renderCurrent() {
