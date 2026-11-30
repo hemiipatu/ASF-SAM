@@ -2,6 +2,8 @@
 
 > Steam Achievement Manager for ArchiSteamFarm: lock, unlock and schedule achievements and edit statistics for your ASF bots, from a page built into ASF's own web interface.
 
+<!-- Static badges while the repository is local only. Once it is on GitHub, switch to live ones like the SAM fork's
+     (issues, closed issues, CI workflow status, latest release) using https://github.com/hemiipatu/ASF-SAM. -->
 ![Version 0.6.6.0](https://img.shields.io/badge/version-0.6.6.0-blue.svg?style=for-the-badge)
 ![ASF 6.3.11.7](https://img.shields.io/badge/ASF-6.3.11.7-367fa9.svg?style=for-the-badge)
 ![.NET 10](https://img.shields.io/badge/.net-10-512bd4.svg?style=for-the-badge)
@@ -38,6 +40,9 @@ looks and behaves like the rest of ASF-ui.
 - On WSL/Linux: **ICU** (`sudo apt install libicu78` on Ubuntu 26.04), otherwise `dotnet` exits at start
 
 ## 🚀 Quick Start
+
+> 📘 For the full walkthrough (verification, updating, ASF updates, uninstalling) see the
+> **[Installation Guide](docs/INSTALLATION_GUIDE.md)**.
 
 ### Installation
 
@@ -249,7 +254,17 @@ tools/package.sh
 | `tools/check-trim.sh` | Trim check against an ASF release | Linux / WSL |
 | `tools/TrimCheck/` | Reference checker | .NET 11 |
 | `tools/extract_bundle.py` | Extracts ASF's single-file bundle | Python 3 |
+| `docs/INSTALLATION_GUIDE.md` | Installation, verification, updating and uninstallation | All |
 | `docs/design.md` | ASF-ui classes and tokens the page relies on | All |
+| `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
+| `.github/ISSUE_TEMPLATE/bug_report.yml` | Form for reporting bugs | All |
+| `.github/ISSUE_TEMPLATE/feature_request.yml` | Form for feature requests and build issues | All |
+| `.github/workflows/ci.yml` | Build, trim check, JavaScript check and package check | Linux |
+| `.github/workflows/codeql.yml` | CodeQL security analysis (C#, JavaScript, Actions) | Linux |
+| `.github/workflows/release.yml` | Versioned releases with the plugin zip | Linux |
+| `.github/workflows/issue_triage.yml` | Labels and acknowledges new bug reports | All |
+| `.github/workflows/source_health.yml` | Weekly check of the services ASF-SAM depends on | All |
+| `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
 | `dist/` | Package output (not in git) | All |
 | `CONTRIBUTING.md` | Commit message format and build steps | All |
 | `LICENSE.txt` | zlib License | All |
