@@ -1,0 +1,4 @@
+<Project>
+	<!-- Reuse ASF's pinned package versions (SteamKit2 etc.) so the plugin always compiles against what ASF ships -->
+	<Import Project="ArchiSteamFarm/Directory.Packages.props" />
+</Project>

@@ -1,0 +1,47 @@
+# ASF-SAM
+
+Proof-of-concept [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm) plugin that brings
+Steam Achievement Manager-style achievement control to ASF bots, talking to Steam over the bot's existing
+CM connection (no Steam client needed).
+
+## Commands (Master access)
+
+| Command | What it does |
+| --- | --- |
+| `samlist [bots] <appID>` | Lists the game's achievements, unlocked state, unlock time and `[protected]` flag |
+| `samunlock [bots] <appID> <apiName[,apiName...]\|all>` | Unlocks the given achievements |
+| `samlock [bots] <appID> <apiName[,apiName...]\|all>` | Locks (clears) the given achievements |
+
+Without `[bots]` the command acts on the bot that received it. Protected achievements
+(`permission & 3 != 0`, same rule as SAM) are never changed.
+
+## How it works
+
+- `UserStatsHandler` (a SteamKit2 `ClientMsgHandler`) sends `ClientGetUserStats` with
+  `schema_local_version = -1` so Steam includes the schema, and waits for `ClientGetUserStatsResponse`
+  by job id (falling back to game id).
+- `StatsSchema` parses the binary KeyValues schema (same format as SAM's `UserGameStatsSchema_<appid>.bin`),
+  ported from SAM.Game `Manager.LoadUserGameStatsSchema`.
+- Achievements are bits inside "bits" stats; lock/unlock flips the bit and sends the block's new value with
+  `ClientStoreUserStats2`, using `crc_stats` from the read, then checks `ClientStoreUserStatsResponse`.
+
+## Build
+
+Requires the .NET 11 SDK.
+
+```
+git submodule update --init
+dotnet build ASFSamPlugin/ASFSamPlugin.csproj -c Release
+```
+
+Output: `ASFSamPlugin/bin/Release/net11.0/ASFSamPlugin.dll`.
+
+## Install
+
+Copy `ASFSamPlugin.dll` into `<ASF folder>/plugins/ASFSamPlugin/` and restart ASF.
+
+## Untested assumptions
+
+- `schema_local_version = -1` makes Steam return the schema.
+- Steam accepts `ClientStoreUserStats2` while the bot is not "in game" for that app. If it rejects writes,
+  the bot may need to be playing the app (e.g. `play <bot> <appID>`) first.
