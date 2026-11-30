@@ -296,6 +296,10 @@ dialog input[type="password"] { width: 100%; }
 
 #schedules .row { cursor: pointer; }
 
+.version { text-align: center; font-size: 12px; margin: 24px 0 8px; }
+
+.version.warning { color: var(--danger); font-weight: 600; }
+
 @media (max-width: 600px) {
 	.game-head { flex-direction: column; align-items: flex-start; }
 	.game-head img { max-width: 100%; }

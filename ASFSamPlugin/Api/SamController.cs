@@ -17,6 +17,21 @@ namespace ASFSamPlugin.Api;
 public sealed class SamController : ArchiController {
 	private const string CdnBase = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/";
 
+	/// <summary>Plugin version and scheduling status, shown in the page footer.</summary>
+	[HttpGet("Info")]
+	[ProducesResponseType<GenericResponse<SamInfo>>((int) HttpStatusCode.OK)]
+	public ActionResult<GenericResponse> InfoGet() =>
+		Ok(
+			new GenericResponse<SamInfo>(
+				new SamInfo {
+					Version = typeof(SamController).Assembly.GetName().Version?.ToString() ?? "",
+					SchedulingEnabled = ScheduleManager.StoragePath != null,
+					SchedulesPath = ScheduleManager.StoragePath,
+					SchedulingError = ScheduleManager.StoragePath == null ? ScheduleManager.StartError ?? "Scheduling hasn't started." : null
+				}
+			)
+		);
+
 	/// <summary>Lists ASF bots and whether they're connected.</summary>
 	[HttpGet("Bots")]
 	[ProducesResponseType<GenericResponse<List<SamBot>>>((int) HttpStatusCode.OK)]
@@ -197,6 +212,10 @@ public sealed class SamController : ArchiController {
 	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.BadRequest)]
 	public async Task<ActionResult<GenericResponse>> SchedulePost(string botName, uint appID, [FromBody] SamScheduleRequest request) {
 		ArgumentNullException.ThrowIfNull(request);
+
+		if (ScheduleManager.StoragePath == null) {
+			return BadRequest(new GenericResponse(false, "Scheduling is disabled: " + ScheduleManager.StartError));
+		}
 
 		if (ScheduleManager.IsBusy(botName, appID)) {
 			return BadRequest(new GenericResponse(false, "The current schedule is unlocking an achievement right now, try again in a moment."));
@@ -581,4 +600,18 @@ public sealed class SamScheduleView {
 			TotalRemainingSeconds = total / TimeSpan.TicksPerSecond
 		};
 	}
+}
+
+public sealed class SamInfo {
+	[JsonInclude]
+	public bool SchedulingEnabled { get; init; }
+
+	[JsonInclude]
+	public string? SchedulingError { get; init; }
+
+	[JsonInclude]
+	public string? SchedulesPath { get; init; }
+
+	[JsonInclude]
+	public string Version { get; init; } = "";
 }

@@ -29,9 +29,34 @@ internal static class ScheduleManager {
 	private static long LastTick;
 	private static DateTime NextCheckpoint;
 
+	/// <summary>Where schedules are stored, or null when scheduling couldn't start.</summary>
+	internal static string? StoragePath => Directory;
+
+	internal static string? StartError { get; private set; }
+
 	internal static void Start(string pluginDirectory) {
-		Directory = Path.Combine(pluginDirectory, "schedules");
-		System.IO.Directory.CreateDirectory(Directory);
+		// Prefer the plugin folder; fall back to %LOCALAPPDATA% when ASF can't write there (e.g. under Program Files)
+		string[] candidates = [
+			Path.Combine(pluginDirectory, "schedules"),
+			Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ASFSamPlugin", "schedules")
+		];
+
+		foreach (string candidate in candidates) {
+			if (IsWritable(candidate)) {
+				Directory = candidate;
+
+				break;
+			}
+		}
+
+		if (Directory == null) {
+			StartError = $"No writable folder for schedules (tried {string.Join(" and ", candidates)}).";
+			ASF.ArchiLogger.LogGenericWarning("SamPlugin: scheduling disabled. " + StartError);
+
+			return;
+		}
+
+		ASF.ArchiLogger.LogGenericInfo($"SamPlugin: schedules are stored in {Directory}");
 
 		foreach (string file in System.IO.Directory.GetFiles(Directory, "*.json")) {
 			try {
@@ -270,6 +295,23 @@ internal static class ScheduleManager {
 			File.Move(temp, path, true);
 		} catch (Exception e) {
 			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't save schedule {path}: {e.Message}");
+		}
+	}
+
+	private static bool IsWritable(string directory) {
+		try {
+			System.IO.Directory.CreateDirectory(directory);
+			string probe = Path.Combine(directory, ".write-test");
+
+			using (FileStream stream = new(probe, FileMode.Create, FileAccess.Write, FileShare.None)) {
+				stream.WriteByte(0);
+			}
+
+			File.Delete(probe);
+
+			return true;
+		} catch (Exception) {
+			return false;
 		}
 	}
 

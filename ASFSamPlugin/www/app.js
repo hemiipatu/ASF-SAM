@@ -4,6 +4,8 @@
 (() => {
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
+	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
+	const PAGE_VERSION = "0.3.0.0";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 
@@ -747,7 +749,28 @@
 		$("sched-threshold").disabled = $("sched-break-minutes").disabled = !$("sched-break").checked;
 	});
 
+	async function loadInfo() {
+		try {
+			const json = await api("/Info");
+			const info = json.Result;
+			const versionLine = $("version");
+			if (info.Version !== PAGE_VERSION) {
+				versionLine.textContent = `Page ${PAGE_VERSION} doesn't match plugin DLL ${info.Version}: copy the DLL and the www folder from the same build, then restart ASF.`;
+				versionLine.classList.add("warning");
+			} else {
+				versionLine.textContent = `SAM for ASF ${info.Version}` + (info.SchedulesPath ? ` · schedules in ${info.SchedulesPath}` : "");
+			}
+			$("sched-disabled").hidden = info.SchedulingEnabled;
+			$("sched-disabled").textContent = info.SchedulingEnabled ? "" : `Scheduling is disabled: ${info.SchedulingError}`;
+		} catch (error) {
+			// Plugins older than 0.3 have no /Info endpoint
+			$("version").textContent = `Page ${PAGE_VERSION}; couldn't read the plugin version (${error.message}). Make sure the DLL is from the same build.`;
+			$("version").classList.add("warning");
+		}
+	}
+
 	async function start() {
+		loadInfo();
 		try {
 			await loadBots();
 			await loadGames();

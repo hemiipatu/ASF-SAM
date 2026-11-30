@@ -21,4 +21,14 @@
 		<!-- Web page served by ASF at /SAM; must sit in a "www" folder next to the DLL -->
 		<Content Include="www\**\*" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
+
+	<!-- The page's PAGE_VERSION and asset ?v= must match the DLL version so stale copies are detectable -->
+	<Target Name="CheckPageVersion" BeforeTargets="CoreCompile">
+		<PropertyGroup>
+			<_SamAppJs>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/www/app.js'))</_SamAppJs>
+			<_SamIndex>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/www/index.html'))</_SamIndex>
+		</PropertyGroup>
+		<Error Condition="!$(_SamAppJs.Contains('PAGE_VERSION = &quot;$(Version)&quot;'))" Text="www/app.js PAGE_VERSION must be $(Version)" />
+		<Error Condition="!$(_SamIndex.Contains('app.js?v=$(Version)')) Or !$(_SamIndex.Contains('style.css?v=$(Version)'))" Text="www/index.html asset versions must be ?v=$(Version)" />
+	</Target>
 </Project>
