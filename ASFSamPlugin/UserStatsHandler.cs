@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ArchiSteamFarm.Core;
 using SteamKit2;
 using SteamKit2.Internal;
 
@@ -66,8 +67,12 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		CMsgClientGetUserStatsResponse? response = await SendAndWait(PendingGets, request, request.SourceJobID, appID, cancellationToken).ConfigureAwait(false);
 
 		if (response == null) {
+			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: no ClientGetUserStatsResponse for app {appID} within {RequestTimeout.TotalSeconds}s");
+
 			return (null, "timed out waiting for Steam's stats response");
 		}
+
+		ASF.ArchiLogger.LogGenericDebug($"SamPlugin: app {appID} stats response: eresult={(EResult) response.eresult}, schema={response.schema?.Length ?? 0} bytes, stats={response.stats.Count}, achievementBlocks={response.achievement_blocks.Count}, crc={response.crc_stats}");
 
 		if ((EResult) response.eresult != EResult.OK) {
 			return (null, $"Steam returned {(EResult) response.eresult} (does this account own the game, and does it have achievements?)");
@@ -80,6 +85,8 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		List<AchievementDefinition>? definitions = StatsSchema.ParseAchievements(response.schema, appID);
 
 		if (definitions == null) {
+			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: could not parse {response.schema.Length}-byte schema for app {appID}");
+
 			return (null, "could not parse the stats schema");
 		}
 

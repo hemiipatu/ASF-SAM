@@ -34,7 +34,7 @@ internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient {
 	public Version Version => typeof(SamPlugin).Assembly.GetName().Version ?? throw new InvalidOperationException(nameof(Version));
 
 	public Task OnLoaded() {
-		ASF.ArchiLogger.LogGenericInfo($"{Name} {Version} loaded. Commands: samlist, samunlock, samlock.");
+		ASF.ArchiLogger.LogGenericInfo($"{Name} {Version} loaded. Commands: samhelp, samlist, samunlock, samlock.");
 
 		return Task.CompletedTask;
 	}
@@ -64,11 +64,33 @@ internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient {
 		ArgumentNullException.ThrowIfNull(bot);
 		ArgumentNullException.ThrowIfNull(args);
 
+		try {
+			return await HandleCommand(bot, access, args, steamID).ConfigureAwait(false);
+		} catch (Exception e) {
+			// If any plugin throws, ASF drops every plugin's reply and answers "Unknown command!", so never let exceptions escape
+			bot.ArchiLogger.LogGenericException(e);
+
+			return bot.Commands.FormatBotResponse($"{nameof(SamPlugin)} error: {e.GetType().Name}: {e.Message}");
+		}
+	}
+
+	private async Task<string?> HandleCommand(Bot bot, EAccess access, string[] args, ulong steamID) {
+
 		if (args.Length == 0) {
 			return null;
 		}
 
 		string command = args[0].ToUpperInvariant();
+
+		if (command == "SAMHELP") {
+			return bot.Commands.FormatBotResponse(
+				$"{Name} {Version}" + Environment.NewLine +
+				"samlist [bots] <appID> - list achievements ([x] = unlocked)" + Environment.NewLine +
+				"samunlock [bots] <appID> <apiName[,apiName...]|all> - unlock" + Environment.NewLine +
+				"samlock [bots] <appID> <apiName[,apiName...]|all> - lock" + Environment.NewLine +
+				"Protected achievements are never changed."
+			);
+		}
 
 		if (command is not ("SAMLIST" or "SAMUNLOCK" or "SAMLOCK")) {
 			return null;
@@ -117,9 +139,24 @@ internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient {
 	private static async Task<string?> Execute(Bot bot, EAccess access, uint appID, string command, string? selection) {
 		// Changing account data is a Master-level action, same as ASF's own account-modifying commands
 		if (access < EAccess.Master) {
+			bot.ArchiLogger.LogGenericDebug($"SamPlugin: {command} ignored, access {access} is below Master");
+
 			return null;
 		}
 
+		bot.ArchiLogger.LogGenericInfo($"SamPlugin: {command} app {appID}{(selection != null ? $" {selection}" : "")}");
+
+		try {
+			return await ExecuteCore(bot, appID, command, selection).ConfigureAwait(false);
+		} catch (Exception e) {
+			// Surface failures instead of letting ASF swallow them as an empty reply
+			bot.ArchiLogger.LogGenericException(e);
+
+			return bot.Commands.FormatBotResponse($"{command} failed: {e.GetType().Name}: {e.Message}");
+		}
+	}
+
+	private static async Task<string?> ExecuteCore(Bot bot, uint appID, string command, string? selection) {
 		if (!bot.IsConnectedAndLoggedOn) {
 			return bot.Commands.FormatBotResponse("Bot is not connected.");
 		}
