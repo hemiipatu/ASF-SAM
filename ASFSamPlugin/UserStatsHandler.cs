@@ -104,13 +104,12 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 		foreach (AchievementDefinition definition in schema.Achievements) {
 			uint mask = 1U << definition.Bit;
-			bool unlocked = statValues.TryGetValue(definition.StatId, out uint value) && ((value & mask) != 0);
-			DateTime? unlockedAt = null;
+			uint unlockTime = unlockTimes.TryGetValue(definition.StatId, out List<uint>? times) && (definition.Bit < times.Count) ? times[definition.Bit] : 0;
 
-			if (unlockTimes.TryGetValue(definition.StatId, out List<uint>? times) && (definition.Bit < times.Count) && (times[definition.Bit] != 0)) {
-				unlocked = true;
-				unlockedAt = DateTimeOffset.FromUnixTimeSeconds(times[definition.Bit]).UtcDateTime;
-			}
+			// The bit in the block's stat value is the source of truth: Steam keeps the old unlock_time after an
+			// achievement is locked again, so unlock_time is only used when the block has no stat value at all
+			bool unlocked = statValues.TryGetValue(definition.StatId, out uint value) ? (value & mask) != 0 : unlockTime != 0;
+			DateTime? unlockedAt = unlocked && (unlockTime != 0) ? DateTimeOffset.FromUnixTimeSeconds(unlockTime).UtcDateTime : null;
 
 			achievements.Add(new AchievementState(definition, unlocked, unlockedAt));
 		}

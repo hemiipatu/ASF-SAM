@@ -38,6 +38,7 @@
 
 		const response = await fetch(`${API}${path}`, {
 			method: options.method || "GET",
+			cache: "no-store",
 			headers,
 			body: options.body !== undefined ? JSON.stringify(options.body) : undefined
 		});
@@ -101,6 +102,11 @@
 	}
 
 	const headerImage = (appID) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${appID}/header.jpg`;
+
+	const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+	// Steam can take a moment before a read reflects a write we just made
+	const SETTLE_MS = 1500;
 
 	function busy(on) {
 		document.body.style.cursor = on ? "progress" : "";
@@ -334,6 +340,7 @@
 		try {
 			const json = await api(`/${encodeURIComponent(state.bot)}/Games/${state.game.appID}`, { method: "POST", body });
 			toast(json.Message || "Saved.");
+			await sleep(SETTLE_MS);
 		} catch (error) {
 			toast(error.message, true);
 		} finally {
@@ -356,6 +363,7 @@
 					body: { IncludeAchievements: $("reset-achievements").checked }
 				});
 				toast(json.Message || "Reset done.");
+				await sleep(SETTLE_MS);
 			} catch (error) {
 				toast(error.message, true);
 			} finally {
