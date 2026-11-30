@@ -199,13 +199,47 @@
 		if (location.href !== lastUrl) {
 			lastUrl = location.href;
 			sync();
-		} else if (samTarget()) {
-			position(); // cheap; catches sidebar/boxed animations and footer changes
 		}
 	}, 250);
 
-	window.addEventListener("resize", position);
-	document.addEventListener("transitionend", position, true);
+	// Idle safety net for layout changes we didn't hear about (frame-by-frame tracking handles animations)
+	setInterval(() => {
+		if (samTarget() && !tracking) position();
+	}, 1000);
+
+	// Follow ASF-ui's own animations frame by frame (the side menu slides over .3s), so the SAM view moves
+	// together with the navigation instead of jumping after it
+	let trackUntil = 0;
+	let tracking = false;
+	function track(ms) {
+		if (!samTarget()) return;
+		trackUntil = Math.max(trackUntil, performance.now() + ms);
+		if (tracking) return;
+		tracking = true;
+		const step = () => {
+			position();
+			if (performance.now() < trackUntil) {
+				requestAnimationFrame(step);
+			} else {
+				tracking = false;
+			}
+		};
+		requestAnimationFrame(step);
+	}
+
+	window.addEventListener("resize", () => track(100));
+	document.addEventListener("transitionrun", () => track(700), true);
+	document.addEventListener("transitionend", () => track(50), true);
+	// Navigation toggle, boxed layout and theme change switch classes on ASF-ui's root before animating
+	// (ignore our own frame and tooltips, or moving the frame would keep re-triggering this)
+	new MutationObserver((mutations) => {
+		for (const mutation of mutations) {
+			const target = mutation.target;
+			if (target.id === EMBED_ID || (target.closest && target.closest(`#${EMBED_ID}, .sam-tooltip`))) continue;
+			track(700);
+			return;
+		}
+	}).observe(document.body, { attributes: true, attributeFilter: ["class", "style"], subtree: true });
 	if (typeof ResizeObserver === "function") {
 		new ResizeObserver(position).observe(document.documentElement);
 	}

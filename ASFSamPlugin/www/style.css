@@ -136,6 +136,9 @@ body {
 .sam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5em; }
 
 .card {
+	contain: layout paint;
+	content-visibility: auto;
+	contain-intrinsic-size: auto 160px;
 	display: flex;
 	flex-direction: column;
 	text-align: left;
@@ -203,6 +206,10 @@ body {
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 
 .row {
+	/* Cheap relayout while ASF-ui's navigation animates the frame's width */
+	contain: layout paint;
+	content-visibility: auto;
+	contain-intrinsic-size: auto 64px;
 	display: flex;
 	gap: .75em;
 	align-items: center;
