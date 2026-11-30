@@ -43,8 +43,8 @@ API (under ASF's IPC auth): `GET /Api/SAM/Bots`, `GET /Api/SAM/{bot}/Games`, `GE
 ASF-ui has no plugin menu hook, so on every start the plugin copies ASF's own `www/index.html` with one extra
 `<script src="/SAM/asf-ui-menu.js">` into `plugins/ASFSamPlugin/asf-ui/` (or `%LOCALAPPDATA%\ASFSamPlugin\asf-ui`)
 and serves that copy at `/`. The script adds a **SAM** entry to the side menu. Only `index.html` is overridden,
-and it is regenerated from the current ASF-ui each start, so ASF updates keep working. To remove the link,
-delete the `asf-ui` folder... it is recreated on start, so remove the plugin to undo it permanently.
+and it is regenerated from the current ASF-ui each start, so ASF updates keep working. Removing the plugin removes the link; if the `%LOCALAPPDATA%` fallback was used,
+delete that `asf-ui` folder too.
 
 ## How it works
 
