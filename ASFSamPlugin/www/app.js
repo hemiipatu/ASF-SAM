@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "0.6.1.0";
+	const PAGE_VERSION = "0.6.2.0";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	// ASF-ui keeps its settings in the same origin's localStorage, JSON encoded, under "asf-ui:<key>"
@@ -322,8 +322,26 @@
 		renderPending();
 	}
 
+	// Counts on the filter segments, and how many shown rows each bulk action would change (0 disables it)
+	function renderToolbar(list) {
+		const all = state.game ? state.game.achievements : [];
+		const unlocked = all.filter((achievement) => desiredUnlocked(achievement)).length;
+		$("count-all").textContent = all.length;
+		$("count-locked").textContent = all.length - unlocked;
+		$("count-unlocked").textContent = unlocked;
+
+		const editable = list.filter((achievement) => !achievement.Protected);
+		const toLock = editable.filter((achievement) => desiredUnlocked(achievement)).length;
+		const toUnlock = editable.length - toLock;
+		for (const [id, count] of [["lock", toLock], ["invert", editable.length], ["unlock", toUnlock]]) {
+			$(`n-${id}`).textContent = count;
+			$(id === "invert" ? "invert" : `${id}-all`).disabled = count === 0;
+		}
+	}
+
 	function renderAchievements() {
 		const list = shownAchievements();
+		renderToolbar(list);
 
 		if (list.length === 0) {
 			$("achievements").replaceChildren(el("li", { class: "muted" }, state.game.achievements.length ? "Nothing matches the filter." : "This game has no achievements."));
@@ -560,7 +578,10 @@
 	for (const chip of document.querySelectorAll(".chip")) {
 		chip.addEventListener("click", () => {
 			state.achFilter = chip.dataset.filter;
-			for (const other of document.querySelectorAll(".chip")) other.classList.toggle("active", other === chip);
+			for (const other of document.querySelectorAll(".chip")) {
+				other.classList.toggle("active", other === chip);
+				other.setAttribute("aria-pressed", String(other === chip));
+			}
 			renderAchievements();
 		});
 	}

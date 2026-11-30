@@ -121,7 +121,9 @@ body {
 
 .icon { display: inline-flex; width: 1em; height: 1em; }
 .icon svg { width: 1em; height: 1em; fill: currentColor; }
-.button .icon + *, .button .icon:not(:last-child) { margin-right: .4em; }
+/* Space between an icon and its label (labels are text nodes, so space the icon itself) */
+.button > .icon, .chip > .icon, .sam-ghost > .icon, .tab > .icon { margin-right: .45em; }
+.button.icon-only > .icon, #back > .icon { margin-right: 0; }
 
 .sam-header { display: flex; align-items: center; gap: .75em; flex-wrap: wrap; }
 .sam-title { margin: 0; flex: 1; text-align: left; font-size: 1.4em; }
@@ -163,7 +165,36 @@ body {
 .sam-toolbar { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; margin-bottom: 1em; }
 .sam-filter { flex: 1; min-width: 10em; width: auto; height: 2.2em; }
 /* Filter bar: buttons and the filter box share one height */
-.sam-toolbar .button--small { min-height: 2.2em; }
+
+/* Show filter: segmented control */
+.sam-segmented { display: inline-flex; border: 1px solid var(--color-border); border-radius: .1875em; overflow: hidden; }
+.sam-count { display: inline-block; min-width: 1.6em; margin-left: .45em; padding: 0 .4em; border-radius: 1em; font-size: .8em; line-height: 1.5; text-align: center; background: rgba(127, 127, 127, .2); }
+.sam-count:empty { display: none; }
+.chip.active .sam-count, .sam-ghost:hover:not(:disabled) .sam-count { background: rgba(255, 255, 255, .25); }
+.sam-segmented .chip {
+	display: inline-flex; align-items: center; height: 2.2em; padding: 0 .9em; margin: 0;
+	border: 0; border-right: 1px solid var(--color-border); background: transparent; color: inherit;
+	font: inherit; font-size: .9375em; cursor: pointer; transition: background .2s, color .2s;
+}
+.sam-segmented .chip:last-child { border-right: 0; }
+.sam-segmented .chip:hover { background: var(--color-background); }
+.sam-segmented .chip.active { background: var(--color-theme); color: #fff; }
+
+/* Bulk actions: outlined buttons that fill on hover, like a secondary ASF-ui action */
+.sam-bulk { display: inline-flex; align-items: center; gap: .4em; flex-wrap: wrap; }
+.sam-bulk__label { font-size: .85em; color: var(--color-text-dark); margin-right: .1em; }
+.sam-ghost {
+	display: inline-flex; align-items: center; height: 2.2em; padding: 0 .9em; margin: 0;
+	border: 1px solid var(--color-button-default); border-radius: .1875em; background: transparent; color: inherit;
+	font: inherit; font-size: .9375em; cursor: pointer; transition: background .2s, color .2s, border-color .2s;
+}
+.sam-ghost:disabled { opacity: .45; cursor: not-allowed; }
+.sam-ghost:hover:not(:disabled) { background: var(--color-button-default); border-color: var(--color-button-default); color: #fff; }
+.sam-ghost--confirm { border-color: var(--color-theme); color: var(--color-theme); }
+.sam-ghost--confirm:hover:not(:disabled) { background: var(--color-theme); border-color: var(--color-theme); color: #fff; }
+.app--dark-mode .sam-ghost { border-color: var(--color-text-dark); }
+.app--dark-mode .sam-ghost--confirm { border-color: var(--color-theme-light); color: var(--color-theme-light); }
+.sam-segmented .chip:focus-visible, .sam-ghost:focus-visible { outline: 2px solid var(--color-theme); outline-offset: -2px; }
 
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 

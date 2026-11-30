@@ -6,8 +6,8 @@
 	<title>ASF | SAM</title>
 	<!-- Same web font as ASF-ui -->
 	<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600" rel="stylesheet">
-	<link rel="stylesheet" href="style.css?v=0.6.1.0">
-	<script src="icons.js?v=0.6.1.0"></script>
+	<link rel="stylesheet" href="style.css?v=0.6.2.0">
+	<script src="icons.js?v=0.6.2.0"></script>
 </head>
 <body>
 	<main class="main-container">
@@ -20,7 +20,7 @@
 				<select id="bot" class="form-item__input sam-select" title="Bot"></select>
 				<div class="button-group">
 					<button id="open-schedules" class="button" type="button" title="All schedules"><span class="icon" data-icon="clock"></span><span class="sam-label">Schedules</span></button>
-					<button id="refresh" class="button" type="button" title="Refresh"><span class="icon" data-icon="rotate-right"></span></button>
+					<button id="refresh" class="button icon-only" type="button" title="Refresh"><span class="icon" data-icon="rotate-right"></span></button>
 				</div>
 				<a id="home-asf" class="button button--link" href="/" title="Back to ASF's web interface">ASF</a>
 			</div>
@@ -56,16 +56,17 @@
 
 			<div id="tab-achievements" class="container">
 				<div class="sam-toolbar">
-					<div class="button-group" role="group" aria-label="Show">
-						<button type="button" class="button button--small chip active" data-filter="all">All</button>
-						<button type="button" class="button button--small chip" data-filter="locked">Locked</button>
-						<button type="button" class="button button--small chip" data-filter="unlocked">Unlocked</button>
+					<div class="sam-segmented" role="group" aria-label="Show">
+						<button type="button" class="chip active" data-filter="all" aria-pressed="true">All<span class="sam-count" id="count-all"></span></button>
+						<button type="button" class="chip" data-filter="locked" aria-pressed="false"><span class="icon" data-icon="lock"></span>Locked<span class="sam-count" id="count-locked"></span></button>
+						<button type="button" class="chip" data-filter="unlocked" aria-pressed="false"><span class="icon" data-icon="key"></span>Unlocked<span class="sam-count" id="count-unlocked"></span></button>
 					</div>
 					<input id="ach-search" class="form-item__input sam-filter" type="search" placeholder="Filter achievements" autocomplete="off">
-					<div class="button-group">
-						<button id="lock-all" type="button" class="button button--small"><span class="icon" data-icon="lock"></span>Lock shown</button>
-						<button id="invert" type="button" class="button button--small"><span class="icon" data-icon="rotate-left"></span>Invert shown</button>
-						<button id="unlock-all" type="button" class="button button--small"><span class="icon" data-icon="key"></span>Unlock shown</button>
+					<div class="sam-bulk" role="group" aria-label="Change all shown achievements">
+						<span class="sam-bulk__label">Shown:</span>
+						<button id="lock-all" type="button" class="sam-ghost" title="Lock every achievement shown in the list below"><span class="icon" data-icon="lock"></span>Lock<span class="sam-count" id="n-lock"></span></button>
+						<button id="invert" type="button" class="sam-ghost" title="Flip every achievement shown in the list below"><span class="icon" data-icon="rotate-left"></span>Invert<span class="sam-count" id="n-invert"></span></button>
+						<button id="unlock-all" type="button" class="sam-ghost sam-ghost--confirm" title="Unlock every achievement shown in the list below"><span class="icon" data-icon="key"></span>Unlock<span class="sam-count" id="n-unlock"></span></button>
 					</div>
 				</div>
 				<ul id="achievements" class="list"></ul>
@@ -214,6 +215,6 @@
 
 	<div id="toast" class="sam-toast" role="status" aria-live="polite" hidden></div>
 
-	<script src="app.js?v=0.6.1.0"></script>
+	<script src="app.js?v=0.6.2.0"></script>
 </body>
 </html>
