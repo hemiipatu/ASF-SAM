@@ -30,13 +30,13 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 		switch (packetMsg.MsgType) {
 			case EMsg.ClientGetUserStatsResponse: {
-				ClientMsgProtobuf<CMsgClientGetUserStatsResponse> response = new(packetMsg, SteamKitProtobuf.Model);
+				ClientMsgProtobuf<CMsgClientGetUserStatsResponse> response = new(packetMsg);
 				Complete(PendingGets, packetMsg.TargetJobID, response.Body.game_id, response.Body);
 
 				break;
 			}
 			case EMsg.ClientStoreUserStatsResponse: {
-				ClientMsgProtobuf<CMsgClientStoreUserStatsResponse> response = new(packetMsg, SteamKitProtobuf.Model);
+				ClientMsgProtobuf<CMsgClientStoreUserStatsResponse> response = new(packetMsg);
 				Complete(PendingStores, packetMsg.TargetJobID, response.Body.game_id, response.Body);
 
 				break;
@@ -51,7 +51,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 			return (null, "bot is not connected");
 		}
 
-		ClientMsgProtobuf<CMsgClientGetUserStats> request = new(EMsg.ClientGetUserStats, SteamKitProtobuf.Model) {
+		ClientMsgProtobuf<CMsgClientGetUserStats> request = new(EMsg.ClientGetUserStats) {
 			SourceJobID = Client.GetNextJobID(),
 			Body = {
 				game_id = appID,
@@ -153,7 +153,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 			ulong botSteamID = Client.SteamID.ConvertToUInt64();
 
-			ClientMsgProtobuf<CMsgClientStoreUserStats2> request = new(EMsg.ClientStoreUserStats2, SteamKitProtobuf.Model) {
+			ClientMsgProtobuf<CMsgClientStoreUserStats2> request = new(EMsg.ClientStoreUserStats2) {
 				SourceJobID = Client.GetNextJobID(),
 				Body = {
 					game_id = appID,

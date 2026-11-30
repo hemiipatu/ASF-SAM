@@ -24,7 +24,7 @@ namespace ASFSamPlugin;
 ///     samlock [bots] &lt;appID&gt; &lt;apiName[,apiName...]|all&gt;
 /// </summary>
 [Export(typeof(IPlugin))]
-internal sealed class SamPlugin : IBot, IBotCommand, IBotSteamClient {
+internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient {
 	private static readonly ConcurrentDictionary<Bot, UserStatsHandler> Handlers = new();
 
 	[JsonInclude]
@@ -33,15 +33,15 @@ internal sealed class SamPlugin : IBot, IBotCommand, IBotSteamClient {
 	[JsonInclude]
 	public Version Version => typeof(SamPlugin).Assembly.GetName().Version ?? throw new InvalidOperationException(nameof(Version));
 
-	public Task OnLoaded(CancellationToken cancellationToken = default) {
+	public Task OnLoaded() {
 		ASF.ArchiLogger.LogGenericInfo($"{Name} {Version} loaded. Commands: samlist, samunlock, samlock.");
 
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotInit(Bot bot, CancellationToken cancellationToken = default) => Task.CompletedTask;
+	public Task OnBotInit(Bot bot) => Task.CompletedTask;
 
-	public Task OnBotDestroy(Bot bot, CancellationToken cancellationToken = default) {
+	public Task OnBotDestroy(Bot bot) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		Handlers.TryRemove(bot, out _);
@@ -49,9 +49,9 @@ internal sealed class SamPlugin : IBot, IBotCommand, IBotSteamClient {
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotSteamCallbacksInit(Bot bot, CallbackManager callbackManager, CancellationToken cancellationToken = default) => Task.CompletedTask;
+	public Task OnBotSteamCallbacksInit(Bot bot, CallbackManager callbackManager) => Task.CompletedTask;
 
-	public Task<IReadOnlyCollection<ClientMsgHandler>?> OnBotSteamHandlersInit(Bot bot, CancellationToken cancellationToken = default) {
+	public Task<IReadOnlyCollection<ClientMsgHandler>?> OnBotSteamHandlersInit(Bot bot) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		UserStatsHandler handler = new();
@@ -60,7 +60,7 @@ internal sealed class SamPlugin : IBot, IBotCommand, IBotSteamClient {
 		return Task.FromResult<IReadOnlyCollection<ClientMsgHandler>?>([handler]);
 	}
 
-	public async Task<string?> OnBotCommand(Bot bot, EBotUserAccess access, string message, string[] args, ulong steamID = 0, CancellationToken cancellationToken = default) {
+	public async Task<string?> OnBotCommand(Bot bot, EAccess access, string message, string[] args, ulong steamID = 0) {
 		ArgumentNullException.ThrowIfNull(bot);
 		ArgumentNullException.ThrowIfNull(args);
 
@@ -98,25 +98,25 @@ internal sealed class SamPlugin : IBot, IBotCommand, IBotSteamClient {
 		string? selection = isList ? null : rest[1];
 
 		if (botNames == null) {
-			return await Execute(bot, access, appID, command, selection, cancellationToken).ConfigureAwait(false);
+			return await Execute(bot, access, appID, command, selection).ConfigureAwait(false);
 		}
 
 		HashSet<Bot>? bots = Bot.GetBots(botNames);
 
 		if ((bots == null) || (bots.Count == 0)) {
-			return access >= EBotUserAccess.Owner ? Commands.FormatStaticResponse($"Couldn't find any bot named {botNames}.") : null;
+			return access >= EAccess.Owner ? Commands.FormatStaticResponse($"Couldn't find any bot named {botNames}.") : null;
 		}
 
-		IList<string?> results = await Utilities.InParallel(bots.Select(target => Execute(target, Commands.GetProxyAccess(target, access, steamID), appID, command, selection, cancellationToken))).ConfigureAwait(false);
+		IList<string?> results = await Utilities.InParallel(bots.Select(target => Execute(target, Commands.GetProxyAccess(target, access, steamID), appID, command, selection))).ConfigureAwait(false);
 
 		List<string> responses = [.. results.Where(static result => !string.IsNullOrEmpty(result)).Select(static result => result!)];
 
 		return responses.Count > 0 ? string.Join(Environment.NewLine, responses) : null;
 	}
 
-	private static async Task<string?> Execute(Bot bot, EBotUserAccess access, uint appID, string command, string? selection, CancellationToken cancellationToken) {
+	private static async Task<string?> Execute(Bot bot, EAccess access, uint appID, string command, string? selection) {
 		// Changing account data is a Master-level action, same as ASF's own account-modifying commands
-		if (access < EBotUserAccess.Master) {
+		if (access < EAccess.Master) {
 			return null;
 		}
 
@@ -130,7 +130,7 @@ internal sealed class SamPlugin : IBot, IBotCommand, IBotSteamClient {
 
 		switch (command) {
 			case "SAMLIST": {
-				(GameStats? stats, string? error) = await handler.GetStats(appID, cancellationToken).ConfigureAwait(false);
+				(GameStats? stats, string? error) = await handler.GetStats(appID).ConfigureAwait(false);
 
 				if (stats == null) {
 					return bot.Commands.FormatBotResponse($"Failed to read stats for {appID}: {error}");
@@ -170,7 +170,7 @@ internal sealed class SamPlugin : IBot, IBotCommand, IBotSteamClient {
 				bool all = string.Equals(selection, "all", StringComparison.OrdinalIgnoreCase);
 				HashSet<string> names = new(selection.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.OrdinalIgnoreCase);
 
-				string result = await handler.SetAchievements(appID, achievement => all || names.Contains(achievement.Definition.ApiName), command == "SAMUNLOCK", cancellationToken).ConfigureAwait(false);
+				string result = await handler.SetAchievements(appID, achievement => all || names.Contains(achievement.Definition.ApiName), command == "SAMUNLOCK").ConfigureAwait(false);
 
 				return bot.Commands.FormatBotResponse(result);
 			}
