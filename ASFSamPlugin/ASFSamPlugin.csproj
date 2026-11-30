@@ -16,4 +16,9 @@
 	<ItemGroup>
 		<ProjectReference Include="..\ArchiSteamFarm\ArchiSteamFarm\ArchiSteamFarm.csproj" ExcludeAssets="all" Private="false" />
 	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Web page served by ASF at /SAM; must sit in a "www" folder next to the DLL -->
+		<Content Include="www\**\*" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
 </Project>

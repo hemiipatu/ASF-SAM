@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Composition;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -24,11 +25,18 @@ namespace ASFSamPlugin;
 ///     samlock [bots] &lt;appID&gt; &lt;apiName[,apiName...]|all&gt;
 /// </summary>
 [Export(typeof(IPlugin))]
-internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient {
+internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient, IWebInterface {
 	private static readonly ConcurrentDictionary<Bot, UserStatsHandler> Handlers = new();
 
 	[JsonInclude]
 	public string Name => nameof(SamPlugin);
+
+	/// <summary>Static web page shipped next to the DLL in the "www" folder.</summary>
+	public string PhysicalPath => "www";
+
+	/// <summary>The page is served at http://&lt;asf&gt;:1242/SAM/</summary>
+	[JsonInclude]
+	public string WebPath => "/SAM";
 
 	[JsonInclude]
 	public Version Version => typeof(SamPlugin).Assembly.GetName().Version ?? throw new InvalidOperationException(nameof(Version));
@@ -40,6 +48,8 @@ internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient {
 	}
 
 	public Task OnBotInit(Bot bot) => Task.CompletedTask;
+
+	internal static bool TryGetHandler(Bot bot, [NotNullWhen(true)] out UserStatsHandler? handler) => Handlers.TryGetValue(bot, out handler);
 
 	public Task OnBotDestroy(Bot bot) {
 		ArgumentNullException.ThrowIfNull(bot);

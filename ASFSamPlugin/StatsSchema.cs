@@ -7,10 +7,29 @@ using SteamKit2;
 namespace ASFSamPlugin;
 
 /// <summary>One achievement from the game's stats schema. Achievements are single bits inside a "bits" stat.</summary>
-internal sealed record AchievementDefinition(string ApiName, string DisplayName, uint StatId, int Bit, int Permission, bool Hidden) {
+internal sealed record AchievementDefinition(string ApiName, string DisplayName, string Description, string Icon, string IconGray, uint StatId, int Bit, int Permission, bool Hidden) {
 	/// <summary>Same rule as SAM: permission bits 1|2 mean the achievement is protected (set by game server / official only).</summary>
 	internal bool IsProtected => (Permission & 3) != 0;
 }
+
+internal enum StatKind : byte {
+	Integer = 1,
+	Float = 2,
+	AverageRate = 3
+}
+
+/// <summary>One integer/float stat from the schema. Values travel as raw 32-bit words: ints as two's complement, floats as IEEE bits.</summary>
+internal sealed record StatDefinition(string Name, string DisplayName, uint StatId, StatKind Kind, double MinValue, double MaxValue, double DefaultValue, double MaxChange, bool IncrementOnly, int Permission) {
+	internal bool IsProtected => (Permission & 3) != 0;
+
+	internal bool IsInteger => Kind == StatKind.Integer;
+
+	internal double Decode(uint raw) => IsInteger ? unchecked((int) raw) : BitConverter.UInt32BitsToSingle(raw);
+
+	internal uint Encode(double value) => IsInteger ? unchecked((uint) (int) value) : BitConverter.SingleToUInt32Bits((float) value);
+}
+
+internal sealed record ParsedSchema(List<AchievementDefinition> Achievements, List<StatDefinition> Stats);
 
 /// <summary>Port of SAM.Game Manager.LoadUserGameStatsSchema, reading the binary KeyValues schema Steam returns in CMsgClientGetUserStatsResponse.schema (same format as UserGameStatsSchema_&lt;appid&gt;.bin).</summary>
 internal static class StatsSchema {
@@ -18,7 +37,7 @@ internal static class StatsSchema {
 	private const int TypeAchievements = 4;
 	private const int TypeGroupAchievements = 5;
 
-	internal static List<AchievementDefinition>? ParseAchievements(byte[] schema, uint appID) {
+	internal static ParsedSchema? Parse(byte[] schema, uint appID) {
 		ArgumentNullException.ThrowIfNull(schema);
 
 		if (schema.Length == 0) {
@@ -39,14 +58,11 @@ internal static class StatsSchema {
 			return null;
 		}
 
-		List<AchievementDefinition> result = [];
+		List<AchievementDefinition> result = new();
+		List<StatDefinition> statDefinitions = new();
 
 		foreach (KeyValue stat in stats.Children) {
 			int type = ParseType(stat);
-
-			if (type is not (TypeAchievements or TypeGroupAchievements)) {
-				continue;
-			}
 
 			// The stat's key is its numeric stat ID; fall back to an "id" child if present
 			if (!uint.TryParse(stat.Name, NumberStyles.None, CultureInfo.InvariantCulture, out uint statID)) {
@@ -58,6 +74,37 @@ internal static class StatsSchema {
 			}
 
 			int statPermission = stat["permission"].AsInteger();
+
+			if (type is (int) StatKind.Integer or (int) StatKind.Float or (int) StatKind.AverageRate) {
+				string name = stat["name"].AsString() ?? "";
+
+				if (name.Length == 0) {
+					continue;
+				}
+
+				bool isInteger = type == (int) StatKind.Integer;
+
+				statDefinitions.Add(
+					new StatDefinition(
+						name,
+						GetLocalized(stat["display"]["name"], name),
+						statID,
+						(StatKind) type,
+						isInteger ? stat["min"].AsInteger(int.MinValue) : stat["min"].AsFloat(float.MinValue),
+						isInteger ? stat["max"].AsInteger(int.MaxValue) : stat["max"].AsFloat(float.MaxValue),
+						isInteger ? stat["default"].AsInteger() : stat["default"].AsFloat(),
+						isInteger ? stat["maxchange"].AsInteger() : stat["maxchange"].AsFloat(),
+						stat["incrementonly"].AsBoolean(),
+						statPermission
+					)
+				);
+
+				continue;
+			}
+
+			if (type is not (TypeAchievements or TypeGroupAchievements)) {
+				continue;
+			}
 
 			foreach (KeyValue bits in stat.Children) {
 				if (!string.Equals(bits.Name, "bits", StringComparison.OrdinalIgnoreCase)) {
@@ -85,6 +132,9 @@ internal static class StatsSchema {
 						new AchievementDefinition(
 							apiName,
 							GetLocalized(display["name"], apiName),
+							GetLocalized(display["desc"], ""),
+							display["icon"].AsString() ?? "",
+							display["icon_gray"].AsString() ?? "",
 							statID,
 							bitIndex,
 							bit["permission"].AsInteger() | statPermission,
@@ -95,7 +145,7 @@ internal static class StatsSchema {
 			}
 		}
 
-		return result;
+		return new ParsedSchema(result, statDefinitions);
 	}
 
 	private static KeyValue? FindStatsNode(KeyValue root, uint appID) {

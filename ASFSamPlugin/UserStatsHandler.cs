@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,7 +14,13 @@ namespace ASFSamPlugin;
 /// <summary>Current achievement state of one game for the bot's account.</summary>
 internal sealed record AchievementState(AchievementDefinition Definition, bool Unlocked, DateTime? UnlockedAt);
 
-internal sealed record GameStats(uint AppID, uint CrcStats, IReadOnlyDictionary<uint, uint> StatValues, IReadOnlyList<AchievementState> Achievements);
+/// <summary>Current value of one integer/float stat.</summary>
+internal sealed record StatState(StatDefinition Definition, double Value);
+
+internal sealed record GameStats(uint AppID, uint CrcStats, IReadOnlyDictionary<uint, uint> StatValues, IReadOnlyList<AchievementState> Achievements, IReadOnlyList<StatState> Stats);
+
+/// <summary>Outcome of a write. Message is human readable; Success is false when nothing (or not everything) was stored.</summary>
+internal sealed record WriteResult(bool Success, string Message);
 
 /// <summary>SteamKit2 handler that reads and writes user stats over the CM connection, the same messages the Steam client sends for a running game.</summary>
 internal sealed class UserStatsHandler : ClientMsgHandler {
@@ -82,9 +89,9 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 			return (null, "Steam did not include the stats schema");
 		}
 
-		List<AchievementDefinition>? definitions = StatsSchema.ParseAchievements(response.schema, appID);
+		ParsedSchema? schema = StatsSchema.Parse(response.schema, appID);
 
-		if (definitions == null) {
+		if (schema == null) {
 			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: could not parse {response.schema.Length}-byte schema for app {appID}");
 
 			return (null, "could not parse the stats schema");
@@ -93,9 +100,9 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		Dictionary<uint, uint> statValues = response.stats.GroupBy(static stat => stat.stat_id).ToDictionary(static group => group.Key, static group => group.Last().stat_value);
 		Dictionary<uint, List<uint>> unlockTimes = response.achievement_blocks.GroupBy(static block => block.achievement_id).ToDictionary(static group => group.Key, static group => group.Last().unlock_time);
 
-		List<AchievementState> achievements = new(definitions.Count);
+		List<AchievementState> achievements = new(schema.Achievements.Count);
 
-		foreach (AchievementDefinition definition in definitions) {
+		foreach (AchievementDefinition definition in schema.Achievements) {
 			uint mask = 1U << definition.Bit;
 			bool unlocked = statValues.TryGetValue(definition.StatId, out uint value) && ((value & mask) != 0);
 			DateTime? unlockedAt = null;
@@ -108,10 +115,16 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 			achievements.Add(new AchievementState(definition, unlocked, unlockedAt));
 		}
 
-		return (new GameStats(appID, response.crc_stats, statValues, achievements), null);
+		List<StatState> stats = new(schema.Stats.Count);
+
+		foreach (StatDefinition definition in schema.Stats) {
+			stats.Add(new StatState(definition, statValues.TryGetValue(definition.StatId, out uint raw) ? definition.Decode(raw) : definition.DefaultValue));
+		}
+
+		return (new GameStats(appID, response.crc_stats, statValues, achievements, stats), null);
 	}
 
-	/// <summary>Sets (unlock = true) or clears (unlock = false) the given achievements. Protected achievements must already be filtered out by the caller.</summary>
+	/// <summary>Sets (unlock = true) or clears (unlock = false) the achievements matched by the selector. Protected ones are skipped.</summary>
 	internal async Task<string> SetAchievements(uint appID, Func<AchievementState, bool> selector, bool unlock, CancellationToken cancellationToken = default) {
 		ArgumentOutOfRangeException.ThrowIfZero(appID);
 		ArgumentNullException.ThrowIfNull(selector);
@@ -125,76 +138,262 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 				return $"Failed to read stats: {error}";
 			}
 
-			List<AchievementState> selected = stats.Achievements.Where(selector).ToList();
+			Dictionary<string, bool> changes = new(StringComparer.OrdinalIgnoreCase);
 
-			if (selected.Count == 0) {
+			foreach (AchievementState achievement in stats.Achievements) {
+				if (selector(achievement)) {
+					changes[achievement.Definition.ApiName] = unlock;
+				}
+			}
+
+			if (changes.Count == 0) {
 				return "No matching achievements.";
 			}
 
-			List<string> skippedProtected = selected.Where(static achievement => achievement.Definition.IsProtected).Select(static achievement => achievement.Definition.ApiName).ToList();
-			List<AchievementState> toChange = selected.Where(achievement => !achievement.Definition.IsProtected && (achievement.Unlocked != unlock)).ToList();
+			WriteResult result = await ApplyLocked(stats, changes, null, cancellationToken).ConfigureAwait(false);
 
-			string protectedNote = skippedProtected.Count > 0 ? $" Skipped {skippedProtected.Count} protected: {string.Join(", ", skippedProtected)}." : "";
+			return result.Message;
+		} finally {
+			WriteLock.Release();
+		}
+	}
 
-			if (toChange.Count == 0) {
-				return $"Nothing to change.{protectedNote}";
+	/// <summary>Applies achievement (apiName -> unlocked) and stat (name -> value) changes in one ClientStoreUserStats2 call.</summary>
+	internal async Task<WriteResult> Apply(uint appID, IReadOnlyDictionary<string, bool>? achievementChanges, IReadOnlyDictionary<string, double>? statChanges, CancellationToken cancellationToken = default) {
+		ArgumentOutOfRangeException.ThrowIfZero(appID);
+
+		await WriteLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+		try {
+			(GameStats? stats, string? error) = await GetStats(appID, cancellationToken).ConfigureAwait(false);
+
+			if (stats == null) {
+				return new WriteResult(false, $"Failed to read stats: {error}");
 			}
 
-			// Achievements are bits of a "bits" stat: change the bits, then send each changed block's new value
-			Dictionary<uint, uint> newValues = new();
+			return await ApplyLocked(stats, achievementChanges, statChanges, cancellationToken).ConfigureAwait(false);
+		} finally {
+			WriteLock.Release();
+		}
+	}
 
-			foreach (AchievementState achievement in toChange) {
+	/// <summary>Like SAM's reset: every non-protected stat goes back to its default and, optionally, every non-protected achievement is locked. Sent with explicit_reset.</summary>
+	internal async Task<WriteResult> Reset(uint appID, bool includeAchievements, CancellationToken cancellationToken = default) {
+		ArgumentOutOfRangeException.ThrowIfZero(appID);
+
+		await WriteLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+		try {
+			(GameStats? stats, string? error) = await GetStats(appID, cancellationToken).ConfigureAwait(false);
+
+			if (stats == null) {
+				return new WriteResult(false, $"Failed to read stats: {error}");
+			}
+
+			// Send every known stat block: defaults for unprotected ones, current values for protected ones, so the reset can't touch protected data
+			Dictionary<uint, uint> values = new();
+			int statsReset = 0;
+			int achievementsLocked = 0;
+
+			foreach (StatState stat in stats.Stats) {
+				uint current = stats.StatValues.TryGetValue(stat.Definition.StatId, out uint raw) ? raw : stat.Definition.Encode(stat.Definition.DefaultValue);
+
+				if (stat.Definition.IsProtected) {
+					values[stat.Definition.StatId] = current;
+
+					continue;
+				}
+
+				uint reset = stat.Definition.Encode(stat.Definition.DefaultValue);
+
+				if (reset != current) {
+					statsReset++;
+				}
+
+				values[stat.Definition.StatId] = reset;
+			}
+
+			foreach (AchievementState achievement in stats.Achievements) {
 				uint statID = achievement.Definition.StatId;
 
-				if (!newValues.TryGetValue(statID, out uint value)) {
+				if (!values.TryGetValue(statID, out uint value)) {
+					value = stats.StatValues.TryGetValue(statID, out uint current) ? current : 0;
+				}
+
+				if (includeAchievements && !achievement.Definition.IsProtected && achievement.Unlocked) {
+					value &= ~(1U << achievement.Definition.Bit);
+					achievementsLocked++;
+				}
+
+				values[statID] = value;
+			}
+
+			WriteResult stored = await Store(stats, values, true, cancellationToken).ConfigureAwait(false);
+
+			return stored.Success ? new WriteResult(true, $"Reset {statsReset} stat(s){(includeAchievements ? $" and locked {achievementsLocked} achievement(s)" : "")}.") : stored;
+		} finally {
+			WriteLock.Release();
+		}
+	}
+
+	private async Task<WriteResult> ApplyLocked(GameStats stats, IReadOnlyDictionary<string, bool>? achievementChanges, IReadOnlyDictionary<string, double>? statChanges, CancellationToken cancellationToken) {
+		Dictionary<uint, uint> values = new();
+		List<string> changed = new();
+		List<string> problems = new();
+
+		if (achievementChanges != null) {
+			Dictionary<string, AchievementState> byName = new(StringComparer.OrdinalIgnoreCase);
+
+			foreach (AchievementState achievement in stats.Achievements) {
+				byName[achievement.Definition.ApiName] = achievement;
+			}
+
+			foreach (KeyValuePair<string, bool> change in achievementChanges) {
+				if (!byName.TryGetValue(change.Key, out AchievementState? achievement)) {
+					problems.Add($"unknown achievement {change.Key}");
+
+					continue;
+				}
+
+				if (achievement.Unlocked == change.Value) {
+					continue;
+				}
+
+				if (achievement.Definition.IsProtected) {
+					problems.Add($"{change.Key} is protected");
+
+					continue;
+				}
+
+				uint statID = achievement.Definition.StatId;
+
+				if (!values.TryGetValue(statID, out uint value)) {
 					value = stats.StatValues.TryGetValue(statID, out uint current) ? current : 0;
 				}
 
 				uint mask = 1U << achievement.Definition.Bit;
-				newValues[statID] = unlock ? value | mask : value & ~mask;
+				values[statID] = change.Value ? value | mask : value & ~mask;
+				changed.Add((change.Value ? "unlocked " : "locked ") + achievement.Definition.ApiName);
 			}
-
-			if ((Client == null) || !Client.IsConnected || (Client.SteamID == null)) {
-				return "Bot is not connected.";
-			}
-
-			ulong botSteamID = Client.SteamID.ConvertToUInt64();
-
-			ClientMsgProtobuf<CMsgClientStoreUserStats2> request = new(EMsg.ClientStoreUserStats2) {
-				SourceJobID = Client.GetNextJobID(),
-				Body = {
-					game_id = appID,
-					settor_steam_id = botSteamID,
-					settee_steam_id = botSteamID,
-					crc_stats = stats.CrcStats,
-					explicit_reset = false
-				}
-			};
-
-			foreach ((uint statID, uint value) in newValues) {
-				request.Body.stats.Add(new CMsgClientStoreUserStats2.Stats { stat_id = statID, stat_value = value });
-			}
-
-			CMsgClientStoreUserStatsResponse? response = await SendAndWait(PendingStores, request, request.SourceJobID, appID, cancellationToken).ConfigureAwait(false);
-
-			if (response == null) {
-				return $"Timed out waiting for Steam to confirm the write.{protectedNote}";
-			}
-
-			if ((EResult) response.eresult != EResult.OK) {
-				return $"Steam rejected the write: {(EResult) response.eresult}{(response.stats_out_of_date ? " (stats out of date, try again)" : "")}.{protectedNote}";
-			}
-
-			if (response.stats_failed_validation.Count > 0) {
-				return $"Steam reverted {response.stats_failed_validation.Count} stat block(s) during validation (ids: {string.Join(", ", response.stats_failed_validation.Select(static stat => stat.stat_id))}).{protectedNote}";
-			}
-
-			string verb = unlock ? "Unlocked" : "Locked";
-
-			return $"{verb} {toChange.Count}: {string.Join(", ", toChange.Select(static achievement => achievement.Definition.ApiName))}.{protectedNote}";
-		} finally {
-			WriteLock.Release();
 		}
+
+		if (statChanges != null) {
+			Dictionary<string, StatState> byName = new(StringComparer.OrdinalIgnoreCase);
+
+			foreach (StatState stat in stats.Stats) {
+				byName[stat.Definition.Name] = stat;
+			}
+
+			foreach (KeyValuePair<string, double> change in statChanges) {
+				if (!byName.TryGetValue(change.Key, out StatState? stat)) {
+					problems.Add($"unknown stat {change.Key}");
+
+					continue;
+				}
+
+				string? invalid = ValidateStat(stat, change.Value);
+
+				if (invalid != null) {
+					problems.Add(invalid);
+
+					continue;
+				}
+
+				uint raw = stat.Definition.Encode(change.Value);
+
+				if (stats.StatValues.TryGetValue(stat.Definition.StatId, out uint currentRaw) ? currentRaw == raw : raw == stat.Definition.Encode(stat.Definition.DefaultValue)) {
+					continue;
+				}
+
+				values[stat.Definition.StatId] = raw;
+				changed.Add($"{stat.Definition.Name}={stat.Definition.Decode(raw).ToString(CultureInfo.InvariantCulture)}");
+			}
+		}
+
+		string problemNote = problems.Count > 0 ? $" Skipped: {string.Join("; ", problems)}." : "";
+
+		if (values.Count == 0) {
+			return new WriteResult(problems.Count == 0, $"Nothing to change.{problemNote}");
+		}
+
+		WriteResult stored = await Store(stats, values, false, cancellationToken).ConfigureAwait(false);
+
+		if (!stored.Success) {
+			return new WriteResult(false, stored.Message + problemNote);
+		}
+
+		return new WriteResult(problems.Count == 0, $"Done: {string.Join(", ", changed)}.{problemNote}");
+	}
+
+	internal static string? ValidateStat(StatState stat, double value) {
+		StatDefinition definition = stat.Definition;
+
+		if (definition.IsProtected) {
+			return $"{definition.Name} is protected";
+		}
+
+		if (double.IsNaN(value) || double.IsInfinity(value)) {
+			return $"{definition.Name}: not a number";
+		}
+
+		if (definition.IsInteger && (Math.Floor(value) != value)) {
+			return $"{definition.Name} must be a whole number";
+		}
+
+		if ((value < definition.MinValue) || (value > definition.MaxValue)) {
+			return $"{definition.Name} must be between {definition.MinValue.ToString(CultureInfo.InvariantCulture)} and {definition.MaxValue.ToString(CultureInfo.InvariantCulture)}";
+		}
+
+		if (definition.IncrementOnly && (value < stat.Value)) {
+			return $"{definition.Name} is increment-only (current {stat.Value.ToString(CultureInfo.InvariantCulture)})";
+		}
+
+		return null;
+	}
+
+	private async Task<WriteResult> Store(GameStats stats, Dictionary<uint, uint> values, bool explicitReset, CancellationToken cancellationToken) {
+		if ((Client == null) || !Client.IsConnected || (Client.SteamID == null)) {
+			return new WriteResult(false, "Bot is not connected.");
+		}
+
+		ulong botSteamID = Client.SteamID.ConvertToUInt64();
+
+		ClientMsgProtobuf<CMsgClientStoreUserStats2> request = new(EMsg.ClientStoreUserStats2) {
+			SourceJobID = Client.GetNextJobID(),
+			Body = {
+				game_id = stats.AppID,
+				settor_steam_id = botSteamID,
+				settee_steam_id = botSteamID,
+				crc_stats = stats.CrcStats,
+				explicit_reset = explicitReset
+			}
+		};
+
+		foreach (KeyValuePair<uint, uint> value in values) {
+			request.Body.stats.Add(new CMsgClientStoreUserStats2.Stats { stat_id = value.Key, stat_value = value.Value });
+		}
+
+		CMsgClientStoreUserStatsResponse? response = await SendAndWait(PendingStores, request, request.SourceJobID, stats.AppID, cancellationToken).ConfigureAwait(false);
+
+		if (response == null) {
+			return new WriteResult(false, "Timed out waiting for Steam to confirm the write.");
+		}
+
+		if ((EResult) response.eresult != EResult.OK) {
+			return new WriteResult(false, $"Steam rejected the write: {(EResult) response.eresult}{(response.stats_out_of_date ? " (stats out of date, try again)" : "")}.");
+		}
+
+		if (response.stats_failed_validation.Count > 0) {
+			List<string> ids = new();
+
+			foreach (CMsgClientStoreUserStatsResponse.Stats_Failed_Validation failed in response.stats_failed_validation) {
+				ids.Add(failed.stat_id.ToString(CultureInfo.InvariantCulture));
+			}
+
+			return new WriteResult(false, $"Steam reverted {ids.Count} stat block(s) during validation (ids: {string.Join(", ", ids)}).");
+		}
+
+		return new WriteResult(true, "OK");
 	}
 
 	private static void Complete<T>(ConcurrentDictionary<ulong, (ulong GameID, TaskCompletionSource<T> Tcs)> pending, JobID targetJobID, ulong gameID, T body) {

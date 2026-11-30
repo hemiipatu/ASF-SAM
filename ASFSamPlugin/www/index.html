@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="color-scheme" content="light dark">
+	<title>SAM for ASF</title>
+	<link rel="stylesheet" href="style.css">
+</head>
+<body>
+	<header class="bar">
+		<button id="back" class="icon-btn" type="button" title="Back to games" hidden>&larr;</button>
+		<h1 id="title">SAM for ASF</h1>
+		<div class="bar-right">
+			<label class="sr" for="bot">Bot</label>
+			<select id="bot" title="Bot"></select>
+			<button id="refresh" class="icon-btn" type="button" title="Refresh">&#x21bb;</button>
+		</div>
+	</header>
+
+	<main>
+		<!-- Games list -->
+		<section id="games-view">
+			<div class="toolbar">
+				<input id="game-search" type="search" placeholder="Search games or type an AppID" autocomplete="off">
+				<button id="open-appid" type="button" class="btn" hidden>Open AppID</button>
+			</div>
+			<p id="games-status" class="muted"></p>
+			<div id="games" class="grid"></div>
+		</section>
+
+		<!-- One game -->
+		<section id="game-view" hidden>
+			<div class="game-head">
+				<img id="game-logo" alt="" width="230" height="107">
+				<div>
+					<h2 id="game-name"></h2>
+					<p id="game-summary" class="muted"></p>
+				</div>
+			</div>
+
+			<nav class="tabs" role="tablist">
+				<button type="button" role="tab" class="tab active" data-tab="achievements">Achievements</button>
+				<button type="button" role="tab" class="tab" data-tab="stats">Stats</button>
+			</nav>
+
+			<div id="tab-achievements">
+				<div class="toolbar wrap">
+					<div class="chips" role="group" aria-label="Show">
+						<button type="button" class="chip active" data-filter="all">All</button>
+						<button type="button" class="chip" data-filter="locked">Locked</button>
+						<button type="button" class="chip" data-filter="unlocked">Unlocked</button>
+					</div>
+					<input id="ach-search" type="search" placeholder="Filter achievements" autocomplete="off">
+					<div class="btn-group">
+						<button id="lock-all" type="button" class="btn">Lock shown</button>
+						<button id="invert" type="button" class="btn">Invert shown</button>
+						<button id="unlock-all" type="button" class="btn">Unlock shown</button>
+					</div>
+				</div>
+				<ul id="achievements" class="list"></ul>
+			</div>
+
+			<div id="tab-stats" hidden>
+				<label class="warn">
+					<input id="stats-ack" type="checkbox">
+					I understand that editing stats can break game progress, and Steam may reject or revert values the game doesn't expect.
+				</label>
+				<ul id="stats" class="list"></ul>
+			</div>
+		</section>
+	</main>
+
+	<footer id="actions" class="actions" hidden>
+		<button id="reset" type="button" class="btn danger">Reset&hellip;</button>
+		<span id="pending" class="muted"></span>
+		<button id="discard" type="button" class="btn">Discard</button>
+		<button id="commit" type="button" class="btn primary">Commit changes</button>
+	</footer>
+
+	<dialog id="password-dialog">
+		<form method="dialog">
+			<h3>IPC password</h3>
+			<p class="muted">ASF asks for its IPC password. It's stored in this browser only.</p>
+			<input id="password" type="password" autocomplete="current-password" required>
+			<div class="dialog-buttons">
+				<button value="cancel" type="submit" class="btn" formnovalidate>Cancel</button>
+				<button value="ok" type="submit" class="btn primary">Sign in</button>
+			</div>
+		</form>
+	</dialog>
+
+	<dialog id="reset-dialog">
+		<form method="dialog">
+			<h3>Reset <span id="reset-game"></span>?</h3>
+			<p>All unprotected stats go back to their defaults. This can't be undone.</p>
+			<label><input id="reset-achievements" type="checkbox"> Also lock all unprotected achievements</label>
+			<div class="dialog-buttons">
+				<button value="cancel" type="submit" class="btn">Cancel</button>
+				<button value="ok" type="submit" class="btn danger">Reset</button>
+			</div>
+		</form>
+	</dialog>
+
+	<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+	<script src="app.js"></script>
+</body>
+</html>

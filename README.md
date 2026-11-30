@@ -15,6 +15,19 @@ CM connection (no Steam client needed).
 Without `[bots]` the command acts on the bot that received it. Protected achievements
 (`permission & 3 != 0`, same rule as SAM) are never changed.
 
+## Web page
+
+Open `http://<asf-host>:1242/SAM/` (ASF's IPC address). Pick a bot, search its games, open one, then tick
+achievements on/off (All/Locked/Unlocked filter, Lock/Invert/Unlock shown) and press **Commit changes**.
+The Stats tab edits integer/float stats after a confirmation tick. **Reset** puts unprotected stats back to
+their defaults and can also lock all unprotected achievements. Protected entries are read-only.
+
+If ASF has an IPC password, the page asks for it once and keeps it in that browser.
+
+API (under ASF's IPC auth): `GET /Api/SAM/Bots`, `GET /Api/SAM/{bot}/Games`, `GET /Api/SAM/{bot}/Games/{appID}`,
+`POST /Api/SAM/{bot}/Games/{appID}` with `{"Achievements": {"API_NAME": true}, "Stats": {"stat": 5}}`,
+`POST /Api/SAM/{bot}/Games/{appID}/Reset` with `{"IncludeAchievements": false}`.
+
 ## How it works
 
 - `UserStatsHandler` (a SteamKit2 `ClientMsgHandler`) sends `ClientGetUserStats` with
@@ -38,7 +51,7 @@ Output: `ASFSamPlugin/bin/Release/net10.0/ASFSamPlugin.dll`.
 
 ## Install
 
-Copy `ASFSamPlugin.dll` into `<ASF folder>/plugins/ASFSamPlugin/` and restart ASF.
+Copy `ASFSamPlugin.dll` **and the `www` folder** from the build output into `<ASF folder>/plugins/ASFSamPlugin/` and restart ASF.
 
 ## Trimmed ASF builds (win-x64 etc.)
 
