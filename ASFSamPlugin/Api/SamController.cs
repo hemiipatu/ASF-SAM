@@ -25,6 +25,7 @@ public sealed class SamController : ArchiController {
 			new GenericResponse<SamInfo>(
 				new SamInfo {
 					Version = typeof(SamController).Assembly.GetName().Version?.ToString() ?? "",
+					AsfUiIntegrated = AsfUiMenu.Integrated,
 					SchedulingEnabled = ScheduleManager.StoragePath != null,
 					SchedulesPath = ScheduleManager.StoragePath,
 					SchedulingError = ScheduleManager.StoragePath == null ? ScheduleManager.StartError ?? "Scheduling hasn't started." : null
@@ -603,6 +604,9 @@ public sealed class SamScheduleView {
 }
 
 public sealed class SamInfo {
+	[JsonInclude]
+	public bool AsfUiIntegrated { get; init; }
+
 	[JsonInclude]
 	public bool SchedulingEnabled { get; init; }
 

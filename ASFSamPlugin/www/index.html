@@ -1,71 +1,78 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="theme-blue">
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<meta name="color-scheme" content="light dark">
-	<title>SAM for ASF</title>
-	<link rel="stylesheet" href="style.css?v=0.5.0.0">
+	<title>ASF | SAM</title>
+	<!-- Same web font as ASF-ui -->
+	<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600" rel="stylesheet">
+	<link rel="stylesheet" href="style.css?v=0.6.0.0">
+	<script src="icons.js?v=0.6.0.0"></script>
 </head>
 <body>
-	<header class="bar">
-		<button id="back" class="icon-btn" type="button" title="Back to games" hidden>&larr;</button>
-		<h1 id="title">SAM for ASF</h1>
-		<div class="bar-right">
-			<label class="sr" for="bot">Bot</label>
-			<select id="bot" title="Bot"></select>
-			<a id="home-asf" class="btn" href="/" title="Back to ASF's web interface">ASF</a>
-			<button id="open-schedules" class="btn" type="button" title="All schedules">Schedules</button>
-			<button id="refresh" class="icon-btn" type="button" title="Refresh">&#x21bb;</button>
+	<main class="main-container">
+		<!-- Page header, like an ASF-ui page title + toolbar -->
+		<div class="container sam-header">
+			<button id="back" class="button button--small button--link" type="button" title="Back" hidden><span class="icon" data-icon="chevron-left"></span></button>
+			<h2 id="title" class="title sam-title">SAM</h2>
+			<div class="sam-header__tools">
+				<label class="sr" for="bot">Bot</label>
+				<select id="bot" class="form-item__input sam-select" title="Bot"></select>
+				<div class="button-group">
+					<button id="open-schedules" class="button" type="button" title="All schedules"><span class="icon" data-icon="clock"></span><span class="sam-label">Schedules</span></button>
+					<button id="refresh" class="button" type="button" title="Refresh"><span class="icon" data-icon="rotate-right"></span></button>
+				</div>
+				<a id="home-asf" class="button button--link" href="/" title="Back to ASF's web interface">ASF</a>
+			</div>
 		</div>
-	</header>
 
-	<main>
 		<!-- Games list -->
 		<section id="games-view">
-			<div class="toolbar">
-				<input id="game-search" type="search" placeholder="Search games or type an AppID" autocomplete="off">
-				<button id="open-appid" type="button" class="btn" hidden>Open AppID</button>
+			<div class="container">
+				<div class="form-item sam-inline">
+					<input id="game-search" class="form-item__input" type="search" placeholder="Search games or type an AppID" autocomplete="off">
+					<button id="open-appid" type="button" class="button button--confirm" hidden>Open AppID</button>
+				</div>
+				<h3 id="games-status" class="subtitle sam-muted"></h3>
+				<div id="games" class="sam-grid"></div>
 			</div>
-			<p id="games-status" class="muted"></p>
-			<div id="games" class="grid"></div>
 		</section>
 
 		<!-- One game -->
 		<section id="game-view" hidden>
-			<div class="game-head">
+			<div class="container sam-game-head">
 				<img id="game-logo" alt="" width="230" height="107">
 				<div>
-					<h2 id="game-name"></h2>
-					<p id="game-summary" class="muted"></p>
+					<h2 id="game-name" class="sam-game-name"></h2>
+					<p id="game-summary" class="form-item__description"></p>
 				</div>
 			</div>
 
-			<nav class="tabs" role="tablist">
-				<button type="button" role="tab" class="tab active" data-tab="achievements">Achievements</button>
-				<button type="button" role="tab" class="tab" data-tab="stats">Stats</button>
-				<button type="button" role="tab" class="tab" data-tab="schedule">Schedule</button>
-			</nav>
+			<div class="button-group sam-tabs" role="tablist">
+				<button type="button" role="tab" class="button tab active" data-tab="achievements"><span class="icon" data-icon="circle-check"></span>Achievements</button>
+				<button type="button" role="tab" class="button tab" data-tab="stats"><span class="icon" data-icon="gamepad"></span>Stats</button>
+				<button type="button" role="tab" class="button tab" data-tab="schedule"><span class="icon" data-icon="clock"></span>Schedule</button>
+			</div>
 
-			<div id="tab-achievements">
-				<div class="toolbar wrap">
-					<div class="chips" role="group" aria-label="Show">
-						<button type="button" class="chip active" data-filter="all">All</button>
-						<button type="button" class="chip" data-filter="locked">Locked</button>
-						<button type="button" class="chip" data-filter="unlocked">Unlocked</button>
+			<div id="tab-achievements" class="container">
+				<div class="sam-toolbar">
+					<div class="button-group" role="group" aria-label="Show">
+						<button type="button" class="button button--small chip active" data-filter="all">All</button>
+						<button type="button" class="button button--small chip" data-filter="locked">Locked</button>
+						<button type="button" class="button button--small chip" data-filter="unlocked">Unlocked</button>
 					</div>
-					<input id="ach-search" type="search" placeholder="Filter achievements" autocomplete="off">
-					<div class="btn-group">
-						<button id="lock-all" type="button" class="btn">Lock shown</button>
-						<button id="invert" type="button" class="btn">Invert shown</button>
-						<button id="unlock-all" type="button" class="btn">Unlock shown</button>
+					<input id="ach-search" class="form-item__input sam-filter" type="search" placeholder="Filter achievements" autocomplete="off">
+					<div class="button-group">
+						<button id="lock-all" type="button" class="button button--small"><span class="icon" data-icon="lock"></span>Lock shown</button>
+						<button id="invert" type="button" class="button button--small"><span class="icon" data-icon="rotate-left"></span>Invert shown</button>
+						<button id="unlock-all" type="button" class="button button--small"><span class="icon" data-icon="key"></span>Unlock shown</button>
 					</div>
 				</div>
 				<ul id="achievements" class="list"></ul>
 			</div>
 
-			<div id="tab-stats" hidden>
-				<label class="warn">
+			<div id="tab-stats" class="container" hidden>
+				<label class="form-item__confirmation sam-warn">
 					<input id="stats-ack" type="checkbox">
 					I understand that editing stats can break game progress, and Steam may reject or revert values the game doesn't expect.
 				</label>
@@ -73,64 +80,73 @@
 			</div>
 
 			<div id="tab-schedule" hidden>
-				<p id="sched-disabled" class="panel error-text" hidden></p>
+				<p id="sched-disabled" class="container form-item__error" hidden></p>
+
 				<!-- Existing schedule -->
 				<div id="sched-current" hidden>
-					<div class="panel">
+					<div class="container">
 						<div class="sched-head">
 							<div>
 								<div class="name" id="sched-state"></div>
-								<div class="muted" id="sched-source"></div>
+								<div class="form-item__description" id="sched-source"></div>
 							</div>
-							<div class="btn-group">
-								<button id="sched-resume" type="button" class="btn primary">Start / resume</button>
-								<button id="sched-pause" type="button" class="btn">Pause</button>
-								<button id="sched-new" type="button" class="btn">New schedule</button>
-								<button id="sched-delete" type="button" class="btn danger">Delete</button>
+							<div class="form-item__buttons">
+								<button id="sched-resume" type="button" class="button button--confirm"><span class="icon" data-icon="play"></span>Start / resume</button>
+								<button id="sched-pause" type="button" class="button"><span class="icon" data-icon="pause"></span>Pause</button>
+								<button id="sched-new" type="button" class="button"><span class="icon" data-icon="plus"></span>New schedule</button>
+								<button id="sched-delete" type="button" class="button button--cancel"><span class="icon" data-icon="trash"></span>Delete</button>
 							</div>
 						</div>
 						<div class="progress"><div id="sched-bar"></div></div>
 						<p id="sched-next"></p>
-						<p id="sched-error" class="error-text" hidden></p>
+						<p id="sched-error" class="form-item__error" hidden></p>
 					</div>
-					<ol id="sched-items" class="list"></ol>
-					<details id="sched-excluded-box" class="muted">
-						<summary id="sched-excluded-title"></summary>
-						<ul id="sched-excluded"></ul>
-					</details>
+					<div class="container">
+						<h3 class="subtitle">Unlock order</h3>
+						<ol id="sched-items" class="list"></ol>
+						<details id="sched-excluded-box" class="form-item__description">
+							<summary id="sched-excluded-title"></summary>
+							<ul id="sched-excluded"></ul>
+						</details>
+					</div>
 				</div>
 
 				<!-- New schedule -->
 				<div id="sched-form" hidden>
-					<div class="panel">
-						<p class="muted">Copy another player's unlock order and timing. The first achievement unlocks right away, the rest follow the gaps between that player's unlocks. Achievements you already have and protected ones are skipped.</p>
-						<label class="field">Player profile URL
-							<input id="sched-url" type="url" placeholder="https://steamcommunity.com/id/name or https://steamhunters.com/profiles/7656…" autocomplete="off">
-						</label>
-						<div class="settings">
-							<label><input id="sched-break" type="checkbox" checked> Treat gaps longer than</label>
-							<input id="sched-threshold" type="number" min="0.1" max="8760" step="0.1" value="6"> <span>hours as a break of</span>
-							<input id="sched-break-minutes" type="number" min="0" max="10080" step="1" value="10"> <span>minutes</span>
+					<div class="container">
+						<h3 class="subtitle">New schedule</h3>
+						<p class="form-item__description">Copy another player's unlock order and timing. The first achievement unlocks right away, the rest follow the gaps between that player's unlocks. Achievements this bot already has and protected ones are skipped.</p>
+						<div class="form-item">
+							<label class="form-item__label" for="sched-url">Player profile URL</label>
+							<input id="sched-url" class="form-item__input" type="url" placeholder="https://steamcommunity.com/id/name or https://steamhunters.com/profiles/7656…" autocomplete="off">
 						</div>
-						<div class="settings">
+						<div class="form-item sam-settings">
+							<label class="sam-check"><input id="sched-break" type="checkbox" checked> Treat gaps longer than</label>
+							<input id="sched-threshold" class="form-item__input sam-number" type="number" min="0.1" max="8760" step="0.1" value="6"> <span>hours as a break of</span>
+							<input id="sched-break-minutes" class="form-item__input sam-number" type="number" min="0" max="10080" step="1" value="10"> <span>minutes</span>
+						</div>
+						<div class="form-item sam-settings">
 							<label for="sched-speed">Speed up other gaps &times;</label>
-							<input id="sched-speed" type="number" min="1" max="1000" step="0.1" value="1">
+							<input id="sched-speed" class="form-item__input sam-number" type="number" min="1" max="1000" step="0.1" value="1">
 						</div>
-						<div class="btn-group">
-							<button id="sched-preview" type="button" class="btn primary">Load player</button>
-							<button id="sched-cancel" type="button" class="btn" hidden>Cancel</button>
+						<div class="form-item__buttons">
+							<button id="sched-preview" type="button" class="button button--confirm">Load player</button>
+							<button id="sched-cancel" type="button" class="button" hidden>Cancel</button>
 						</div>
 					</div>
 					<div id="sched-preview-box" hidden>
-						<div class="panel">
+						<div class="container">
 							<div class="name" id="sched-preview-title"></div>
-							<p class="muted" id="sched-preview-summary"></p>
-							<div class="btn-group">
-								<button id="sched-start" type="button" class="btn primary">Save &amp; start</button>
-								<button id="sched-save" type="button" class="btn">Save paused</button>
+							<p class="form-item__description" id="sched-preview-summary"></p>
+							<div class="form-item__buttons">
+								<button id="sched-start" type="button" class="button button--confirm"><span class="icon" data-icon="play"></span>Save &amp; start</button>
+								<button id="sched-save" type="button" class="button">Save paused</button>
 							</div>
 						</div>
-						<ol id="sched-preview-items" class="list"></ol>
+						<div class="container">
+							<h3 class="subtitle">Preview</h3>
+							<ol id="sched-preview-items" class="list"></ol>
+						</div>
 					</div>
 				</div>
 			</div>
@@ -138,47 +154,48 @@
 
 		<!-- All schedules -->
 		<section id="schedules-view" hidden>
-			<h2>Schedules</h2>
-			<p class="muted">Schedules run inside ASF. Time only counts while a schedule is running and its bot is online.</p>
-			<ul id="schedules" class="list"></ul>
+			<div class="container">
+				<h3 class="subtitle">Schedules run inside ASF. Time only counts while a schedule is running and its bot is online.</h3>
+				<ul id="schedules" class="list"></ul>
+			</div>
 		</section>
+
+		<p id="version" class="version"></p>
 	</main>
 
 	<footer id="actions" class="actions" hidden>
-		<button id="reset" type="button" class="btn danger">Reset&hellip;</button>
-		<span id="pending" class="muted"></span>
-		<button id="discard" type="button" class="btn">Discard</button>
-		<button id="commit" type="button" class="btn primary">Commit changes</button>
+		<button id="reset" type="button" class="button button--cancel"><span class="icon" data-icon="rotate-left"></span>Reset&hellip;</button>
+		<span id="pending" class="sam-muted"></span>
+		<button id="discard" type="button" class="button">Discard</button>
+		<button id="commit" type="button" class="button button--confirm">Commit changes</button>
 	</footer>
 
 	<dialog id="password-dialog">
 		<form method="dialog">
-			<h3>IPC password</h3>
-			<p class="muted">ASF asks for its IPC password. It's stored in this browser only.</p>
-			<input id="password" type="password" autocomplete="current-password" required>
-			<div class="dialog-buttons">
-				<button value="cancel" type="submit" class="btn" formnovalidate>Cancel</button>
-				<button value="ok" type="submit" class="btn primary">Sign in</button>
+			<h3 class="subtitle">IPC password</h3>
+			<p class="form-item__description">ASF asks for its IPC password. It's stored in this browser only.</p>
+			<input id="password" class="form-item__input" type="password" autocomplete="current-password" required>
+			<div class="form-item__buttons sam-dialog-buttons">
+				<button value="cancel" type="submit" class="button" formnovalidate>Cancel</button>
+				<button value="ok" type="submit" class="button button--confirm">Sign in</button>
 			</div>
 		</form>
 	</dialog>
 
 	<dialog id="reset-dialog">
 		<form method="dialog">
-			<h3>Reset <span id="reset-game"></span>?</h3>
+			<h3 class="subtitle">Reset <span id="reset-game"></span>?</h3>
 			<p>All unprotected stats go back to their defaults. This can't be undone.</p>
-			<label><input id="reset-achievements" type="checkbox"> Also lock all unprotected achievements</label>
-			<div class="dialog-buttons">
-				<button value="cancel" type="submit" class="btn">Cancel</button>
-				<button value="ok" type="submit" class="btn danger">Reset</button>
+			<label class="sam-check"><input id="reset-achievements" type="checkbox"> Also lock all unprotected achievements</label>
+			<div class="form-item__buttons sam-dialog-buttons">
+				<button value="cancel" type="submit" class="button">Cancel</button>
+				<button value="ok" type="submit" class="button button--cancel">Reset</button>
 			</div>
 		</form>
 	</dialog>
 
-	<p id="version" class="version muted"></p>
+	<div id="toast" class="sam-toast" role="status" aria-live="polite" hidden></div>
 
-	<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-
-	<script src="app.js?v=0.5.0.0"></script>
+	<script src="app.js?v=0.6.0.0"></script>
 </body>
 </html>

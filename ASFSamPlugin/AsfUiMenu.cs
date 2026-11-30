@@ -21,6 +21,9 @@ internal sealed class AsfUiMenu : IWebInterface {
 
 	private static string? GeneratedDirectory;
 
+	/// <summary>True when ASF-ui is being served with the SAM menu script (so /SAM/ can open inside ASF-ui).</summary>
+	internal static bool Integrated => GeneratedDirectory != null;
+
 	[JsonInclude]
 	public string Name => "SamPlugin ASF-ui menu";
 

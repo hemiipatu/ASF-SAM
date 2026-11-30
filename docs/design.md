@@ -1,0 +1,55 @@
+# SAM page design: ASF-ui reference
+
+The SAM page (`ASFSamPlugin/www`) is styled as an ASF-ui page. It was built against the ASF-ui bundled with
+**ASF 6.3.11.7** (`www/scripts/main.1b07088.bundle.js`). ASF-ui ships its CSS inside its JavaScript bundle,
+so there is no stylesheet to link. Instead, `style.css` part 1 holds a verbatim copy of the ASF-ui rules
+listed below, and `icons.js` holds the Font Awesome icons ASF-ui bundles. After an ASF update, compare these
+with the new bundle (`grep -o '\.container{[^}]*}' main.*.bundle.js` etc.).
+
+## Tokens (CSS custom properties)
+
+| Token | Light (`:root`) | Dark (`.app--dark-mode`) |
+| --- | --- | --- |
+| `--color-background` | `#ecf0f5` | `#111` |
+| `--color-background-light` | `#fff` | `#222` |
+| `--color-text` | `#fff` | `#e0e0e0` |
+| `--color-text-dark` | `#111113` | `#94999b` |
+| `--color-border` | `rgb(75%,75%,75%)` | `rgba(0,0,0,.5)` |
+| `--color-button-default` | `#222d32` | `#4f5454` |
+| `--color-button-cancel(-active)` | `#a92616` / lighter | same (red theme: orange) |
+| `--color-navigation` | `#222d32` | same |
+| `--color-text-info` | `#ff7300` | `#ffa500` |
+
+Theme accents come from `.theme-<blue|red|teal|purple|green|orange>` setting `--color-theme`,
+`--color-theme-dark` and `--color-theme-light`. Status colours: online `#57cbde`, farming `#90ba3c`,
+offline `#898989`.
+
+## Components copied
+
+- Layout: `.main-container`, `.container` (3px `--color-theme` top border, `--color-background-light`, 1em
+  padding, 3px radius, `0 1px 1px rgba(0,0,0,.1)` shadow), `.title`, `.subtitle`.
+- Buttons: `.button`, `.button--confirm`, `.button--cancel`, `.button--link`, `.button--small`,
+  `.button--active`, `.button-group` (also used for SAM's tabs and filter chips; ASF-ui has no tab component).
+- Forms: `.form-item`, `.form-item__label`, `.form-item__input`, `.form-item__description`,
+  `.form-item__error`, `.form-item__confirmation`, `.form-item__buttons`.
+- Typography: `html { font-family: "Source Sans Pro", ...; font-size: 16px }`, loaded from Google Fonts
+  exactly like ASF-ui's `index.html`.
+- Breakpoints: `max-width: 530px` and `400px`, as in ASF-ui.
+- Icons: Font Awesome 6 Free solid paths taken from the bundle (`chevron-left`, `clock`, `rotate-right`,
+  `rotate-left`, `circle-check`, `gamepad`, `lock`, `key`, `play`, `pause`, `plus`, `trash`, ...).
+
+## Theme and integration hooks SAM relies on
+
+- ASF-ui's root element `.app` carries `theme-<name>` and `app--dark-mode`; embedded SAM copies those classes
+  to its own `<html>` and watches them for changes.
+- Saved settings in `localStorage` (JSON encoded): `asf-ui:layout:theme`, `asf-ui:layout:dark-mode`,
+  `asf-ui:ipc-password`.
+- Side menu: `.side-navigation .navigation-category .navigation-link` with `.navigation-link__icon svg` and
+  `.navigation-link__name`; active state `.navigation-link--active`.
+- Content area: `.app > .content` (grid with areas `main` and `footer`), pages render as `.content > main`.
+- Bot cards: `.bot` with `.bot__actions`, `.bot__action`, `img.bot__avatar[alt=<bot name>]`,
+  `.bot__status-property--name`.
+- Notifications: ASF-ui uses vue-snotify; SAM imitates it with `.sam-toast` (dark box, coloured left edge).
+
+If any selector stops matching, `asf-ui-menu.js` leaves ASF-ui untouched and the SAM page still works on
+its own copy of the styles.
