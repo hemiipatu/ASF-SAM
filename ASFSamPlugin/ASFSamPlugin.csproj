@@ -7,6 +7,8 @@
 
 	<ItemGroup>
 		<!-- Compile-only: ASF already ships these at runtime -->
+		<!-- Same as ASF's ExamplePlugin: ASF's OpenApi source generator flows into referencing projects and needs these types -->
+		<PackageReference Include="Microsoft.AspNetCore.OpenApi" IncludeAssets="compile" />
 		<PackageReference Include="SteamKit2" IncludeAssets="compile" />
 		<PackageReference Include="System.Composition.AttributedModel" IncludeAssets="compile" />
 	</ItemGroup>
