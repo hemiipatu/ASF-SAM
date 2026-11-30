@@ -1,45 +1,192 @@
 "use strict";
 
-// Loaded into ASF-ui's page by ASFSamPlugin: adds a "SAM" entry to the side menu, under Control.
+// Loaded into ASF-ui's page by ASFSamPlugin. Adds:
+//  - a "SAM" entry in the side menu that shows the SAM page inside ASF-ui's content area (URL hash #sam)
+//  - an achievements button on every bot card that opens SAM for that bot (#sam=<bot>)
+// Everything is best effort: if ASF-ui's markup isn't what we expect, nothing is changed.
 (() => {
-	const ID = "sam-asf-menu-link";
-	// Font Awesome 5 "trophy" (solid), same icon family ASF-ui uses
+	const LINK_ID = "sam-asf-menu-link";
+	const EMBED_ID = "sam-embed";
+	const STYLE_ID = "sam-embed-style";
+	const BOT_BUTTON_CLASS = "sam-bot-action";
+	const ACTIVE_CLASS = "sam-embedded";
+
+	// Font Awesome 5 "trophy" (solid), the icon family ASF-ui uses
 	const TROPHY = "M552 64H448V24c0-13.3-10.7-24-24-24H152c-13.3 0-24 10.7-24 24v40H24C10.7 64 0 74.7 0 88v56c0 35.7 22.5 72.4 61.9 100.7 31.5 22.7 69.8 37.1 110 41.7C203.3 338.5 240 360 240 360v72h-48c-35.3 0-64 20.7-64 56v12c0 6.6 5.4 12 12 12h296c6.6 0 12-5.4 12-12v-12c0-35.3-28.7-56-64-56h-48v-72s36.7-21.5 68.1-73.6c40.3-4.6 78.6-19 110-41.7 39.3-28.3 61.9-65 61.9-100.7V88c0-13.3-10.7-24-24-24zM99.3 192.8C74.9 175.2 64 155.6 64 144v-16h64.2c1 32.6 5.8 61.2 12.8 86.2-15.1-5.2-29.2-12.4-41.7-21.4zM512 144c0 16.1-17.7 36.1-35.3 48.8-12.5 9-26.7 16.2-41.8 21.4 7-25 11.8-53.6 12.8-86.2H512v16z";
 
-	function samUrl() {
+	const basePath = () => {
 		const base = typeof window.__BASE_PATH__ === "string" ? window.__BASE_PATH__ : "/";
-		return `${base.endsWith("/") ? base : base + "/"}SAM/`;
+		return base.endsWith("/") ? base : base + "/";
+	};
+
+	// ---------- routing: #sam or #sam=<bot> on top of whatever ASF-ui page is open ----------
+	function samTarget() {
+		const hash = decodeURIComponent(location.hash || "");
+		if (hash === "#sam") return { bot: null };
+		if (hash.startsWith("#sam=")) return { bot: hash.slice(5) };
+		return null;
 	}
 
-	function addLink() {
-		if (document.getElementById(ID)) return;
+	function openSam(bot) {
+		const hash = bot ? `#sam=${encodeURIComponent(bot)}` : "#sam";
+		if (location.hash !== hash) history.pushState(history.state, "", location.pathname + location.search + hash);
+		sync();
+	}
 
-		// Clone an existing ASF-ui menu link so it picks up the same styling
+	function closeSam() {
+		if (samTarget()) history.replaceState(history.state, "", location.pathname + location.search);
+		sync();
+	}
+
+	// ---------- embedded view ----------
+	function ensureStyle() {
+		if (document.getElementById(STYLE_ID)) return;
+		const style = document.createElement("style");
+		style.id = STYLE_ID;
+		style.textContent = `
+			.app.${ACTIVE_CLASS} .content > main { display: none !important; }
+			#${EMBED_ID} { grid-area: main; display: flex; min-height: 0; }
+			#${EMBED_ID} iframe { flex: 1; width: 100%; border: 0; background: var(--color-background);
+				height: calc(100vh - var(--navigation-height, 3rem) - 2.5rem); }
+			.app.${ACTIVE_CLASS} .navigation-link--active:not(#${LINK_ID}) { background: none; border-left-color: transparent; }
+			#${LINK_ID}.sam-active { border-left-color: var(--color-theme); background: var(--color-navigation-dark); color: var(--color-text); }
+			.${BOT_BUTTON_CLASS} svg { pointer-events: none; }
+		`;
+		document.head.appendChild(style);
+	}
+
+	function sync() {
+		const app = document.querySelector(".app");
+		const content = app && app.querySelector(".content");
+		const target = samTarget();
+		const link = document.getElementById(LINK_ID);
+		let embed = document.getElementById(EMBED_ID);
+
+		if (!target || !content) {
+			if (embed) embed.remove();
+			if (app) app.classList.remove(ACTIVE_CLASS);
+			if (link) link.classList.remove("sam-active");
+			return;
+		}
+
+		ensureStyle();
+		const src = `${basePath()}SAM/?embedded=1${target.bot ? `&bot=${encodeURIComponent(target.bot)}` : ""}`;
+
+		if (!embed || embed.parentElement !== content) {
+			if (embed) embed.remove();
+			embed = document.createElement("div");
+			embed.id = EMBED_ID;
+			const frame = document.createElement("iframe");
+			frame.title = "Steam Achievement Manager";
+			frame.src = src;
+			embed.appendChild(frame);
+			content.insertBefore(embed, content.firstChild);
+		} else if (embed.dataset.src !== src) {
+			embed.firstChild.src = src;
+		}
+
+		embed.dataset.src = src;
+		app.classList.add(ACTIVE_CLASS);
+		if (link) link.classList.add("sam-active");
+	}
+
+	// ---------- side menu entry ----------
+	function setIcon(svg) {
+		if (!svg) return;
+		svg.setAttribute("viewBox", "0 0 576 512");
+		svg.setAttribute("data-icon", "trophy");
+		const path = svg.querySelector("path");
+		if (path) path.setAttribute("d", TROPHY);
+	}
+
+	function addMenuLink() {
+		if (document.getElementById(LINK_ID)) return;
 		const template = document.querySelector(".side-navigation .navigation-category .navigation-link");
 		if (!template || !template.parentElement) return;
 
-		const link = template.cloneNode(true); // listeners aren't cloned, so this is a plain link
-		link.id = ID;
-		link.setAttribute("href", samUrl());
+		const link = template.cloneNode(true); // listeners aren't cloned
+		link.id = LINK_ID;
+		link.setAttribute("href", `${basePath()}SAM/`);
 		link.classList.remove("navigation-link--active", "router-link-active", "router-link-exact-active");
 		link.removeAttribute("aria-current");
 		link.title = "Steam Achievement Manager";
-
 		const name = link.querySelector(".navigation-link__name");
 		if (name) name.textContent = "SAM";
-
-		const svg = link.querySelector(".navigation-link__icon svg");
-		if (svg) {
-			svg.setAttribute("viewBox", "0 0 576 512");
-			svg.setAttribute("data-icon", "trophy");
-			const path = svg.querySelector("path");
-			if (path) path.setAttribute("d", TROPHY);
-		}
-
+		setIcon(link.querySelector(".navigation-link__icon svg"));
+		link.addEventListener("click", (event) => {
+			// Ctrl/middle click still opens the standalone page in a new tab
+			if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+			event.preventDefault();
+			openSam(null);
+		});
 		template.parentElement.appendChild(link);
+		if (samTarget()) link.classList.add("sam-active");
 	}
 
-	// ASF-ui renders the menu after login and re-renders it on navigation, so keep watching
-	new MutationObserver(addLink).observe(document.documentElement, { childList: true, subtree: true });
-	addLink();
+	// ---------- bot card buttons ----------
+	function addBotButtons() {
+		for (const card of document.querySelectorAll(".bot")) {
+			const actions = card.querySelector(".bot__actions");
+			if (!actions || actions.querySelector(`.${BOT_BUTTON_CLASS}`)) continue;
+
+			const avatar = card.querySelector("img.bot__avatar");
+			const nameNode = card.querySelector(".bot__status-property--name");
+			const botName = (avatar && avatar.getAttribute("alt")) || (nameNode && nameNode.textContent.trim());
+			const template = actions.querySelector(".bot__action");
+			if (!botName || !template) continue;
+
+			const button = template.cloneNode(true);
+			button.classList.add(BOT_BUTTON_CLASS);
+			button.title = `Achievements (SAM) for ${botName}`;
+			button.setAttribute("role", "button");
+			button.tabIndex = 0;
+			setIcon(button.querySelector("svg"));
+			const open = (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				openSam(botName);
+			};
+			button.addEventListener("click", open);
+			button.addEventListener("keydown", (event) => { if (event.key === "Enter") open(event); });
+			actions.insertBefore(button, actions.firstChild);
+		}
+	}
+
+	// Any other side-menu click leaves the SAM view (ASF-ui may not change the URL if it's already on that page)
+	document.addEventListener("click", (event) => {
+		const other = event.target.closest && event.target.closest(".side-navigation a, .side-menu a, .app-header a");
+		if (other && other.id !== LINK_ID && samTarget()) closeSam();
+	}, true);
+
+	window.addEventListener("popstate", sync);
+	window.addEventListener("hashchange", sync);
+
+	// ASF-ui's router changes the URL without events we can hook, and re-renders the menu and cards; keep up with both
+	let lastUrl = location.href;
+	setInterval(() => {
+		if (location.href !== lastUrl) {
+			lastUrl = location.href;
+			sync();
+		}
+	}, 250);
+
+	let scheduled = false;
+	new MutationObserver(() => {
+		if (scheduled) return;
+		scheduled = true;
+		requestAnimationFrame(() => {
+			scheduled = false;
+			try {
+				addMenuLink();
+				addBotButtons();
+				if (samTarget() && !document.getElementById(EMBED_ID)) sync();
+			} catch { /* leave ASF-ui alone */ }
+		});
+	}).observe(document.documentElement, { childList: true, subtree: true });
+
+	try {
+		addMenuLink();
+		addBotButtons();
+		sync();
+	} catch { /* leave ASF-ui alone */ }
 })();

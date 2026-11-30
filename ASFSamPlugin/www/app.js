@@ -5,9 +5,15 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "0.4.0.0";
+	const PAGE_VERSION = "0.5.0.0";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
+	// ASF-ui keeps its settings in the same origin's localStorage, JSON encoded, under "asf-ui:<key>"
+	const ASF_UI_PASSWORD = "asf-ui:ipc-password";
+
+	const params = new URLSearchParams(location.search);
+	const EMBEDDED = params.get("embedded") === "1" && window.parent !== window;
+	const REQUESTED_BOT = params.get("bot");
 
 	const state = {
 		bots: [],
@@ -35,7 +41,8 @@
 	// ---------- API ----------
 	async function api(path, options = {}, retried = false) {
 		const headers = { "Accept": "application/json" };
-		const password = load(STORE_PASSWORD);
+		// Our own saved password first, else the one ASF-ui saved; we only ask when both are missing or rejected
+		const password = load(STORE_PASSWORD) || asfUiPassword();
 		if (password) headers["Authentication"] = password;
 		if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
@@ -77,6 +84,92 @@
 			}, { once: true });
 			dialog.showModal();
 		});
+	}
+
+	function asfUiPassword() {
+		const raw = load(ASF_UI_PASSWORD);
+		if (!raw) return null;
+		try {
+			const value = JSON.parse(raw);
+			return typeof value === "string" && value ? value : null;
+		} catch {
+			return raw;
+		}
+	}
+
+	// ---------- look like ASF-ui ----------
+	const ASF_UI_THEMES = { blue: "#367fa9", red: "#a92616", teal: "#359392", purple: "#504d8e", green: "#00a65a", orange: "#d58d18" };
+
+	function applyTheme(colors) {
+		const root = document.documentElement.style;
+		for (const [name, value] of Object.entries(colors)) {
+			if (value) root.setProperty(name, value);
+		}
+	}
+
+	function themeFromParent() {
+		// Embedded in ASF-ui (same origin): copy its live CSS variables, which follow its theme and dark mode
+		try {
+			const app = window.parent.document.querySelector(".app");
+			if (!app) return false;
+			const css = window.parent.getComputedStyle(app);
+			const read = (name) => css.getPropertyValue(name).trim();
+			const dark = app.classList.contains("app--dark-mode");
+			applyTheme({
+				"--bg": read("--color-background"),
+				"--surface": read("--color-background-light"),
+				"--text": dark ? read("--color-text") : read("--color-text-dark"),
+				"--muted": dark ? read("--color-text-dark") : "#5d6673",
+				"--border": dark ? "#333" : read("--color-border"),
+				"--accent": read("--color-theme"),
+				"--changed": dark ? "#3b3420" : "#fff4d6"
+			});
+			document.documentElement.style.colorScheme = dark ? "dark" : "light";
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	function themeFromStorage() {
+		// Standalone page: use ASF-ui's saved theme and dark mode if there are any, otherwise keep the OS setting
+		const parse = (key) => {
+			const raw = load(`asf-ui:${key}`);
+			if (raw === null) return undefined;
+			try { return JSON.parse(raw); } catch { return raw; }
+		};
+		const theme = parse("layout:theme");
+		const dark = parse("layout:dark-mode");
+		const colors = {};
+		if (typeof theme === "string" && ASF_UI_THEMES[theme]) colors["--accent"] = ASF_UI_THEMES[theme];
+		if (dark === true) {
+			Object.assign(colors, { "--bg": "#111", "--surface": "#222", "--text": "#e0e0e0", "--muted": "#94999b", "--border": "#333", "--changed": "#3b3420" });
+			document.documentElement.style.colorScheme = "dark";
+		} else if (dark === false) {
+			Object.assign(colors, { "--bg": "#ecf0f5", "--surface": "#fff", "--text": "#111113", "--muted": "#5d6673", "--border": "#d9dde3", "--changed": "#fff4d6" });
+			document.documentElement.style.colorScheme = "light";
+		}
+		applyTheme(colors);
+	}
+
+	if (EMBEDDED) {
+		document.body.classList.add("embedded");
+		// Same web font ASF-ui itself loads
+		const font = document.createElement("link");
+		font.rel = "stylesheet";
+		font.href = "https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600";
+		document.head.appendChild(font);
+		if (themeFromParent()) {
+			// Follow ASF-ui's theme switcher / dark mode toggle live
+			try {
+				const app = window.parent.document.querySelector(".app");
+				new MutationObserver(themeFromParent).observe(app, { attributes: true, attributeFilter: ["class"] });
+			} catch { /* ignore */ }
+		} else {
+			themeFromStorage();
+		}
+	} else {
+		themeFromStorage();
 	}
 
 	// ---------- UI helpers ----------
@@ -123,7 +216,7 @@
 		select.replaceChildren(...state.bots.map((bot) =>
 			el("option", { value: bot.Name, disabled: !bot.Connected }, bot.Connected ? bot.Name : `${bot.Name} (offline)`)));
 
-		const remembered = load(STORE_BOT);
+		const remembered = REQUESTED_BOT || load(STORE_BOT);
 		const pick = state.bots.find((bot) => bot.Name === remembered && bot.Connected) || state.bots.find((bot) => bot.Connected);
 		state.bot = pick ? pick.Name : null;
 		if (state.bot) select.value = state.bot;

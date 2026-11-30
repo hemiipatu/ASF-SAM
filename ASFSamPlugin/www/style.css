@@ -298,6 +298,15 @@ dialog input[type="password"] { width: 100%; }
 
 #schedules .row { cursor: pointer; }
 
+/* Inside ASF-ui: its own header and menu are around us */
+body.embedded { font-family: "Source Sans Pro", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+
+body.embedded .bar { position: static; }
+
+body.embedded #home-asf, body.embedded #title { display: none; }
+
+body.embedded .bar-right { margin-left: auto; }
+
 .version { text-align: center; font-size: 12px; margin: 24px 0 8px; }
 
 .version.warning { color: var(--danger); font-weight: 600; }
