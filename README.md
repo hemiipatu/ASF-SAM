@@ -40,6 +40,12 @@ Output: `ASFSamPlugin/bin/Release/net10.0/ASFSamPlugin.dll`.
 
 Copy `ASFSamPlugin.dll` into `<ASF folder>/plugins/ASFSamPlugin/` and restart ASF.
 
+## Use the generic ASF build
+
+ASF's OS-specific builds (e.g. `ASF-win-x64.zip`) are trimmed: .NET methods that ASF itself doesn't use are
+removed, so third-party plugins fail with `MissingMethodException`. Run this plugin with the
+`ASF-generic.zip` variant, which runs on the installed .NET (ASP.NET Core) 10 runtime and is not trimmed.
+
 ## Untested assumptions
 
 - `schema_local_version = -1` makes Steam return the schema.
