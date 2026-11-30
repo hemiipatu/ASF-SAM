@@ -6,8 +6,8 @@
 	<title>ASF | SAM</title>
 	<!-- Same web font as ASF-ui -->
 	<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600" rel="stylesheet">
-	<link rel="stylesheet" href="style.css?v=0.6.0.0">
-	<script src="icons.js?v=0.6.0.0"></script>
+	<link rel="stylesheet" href="style.css?v=0.6.1.0">
+	<script src="icons.js?v=0.6.1.0"></script>
 </head>
 <body>
 	<main class="main-container">
@@ -116,22 +116,40 @@
 					<div class="container">
 						<h3 class="subtitle">New schedule</h3>
 						<p class="form-item__description">Copy another player's unlock order and timing. The first achievement unlocks right away, the rest follow the gaps between that player's unlocks. Achievements this bot already has and protected ones are skipped.</p>
-						<div class="form-item">
-							<label class="form-item__label" for="sched-url">Player profile URL</label>
-							<input id="sched-url" class="form-item__input" type="url" placeholder="https://steamcommunity.com/id/name or https://steamhunters.com/profiles/7656…" autocomplete="off">
+						<!-- Same label | value grid as ASF-ui's config pages (form-item--config) -->
+						<div class="form-item form-item--config">
+							<label class="form-item__label" for="sched-url">Player profile</label>
+							<div class="form-item__value">
+								<input id="sched-url" class="form-item__input" type="url" placeholder="https://steamcommunity.com/id/name or https://steamhunters.com/profiles/7656…" autocomplete="off">
+							</div>
+							<div class="form-item__description">Steam Community or Steam Hunters profile URL of the player to copy.</div>
 						</div>
-						<div class="form-item sam-settings">
-							<label class="sam-check"><input id="sched-break" type="checkbox" checked> Treat gaps longer than</label>
-							<input id="sched-threshold" class="form-item__input sam-number" type="number" min="0.1" max="8760" step="0.1" value="6"> <span>hours as a break of</span>
-							<input id="sched-break-minutes" class="form-item__input sam-number" type="number" min="0" max="10080" step="1" value="10"> <span>minutes</span>
+						<div class="form-item form-item--config">
+							<label class="form-item__label" for="sched-break">Breaks</label>
+							<div class="form-item__value sam-fields">
+								<input id="sched-break" type="checkbox" checked>
+								<label for="sched-break">Gaps over</label>
+								<input id="sched-threshold" class="form-item__input sam-number" type="number" min="0.1" max="8760" step="0.1" value="6" aria-label="Break threshold in hours">
+								<span>hours become</span>
+								<input id="sched-break-minutes" class="form-item__input sam-number" type="number" min="0" max="10080" step="1" value="10" aria-label="Break length in minutes">
+								<span>minutes</span>
+							</div>
+							<div class="form-item__description">Long gaps usually mean the player stopped playing; replay them as a short break instead.</div>
 						</div>
-						<div class="form-item sam-settings">
-							<label for="sched-speed">Speed up other gaps &times;</label>
-							<input id="sched-speed" class="form-item__input sam-number" type="number" min="1" max="1000" step="0.1" value="1">
+						<div class="form-item form-item--config">
+							<label class="form-item__label" for="sched-speed">Speed</label>
+							<div class="form-item__value sam-fields">
+								<input id="sched-speed" class="form-item__input sam-number" type="number" min="1" max="1000" step="0.1" value="1">
+								<span>&times; faster for all other gaps</span>
+							</div>
+							<div class="form-item__description">1 replays the player's real timing.</div>
 						</div>
-						<div class="form-item__buttons">
-							<button id="sched-preview" type="button" class="button button--confirm">Load player</button>
-							<button id="sched-cancel" type="button" class="button" hidden>Cancel</button>
+						<div class="form-item form-item--config">
+							<span></span>
+							<div class="form-item__value form-item__buttons">
+								<button id="sched-preview" type="button" class="button button--confirm">Load player</button>
+								<button id="sched-cancel" type="button" class="button" hidden>Cancel</button>
+							</div>
 						</div>
 					</div>
 					<div id="sched-preview-box" hidden>
@@ -196,6 +214,6 @@
 
 	<div id="toast" class="sam-toast" role="status" aria-live="polite" hidden></div>
 
-	<script src="app.js?v=0.6.0.0"></script>
+	<script src="app.js?v=0.6.1.0"></script>
 </body>
 </html>

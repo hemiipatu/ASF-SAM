@@ -92,6 +92,12 @@ a { text-decoration: none; color: var(--color-theme); }
 .form-item__confirmation { margin-bottom: 1em; }
 .form-item__buttons { align-items: center; display: flex; flex-wrap: wrap; gap: .5em; }
 
+/* ASF-ui config pages: label | value on one row, description underneath the value */
+.form-item--config { display: grid; grid-column-gap: 1em; grid-template-areas: "label value" ". description"; grid-template-columns: minmax(min-content, var(--label-width, 9em)) 1fr; grid-template-rows: auto auto; }
+.form-item--config > .form-item__label { grid-area: label; height: 2.66667em; margin-bottom: 0; }
+.form-item--config > .form-item__value { grid-area: value; min-width: 0; }
+.form-item--config > .form-item__description { grid-area: description; margin-top: .35em; }
+
 .pull-right { margin-left: auto !important; }
 
 /* ===== Part 2: SAM layout on ASF-ui tokens ===== */
@@ -205,8 +211,11 @@ li.muted, li.error-text { padding: .5em .75em; }
 .sam-check { display: inline-flex; gap: .4em; align-items: center; }
 .sam-check input, .sam-warn input { accent-color: var(--color-theme); }
 
-.sam-settings { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
-.sam-number { width: 6em; }
+/* A row of inputs and text, all on the inputs' 2.66667em line */
+.sam-fields { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; min-height: 2.66667em; }
+.sam-fields > span, .sam-fields > label { line-height: 2.66667em; white-space: nowrap; }
+.sam-fields > input[type="checkbox"] { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--color-theme); }
+.sam-number { width: 5.5em; flex: none; text-align: right; }
 
 .sched-head { display: flex; gap: 1em; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
 .progress { height: 6px; border-radius: 2px; background: var(--color-background); overflow: hidden; margin-top: 1em; }
@@ -266,6 +275,8 @@ body.embedded .main-container { padding-top: 1em; }
 
 /* ASF-ui's breakpoints */
 @media screen and (max-width: 530px) {
+	.form-item--config { grid-template-areas: "label" "value" "description"; grid-template-columns: 1fr; }
+	.form-item--config > .form-item__label { height: auto; margin-bottom: 4px; }
 	.sam-label { display: none; }
 	.sam-game-head { flex-direction: column; align-items: flex-start; }
 	.sam-game-head img { max-width: 100%; }
