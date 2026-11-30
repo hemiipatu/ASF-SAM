@@ -1,0 +1,61 @@
+name: CI Code Quality Check
+
+on:
+  pull_request:
+    branches: [ master ]
+  push:
+    branches: [ master ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          # The ArchiSteamFarm submodule (pinned to the targeted ASF release) is needed to build the plugin
+          submodules: true
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          # SDK 11 builds the net10.0 plugin and runs tools/TrimCheck (net11.0)
+          dotnet-version: '11.0.x'
+
+      - name: Check JavaScript Syntax
+        run: |
+          for file in ASFSamPlugin/www/*.js; do
+            node --check "$file"
+            echo "OK $file"
+          done
+
+      - name: Build, Trim Check and Package
+        # Clean Release build, checks every member the plugin uses exists in ASF's trimmed win-x64 release,
+        # then writes dist/ASFSamPlugin and dist/ASFSamPlugin-<version>.zip
+        run: tools/package.sh
+
+      - name: Check Package Contents
+        run: |
+          # The package must hold exactly the plugin, its page and the license files
+          expected=$(printf '%s\n' \
+            ASFSamPlugin.dll LICENSE.txt LICENSES/Apache-2.0.txt THIRD-PARTY-NOTICES.md \
+            www/app.js www/asf-ui-menu.js www/icons.js www/index.html www/style.css www/tooltip.js | sort)
+          actual=$(cd dist/ASFSamPlugin && find . -type f | sed 's|^\./||' | sort)
+          if [ "$expected" != "$actual" ]; then
+            echo "::error::Unexpected package contents"
+            diff <(echo "$expected") <(echo "$actual") || true
+            exit 1
+          fi
+          echo "dist/ASFSamPlugin contains exactly:"
+          echo "$actual"
+
+      - name: Upload Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASFSamPlugin
+          path: dist/ASFSamPlugin/
+          if-no-files-found: error

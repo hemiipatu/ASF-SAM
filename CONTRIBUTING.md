@@ -22,6 +22,7 @@ Types:
 | `refactor` | code changes that don't change behaviour |
 | `docs` | README, design notes, comments |
 | `build` | build, packaging and tooling (`tools/`, `.csproj`, `Directory.*.props`) |
+| `ci` | GitHub workflows and repository automation (`.github/workflows/`, `dependabot.yml`) |
 | `chore` | everything else (version bumps, housekeeping) |
 
 Scopes in use: `web` (the SAM page in `www/`), `asf-ui` (integration into ASF's web UI), `schedule`,
@@ -34,4 +35,9 @@ Run `tools/package.sh`: it does a clean Release build, the trim check against AS
 produces `dist/`. Bump `<Version>` in `Directory.Build.props` together with `PAGE_VERSION` in `www/app.js` and
 the `?v=` asset versions in `www/index.html` (the build fails if they disagree).
 
-The repository is local only; there is no remote.
+## Releases
+
+Releases are made by `.github/workflows/release.yml` when the plugin changes on `master` and `<Version>` has no
+`v<version>` tag yet; the release notes are grouped from these commit types since the previous tag.
+
+The repository is local only for now; there is no remote.

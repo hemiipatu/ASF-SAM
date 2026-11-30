@@ -1,0 +1,125 @@
+name: Issue Triage
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+
+    steps:
+      - name: Triage Incoming Bug Report
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const body = issue.body || "";
+
+            const isBug = issue.title.startsWith("[Bug]:") ||
+                          issue.labels.some(l => l.name === "bug");
+
+            if (!isBug) {
+              console.log("Not a bug report. Skipping.");
+              return;
+            }
+
+            const labels = [
+              { name: 'bug', color: 'd73a4a', description: "Something in ASF-SAM isn't working" },
+              { name: 'needs-triage', color: 'fbca04', description: 'Bug report awaiting maintainer review' },
+              { name: 'needs-info', color: 'c5def5', description: 'More details are needed to reproduce the problem' },
+              { name: 'triage', color: 'ededed', description: 'Issue awaiting triage' },
+              { name: 'web-page', color: '1d76db', description: 'SAM web page (achievements and stats)' },
+              { name: 'scheduler', color: '5319e7', description: 'Achievement scheduler' },
+              { name: 'commands', color: '0e8a16', description: 'samlist, samunlock, samlock, samschedule' },
+              { name: 'asf-ui', color: '367fa9', description: 'ASF-ui integration (menu, bot cards, embedded view)' },
+              { name: 'appearance', color: 'f9d0c4', description: 'Theme and appearance' },
+              { name: 'installation', color: 'bfdadc', description: 'Installing or loading the plugin' }
+            ];
+
+            for (const label of labels) {
+              try {
+                await github.rest.issues.getLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  name: label.name
+                });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                try {
+                  await github.rest.issues.createLabel({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    ...label
+                  });
+                } catch (createError) {
+                  if (createError.status !== 422) throw createError;
+                }
+              }
+            }
+
+            // Reads one answer from the issue form ("### Heading" followed by the answer).
+            // Answers are echoed back in a comment, so backticks and @mentions are neutralised.
+            const field = (heading) => {
+              const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              const match = body.match(new RegExp(`### ${escaped}\\s*\\n+([^\\n\\r]+)`, 'i'));
+              const value = match ? match[1].trim() : '';
+              if (value === '_No response_') return '';
+              return value.replace(/`/g, "'").replace(/@/g, '@​').slice(0, 200);
+            };
+
+            const part = field('Which part of ASF-SAM?') || 'Not specified';
+            const appId = field('Game App ID (if applicable)');
+            const versions = field('Plugin and ASF Versions') || 'Not specified';
+            const variant = field('ASF Build') || 'Not specified';
+            const error = body.match(/### Error Message\s*\n+```text\s*\n([\s\S]*?)```/i);
+            const hasError = error !== null && error[1].trim().length > 0;
+
+            const areaLabels = {
+              'SAM web page (achievements / stats)': 'web-page',
+              'Achievement scheduler': 'scheduler',
+              'Commands (samlist, samunlock, samlock, samschedule)': 'commands',
+              'ASF-ui integration (menu entry, bot card button, embedded view)': 'asf-ui',
+              'Theme / appearance': 'appearance',
+              'Installation / plugin loading': 'installation'
+            };
+
+            const newLabels = ['bug', 'needs-triage'];
+            if (areaLabels[part]) newLabels.push(areaLabels[part]);
+            const validAppId = /^\d{1,10}$/.test(appId);
+            const gameSpecific = ['SAM web page (achievements / stats)', 'Achievement scheduler', 'Commands (samlist, samunlock, samlock, samschedule)'].includes(part);
+            if (gameSpecific && !validAppId) newLabels.push('needs-info');
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels: newLabels
+            });
+
+            let commentBody = `### 🤖 Automated Triage Confirmation\n\n` +
+              `Thank you for reporting this bug!\n\n` +
+              `* **Area:** ${part}\n` +
+              `* **Game App ID:** ${validAppId ? `\`${appId}\`` : 'Not specified'}\n` +
+              `* **Versions:** ${versions}\n` +
+              `* **ASF build:** ${variant}\n` +
+              `* **Error message:** ${hasError ? 'Included' : 'Not included'}\n` +
+              `* **Status:** Queued for review.\n`;
+
+            if (gameSpecific && !validAppId) {
+              commentBody += `\nℹ️ Please add the game's Steam app ID (the number in its store URL) so the problem can be reproduced.\n`;
+            }
+
+            commentBody += `\n⚠️ If anything you pasted contains your \`--cryptkey\`, IPC password or account names, please edit the issue and remove it.\n`;
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              body: commentBody
+            });

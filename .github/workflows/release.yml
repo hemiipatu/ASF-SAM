@@ -1,0 +1,126 @@
+name: Build and Create Release
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'ASFSamPlugin/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'ArchiSteamFarm'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Read Version
+        id: versioning
+        run: |
+          # The release version is <Version> in Directory.Build.props (it must also match PAGE_VERSION in www/app.js,
+          # which the build enforces). A version that already has a tag is not released again: bump it to release.
+          VERSION=$(sed -n 's:.*<Version>\([0-9.]*\)</Version>.*:\1:p' Directory.Build.props)
+          if [ -z "$VERSION" ]; then echo "::error::No <Version> in Directory.Build.props"; exit 1; fi
+          ASF_VERSION=$(git -C ArchiSteamFarm describe --tags --exact-match 2>/dev/null || git -C ArchiSteamFarm rev-parse --short HEAD)
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "Version $VERSION is already released; nothing to do."
+            echo "RELEASE=false" >> $GITHUB_OUTPUT
+          else
+            echo "RELEASE=true" >> $GITHUB_OUTPUT
+          fi
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          echo "TAG_NAME=v$VERSION" >> $GITHUB_OUTPUT
+          echo "ASF_VERSION=$ASF_VERSION" >> $GITHUB_OUTPUT
+          echo "Release tag: v$VERSION (built for ASF $ASF_VERSION)"
+
+      - name: Build, Trim Check and Package
+        if: steps.versioning.outputs.RELEASE == 'true'
+        run: tools/package.sh "${{ steps.versioning.outputs.ASF_VERSION }}" win-x64
+
+      - name: Write Release Notes
+        id: package
+        if: steps.versioning.outputs.RELEASE == 'true'
+        env:
+          VERSION: ${{ steps.versioning.outputs.VERSION }}
+          ASF_VERSION: ${{ steps.versioning.outputs.ASF_VERSION }}
+        run: |
+          ZIP="dist/ASFSamPlugin-$VERSION.zip"
+          HASH=$(sha256sum "$ZIP" | cut -d' ' -f1)
+          echo "$HASH  ASFSamPlugin-$VERSION.zip" > dist/sha256sums.txt
+
+          # Changes since the previous release tag, grouped by Conventional Commit type
+          PREVIOUS=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+          RANGE=${PREVIOUS:+$PREVIOUS..}HEAD
+          section() {
+            local title="$1" pattern="$2" lines
+            lines=$(git log "$RANGE" --format='- %s (%h)' | grep -E "^- ($pattern)(\(|:)" || true)
+            if [ -n "$lines" ]; then printf '### %s\n\n%s\n\n' "$title" "$lines"; fi
+          }
+
+          {
+            echo "## ASF-SAM $VERSION"
+            echo
+            echo "Built for **ArchiSteamFarm $ASF_VERSION**. Copy the \`ASFSamPlugin\` folder from the zip into ASF's \`plugins\` folder, restart ASF and open **SAM** in ASF's web interface. See the [installation guide](https://github.com/${{ github.repository }}/blob/master/docs/INSTALLATION_GUIDE.md)."
+            echo
+            echo "### Files"
+            echo
+            echo "| File | SHA-256 |"
+            echo "| :--- | :--- |"
+            echo "| \`ASFSamPlugin-$VERSION.zip\` | \`$HASH\` |"
+            echo
+            section "✨ Features" "feat"
+            section "🐛 Fixes" "fix"
+            section "⚡ Performance" "perf"
+            section "🎨 Style" "style"
+            section "📝 Docs" "docs"
+            section "🛠️ Build & CI" "build|ci|chore|refactor"
+          } > build_summary.md
+
+          echo "ZIP=$ZIP" >> $GITHUB_OUTPUT
+
+      - name: Create Versioned GitHub Release
+        if: steps.versioning.outputs.RELEASE == 'true'
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ steps.versioning.outputs.TAG_NAME }}
+          commit: ${{ github.sha }}
+          name: "Release ${{ steps.versioning.outputs.TAG_NAME }}"
+          bodyFile: "build_summary.md"
+          artifacts: "${{ steps.package.outputs.ZIP }},dist/sha256sums.txt"
+          allowUpdates: true
+          replacesArtifacts: true
+          makeLatest: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update 'latest' Alias Release
+        if: steps.versioning.outputs.RELEASE == 'true'
+        uses: ncipollo/release-action@v1
+        with:
+          tag: "latest"
+          commit: ${{ github.sha }}
+          name: "Latest Release (${{ steps.versioning.outputs.TAG_NAME }})"
+          bodyFile: "build_summary.md"
+          artifacts: "${{ steps.package.outputs.ZIP }},dist/sha256sums.txt"
+          allowUpdates: true
+          removeArtifacts: true
+          replacesArtifacts: true
+          makeLatest: false
+          token: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,9 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # No nuget or gitsubmodule updates: package versions come from the ArchiSteamFarm submodule, which is pinned to
+  # the exact ASF release the plugin targets (ASF's trimmed builds need an exact match). Update it by hand.
