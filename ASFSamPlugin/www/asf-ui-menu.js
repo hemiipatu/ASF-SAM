@@ -137,7 +137,8 @@
 		link.setAttribute("href", `${basePath()}SAM/`);
 		link.classList.remove("navigation-link--active", "router-link-active", "router-link-exact-active");
 		link.removeAttribute("aria-current");
-		link.title = "Steam Achievement Manager";
+		link.removeAttribute("title");
+		link.setAttribute("aria-label", "SAM (Steam Achievement Manager)");
 		const name = link.querySelector(".navigation-link__name");
 		if (name) name.textContent = "SAM";
 		setIcon(link.querySelector(".navigation-link__icon svg"));
@@ -165,7 +166,10 @@
 
 			const button = template.cloneNode(true);
 			button.classList.add(BOT_BUTTON_CLASS);
-			button.title = `Achievements (SAM) for ${botName}`;
+			button.removeAttribute("title");
+			button.dataset.tooltip = `Achievements (SAM) for ${botName}`;
+			button.setAttribute("data-sam-tooltip", "");
+			button.setAttribute("aria-label", button.dataset.tooltip);
 			button.setAttribute("role", "button");
 			button.tabIndex = 0;
 			setIcon(button.querySelector("svg"));
@@ -219,6 +223,14 @@
 			} catch { /* leave ASF-ui alone */ }
 		});
 	}).observe(document.documentElement, { childList: true, subtree: true });
+
+	// ASF-ui style tooltips for our own buttons only (ASF-ui's own elements keep v-tooltip)
+	try {
+		const script = document.createElement("script");
+		script.src = `${basePath()}SAM/tooltip.js?v=${encodeURIComponent((document.currentScript && new URL(document.currentScript.src).searchParams.get("v")) || "")}`;
+		script.onload = () => window.SamTooltip && window.SamTooltip.enable("[data-sam-tooltip]");
+		document.head.appendChild(script);
+	} catch { /* tooltips are optional */ }
 
 	try {
 		addMenuLink();

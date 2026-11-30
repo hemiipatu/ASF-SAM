@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "0.6.4.0";
+	const PAGE_VERSION = "0.6.5.0";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	// ASF-ui keeps its settings in the same origin's localStorage, JSON encoded, under "asf-ui:<key>"
@@ -165,6 +165,9 @@
 		}
 		return span;
 	}
+
+	// ASF-ui style tooltips for everything with a title (including rows and buttons created later)
+	if (window.SamTooltip) window.SamTooltip.enable("[title], [data-tooltip]");
 
 	for (const placeholder of document.querySelectorAll(".icon[data-icon]")) {
 		placeholder.replaceWith(icon(placeholder.dataset.icon));

@@ -287,6 +287,14 @@ dialog {
 dialog::backdrop { background: rgba(0, 0, 0, .5); }
 .sam-dialog-buttons { justify-content: flex-end; margin-top: 1em; }
 
+/* Tooltip: ASF-ui's v-tooltip rules (verbatim) */
+.tooltip { display: block !important; max-width: 100%; font-size: .8em; z-index: 10000 !important; pointer-events: none; }
+.tooltip .tooltip-inner { background: var(--color-navigation); color: #fff; border-radius: 4px; padding: .25em .75em; }
+.tooltip .tooltip-arrow { width: 0; height: 0; border-style: solid; position: absolute; margin: 5px; border-color: var(--color-navigation); z-index: 1; }
+.tooltip[x-placement^=top] .tooltip-arrow { border-width: 5px 5px 0 5px; border-left-color: rgba(0, 0, 0, 0) !important; border-right-color: rgba(0, 0, 0, 0) !important; border-bottom-color: rgba(0, 0, 0, 0) !important; bottom: -5px; left: calc(50% - 5px); margin-top: 0; margin-bottom: 0; }
+.tooltip[x-placement^=bottom] .tooltip-arrow { border-width: 0 5px 5px 5px; border-left-color: rgba(0, 0, 0, 0) !important; border-right-color: rgba(0, 0, 0, 0) !important; border-top-color: rgba(0, 0, 0, 0) !important; top: -5px; left: calc(50% - 5px); margin-top: 0; margin-bottom: 0; }
+.app--dark-mode .tooltip .tooltip-inner { color: var(--color-text); }
+
 /* Notification like ASF-ui's (vue-snotify, simple theme) */
 .sam-toast {
 	position: fixed;
