@@ -1,0 +1,279 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using ArchiSteamFarm.Core;
+using ArchiSteamFarm.Helpers.Json;
+using ArchiSteamFarm.Steam;
+
+namespace ASFSamPlugin.Scheduling;
+
+/// <summary>
+///     Runs schedules in the background. Like SAM, the wait only counts while a schedule is active and its bot is
+///     online, so ASF restarts and disconnects pause the clock instead of firing a burst of catch-up unlocks.
+///     State lives in plugins/ASFSamPlugin/schedules/&lt;bot&gt;_&lt;appid&gt;.json.
+/// </summary>
+internal static class ScheduleManager {
+	private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
+	private static readonly long MaxTickTicks = TimeSpan.FromSeconds(5).Ticks;
+	private static readonly TimeSpan CheckpointInterval = TimeSpan.FromSeconds(30);
+
+	private static readonly object Sync = new();
+	private static readonly Dictionary<string, AchievementSchedule> Schedules = new(StringComparer.OrdinalIgnoreCase);
+	private static readonly HashSet<string> Busy = new(StringComparer.OrdinalIgnoreCase);
+
+	private static string? Directory;
+	private static Timer? TickTimer;
+	private static long LastTick;
+	private static DateTime NextCheckpoint;
+
+	internal static void Start(string pluginDirectory) {
+		Directory = Path.Combine(pluginDirectory, "schedules");
+		System.IO.Directory.CreateDirectory(Directory);
+
+		foreach (string file in System.IO.Directory.GetFiles(Directory, "*.json")) {
+			try {
+				AchievementSchedule? schedule = File.ReadAllText(file).ToJsonObject<AchievementSchedule>();
+
+				if ((schedule == null) || (schedule.AppID == 0) || string.IsNullOrEmpty(schedule.BotName) || !schedule.HasValidSettings()) {
+					ASF.ArchiLogger.LogGenericWarning($"SamPlugin: ignoring invalid schedule file {file}");
+
+					continue;
+				}
+
+				lock (Sync) {
+					Schedules[Key(schedule.BotName, schedule.AppID)] = schedule;
+				}
+			} catch (Exception e) {
+				ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't load schedule {file}: {e.Message}");
+			}
+		}
+
+		LastTick = Environment.TickCount64;
+		NextCheckpoint = DateTime.UtcNow + CheckpointInterval;
+		TickTimer = new Timer(static _ => Tick(), null, TickInterval, TickInterval);
+	}
+
+	internal static AchievementSchedule? Get(string botName, uint appID) {
+		lock (Sync) {
+			return Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule) ? schedule : null;
+		}
+	}
+
+	internal static List<AchievementSchedule> List() {
+		lock (Sync) {
+			List<AchievementSchedule> result = new(Schedules.Values);
+			result.Sort(static (left, right) => string.Compare(left.BotName + "_" + left.AppID, right.BotName + "_" + right.AppID, StringComparison.OrdinalIgnoreCase));
+
+			return result;
+		}
+	}
+
+	internal static bool IsBusy(string botName, uint appID) {
+		lock (Sync) {
+			return Busy.Contains(Key(botName, appID));
+		}
+	}
+
+	/// <summary>Saves a new schedule, replacing any existing one for the same bot and game.</summary>
+	internal static void Add(AchievementSchedule schedule, bool start) {
+		schedule.Active = start && !schedule.IsComplete;
+
+		lock (Sync) {
+			Schedules[Key(schedule.BotName, schedule.AppID)] = schedule;
+			Save(schedule);
+		}
+	}
+
+	internal static string? SetActive(string botName, uint appID, bool active) {
+		lock (Sync) {
+			if (!Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
+				return "There's no schedule for this game.";
+			}
+
+			if (active && schedule.IsComplete) {
+				return "The schedule is already complete.";
+			}
+
+			schedule.Active = active;
+
+			if (active) {
+				schedule.LastError = null;
+			}
+
+			Save(schedule);
+
+			return null;
+		}
+	}
+
+	internal static bool Delete(string botName, uint appID) {
+		lock (Sync) {
+			string key = Key(botName, appID);
+
+			if (!Schedules.Remove(key)) {
+				return false;
+			}
+
+			try {
+				File.Delete(PathOf(botName, appID));
+			} catch (Exception e) {
+				ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't delete schedule file: {e.Message}");
+			}
+
+			return true;
+		}
+	}
+
+	private static int Ticking;
+
+	private static void Tick() {
+		// Timer callbacks can overlap if a tick is slow; skip instead of double counting time
+		if (Interlocked.Exchange(ref Ticking, 1) == 1) {
+			return;
+		}
+
+		try {
+			TickCore();
+		} catch (Exception e) {
+			ASF.ArchiLogger.LogGenericException(e);
+		} finally {
+			Volatile.Write(ref Ticking, 0);
+		}
+	}
+
+	private static void TickCore() {
+		long now = Environment.TickCount64;
+		long delta = Math.Min(Math.Max(0, now - LastTick) * TimeSpan.TicksPerMillisecond, MaxTickTicks);
+		LastTick = now;
+
+		List<(AchievementSchedule Schedule, Bot Bot, UserStatsHandler Handler)> due = new();
+		bool checkpoint = DateTime.UtcNow >= NextCheckpoint;
+
+		lock (Sync) {
+			foreach (AchievementSchedule schedule in Schedules.Values) {
+				if (!schedule.Active || schedule.IsComplete || Busy.Contains(Key(schedule.BotName, schedule.AppID))) {
+					continue;
+				}
+
+				// No time accrues while the bot is missing or offline
+				if ((Bot.BotsReadOnly == null) || !Bot.BotsReadOnly.TryGetValue(schedule.BotName, out Bot? bot) || !bot.IsConnectedAndLoggedOn || !SamPlugin.TryGetHandler(bot, out UserStatsHandler? handler)) {
+					continue;
+				}
+
+				schedule.ElapsedTicks += delta;
+
+				if (schedule.RemainingTicks == 0) {
+					Busy.Add(Key(schedule.BotName, schedule.AppID));
+					due.Add((schedule, bot, handler));
+				}
+			}
+
+			if (checkpoint) {
+				NextCheckpoint = DateTime.UtcNow + CheckpointInterval;
+
+				foreach (AchievementSchedule schedule in Schedules.Values) {
+					if (schedule.Active) {
+						Save(schedule);
+					}
+				}
+			}
+		}
+
+		foreach ((AchievementSchedule schedule, Bot bot, UserStatsHandler handler) in due) {
+			_ = Task.Run(() => UnlockNext(schedule, bot, handler));
+		}
+	}
+
+	private static async Task UnlockNext(AchievementSchedule schedule, Bot bot, UserStatsHandler handler) {
+		string key = Key(schedule.BotName, schedule.AppID);
+
+		try {
+			ScheduledAchievement entry;
+
+			lock (Sync) {
+				if (!schedule.Active || schedule.IsComplete) {
+					return;
+				}
+
+				entry = schedule.Items[schedule.Position];
+			}
+
+			Dictionary<string, bool> change = new(StringComparer.OrdinalIgnoreCase) { [entry.Id] = true };
+
+			// Apply re-reads the current state first: an achievement that is already unlocked is just skipped
+			WriteResult result = await handler.Apply(schedule.AppID, change, null, CancellationToken.None).ConfigureAwait(false);
+
+			lock (Sync) {
+				if (!Schedules.TryGetValue(key, out AchievementSchedule? current) || !ReferenceEquals(current, schedule)) {
+					return; // deleted or replaced meanwhile
+				}
+
+				if (!result.Success) {
+					// Like SAM: Steam errors pause the schedule so it isn't retried blindly
+					schedule.Active = false;
+					schedule.LastError = $"{entry.Name}: {result.Message}";
+					Save(schedule);
+					bot.ArchiLogger.LogGenericWarning($"SamPlugin: schedule for app {schedule.AppID} paused: {schedule.LastError}");
+
+					return;
+				}
+
+				schedule.Position++;
+				schedule.ElapsedTicks = 0;
+				schedule.LastError = null;
+
+				if (schedule.IsComplete) {
+					schedule.Active = false;
+					schedule.CompletedUtc = DateTime.UtcNow;
+				}
+
+				Save(schedule);
+			}
+
+			bot.ArchiLogger.LogGenericInfo($"SamPlugin: schedule for app {schedule.AppID} unlocked {entry.Id} ({schedule.Position}/{schedule.Items.Count})");
+		} catch (Exception e) {
+			bot.ArchiLogger.LogGenericException(e);
+
+			lock (Sync) {
+				schedule.Active = false;
+				schedule.LastError = e.Message;
+				Save(schedule);
+			}
+		} finally {
+			lock (Sync) {
+				Busy.Remove(key);
+			}
+		}
+	}
+
+	// Callers hold Sync
+	private static void Save(AchievementSchedule schedule) {
+		if (Directory == null) {
+			return;
+		}
+
+		string path = PathOf(schedule.BotName, schedule.AppID);
+		string temp = path + ".tmp";
+
+		try {
+			// File.WriteAllText is trimmed out of ASF's OS builds, so write through a FileStream
+			byte[] bytes = Encoding.UTF8.GetBytes(schedule.ToJsonText(true));
+
+			using (FileStream stream = new(temp, FileMode.Create, FileAccess.Write, FileShare.None)) {
+				stream.Write(bytes, 0, bytes.Length);
+				stream.Flush(true);
+			}
+
+			File.Move(temp, path, true);
+		} catch (Exception e) {
+			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't save schedule {path}: {e.Message}");
+		}
+	}
+
+	private static string Key(string botName, uint appID) => botName + "_" + appID;
+
+	private static string PathOf(string botName, uint appID) => Path.Combine(Directory ?? "", Key(botName, appID) + ".json");
+}

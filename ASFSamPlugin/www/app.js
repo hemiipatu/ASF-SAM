@@ -15,7 +15,8 @@
 		achFilter: "all",
 		achChanges: new Map(), // apiName -> desired unlocked
 		statChanges: new Map(), // name -> desired value
-		tab: "achievements"
+		tab: "achievements",
+		view: "games"
 	};
 
 	// ---------- storage (may be unavailable) ----------
@@ -169,6 +170,7 @@
 		state.statChanges.clear();
 		state.game = { appID, name: name || `App ${appID}`, achievements: [], stats: [] };
 		showView("game");
+		selectTab("achievements");
 		$("game-name").textContent = state.game.name;
 		$("game-logo").src = headerImage(appID);
 		$("game-summary").textContent = "Loading achievements…";
@@ -377,12 +379,17 @@
 	// ---------- navigation ----------
 	function showView(view) {
 		const inGame = view === "game";
-		$("games-view").hidden = inGame;
+		state.view = view;
+		$("games-view").hidden = view !== "games";
 		$("game-view").hidden = !inGame;
-		$("actions").hidden = !inGame;
-		$("back").hidden = !inGame;
-		$("title").textContent = inGame && state.game ? state.game.name : "SAM for ASF";
-		if (!inGame) state.game = null;
+		$("schedules-view").hidden = view !== "schedules";
+		$("actions").hidden = !inGame || state.tab === "schedule";
+		$("back").hidden = view === "games";
+		$("title").textContent = inGame && state.game ? state.game.name : view === "schedules" ? "Schedules" : "SAM for ASF";
+		if (!inGame) {
+			state.game = null;
+			schedule.stop();
+		}
 	}
 
 	function leaveGame() {
@@ -397,6 +404,9 @@
 		for (const button of document.querySelectorAll(".tab")) button.classList.toggle("active", button.dataset.tab === tab);
 		$("tab-achievements").hidden = tab !== "achievements";
 		$("tab-stats").hidden = tab !== "stats";
+		$("tab-schedule").hidden = tab !== "schedule";
+		$("actions").hidden = state.view !== "game" || tab === "schedule";
+		if (tab === "schedule") schedule.load(); else schedule.stop();
 	}
 
 	// ---------- wiring ----------
@@ -412,7 +422,11 @@
 	});
 
 	$("refresh").addEventListener("click", async () => {
-		if (state.game) {
+		if (state.view === "schedules") {
+			await schedule.loadOverview();
+		} else if (state.game && state.tab === "schedule") {
+			await schedule.load();
+		} else if (state.game) {
 			const count = state.achChanges.size + state.statChanges.size;
 			if (count && !confirm(`Reload and discard ${count} pending change${count === 1 ? "" : "s"}?`)) return;
 			await reloadGame();
@@ -421,7 +435,15 @@
 		}
 	});
 
-	$("back").addEventListener("click", leaveGame);
+	$("back").addEventListener("click", () => {
+		if (state.view === "schedules") showView("games"); else leaveGame();
+	});
+
+	$("open-schedules").addEventListener("click", async () => {
+		if (state.view === "game" && !leaveGame()) return;
+		showView("schedules");
+		await schedule.loadOverview();
+	});
 	$("game-search").addEventListener("input", renderGames);
 	$("game-search").addEventListener("keydown", (event) => {
 		if (event.key === "Enter" && /^\d+$/.test(event.target.value.trim())) openAppID();
@@ -461,6 +483,268 @@
 		state.achChanges.clear();
 		state.statChanges.clear();
 		renderGame();
+	});
+
+	// ---------- scheduling ----------
+	function fmtDuration(totalSeconds) {
+		let seconds = Math.max(0, Math.round(totalSeconds));
+		const days = Math.floor(seconds / 86400); seconds -= days * 86400;
+		const hours = Math.floor(seconds / 3600); seconds -= hours * 3600;
+		const minutes = Math.floor(seconds / 60); seconds -= minutes * 60;
+		const pad = (n) => String(n).padStart(2, "0");
+		if (days) return `${days}d ${hours}h ${pad(minutes)}m`;
+		if (hours) return `${hours}h ${pad(minutes)}m`;
+		if (minutes) return `${minutes}m ${pad(seconds)}s`;
+		return `${seconds}s`;
+	}
+
+	const fmtTime = (unix) => unix ? new Date(unix * 1000).toLocaleString() : "—";
+
+	function stateOf(view) {
+		if (view.Position >= view.Count) return { text: "Complete", cls: "" };
+		if (view.LastError) return { text: "Paused by an error", cls: "error" };
+		if (!view.Active) return { text: "Paused", cls: "" };
+		if (!view.BotOnline) return { text: "Waiting for the bot to come online", cls: "" };
+		return { text: "Running", cls: "running" };
+	}
+
+	function itemRows(items) {
+		return items.map((item, index) => el("li", { class: `row ${item.State}` },
+			el("div", { class: "text" },
+				el("div", { class: "name" }, `${index + 1}. ${item.Name}`,
+					item.State === "done" ? el("span", { class: "badge" }, "unlocked") : null,
+					item.State === "next" ? el("span", { class: "badge" }, "next") : null),
+				el("div", { class: "meta" }, el("code", {}, item.Id), ` · source unlocked ${fmtTime(item.SourceTime)}`)),
+			el("div", { class: "wait" },
+				index === 0 ? "first" : `+${fmtDuration(item.WaitSeconds)}`,
+				item.WaitSeconds !== item.SourceWaitSeconds ? el("div", { class: "muted" }, `was ${fmtDuration(item.SourceWaitSeconds)}`) : null)));
+	}
+
+	const reasonText = { "already-unlocked": "already unlocked", "protected": "protected", "missing-time": "no unlock time" };
+
+	const schedule = {
+		view: null,
+		preview: null,
+		timer: 0,
+		poll: 0,
+
+		path() {
+			return `/${encodeURIComponent(state.bot)}/Games/${state.game.appID}/Schedule`;
+		},
+
+		stop() {
+			clearInterval(this.timer);
+			clearInterval(this.poll);
+			this.timer = this.poll = 0;
+		},
+
+		async load() {
+			if (!state.game) return;
+			this.stop();
+			try {
+				const json = await api(this.path());
+				this.view = json.Result || null;
+			} catch (error) {
+				toast(error.message, true);
+				this.view = null;
+			}
+			this.render();
+			// Live countdown, re-synced with the server every 15 s
+			this.timer = setInterval(() => this.tick(), 1000);
+			this.poll = setInterval(() => this.refresh(), 15000);
+		},
+
+		async refresh() {
+			if (!state.game || state.tab !== "schedule") return;
+			try {
+				const json = await api(this.path());
+				const before = this.view ? this.view.Position : -1;
+				this.view = json.Result || null;
+				this.renderCurrent();
+				if (this.view && this.view.Position !== before && before >= 0) reloadGame();
+			} catch { /* keep the last state */ }
+		},
+
+		tick() {
+			const view = this.view;
+			if (!view || !view.Active || !view.BotOnline || view.Position >= view.Count) return;
+			if (view.RemainingSeconds > 0) view.RemainingSeconds--;
+			if (view.TotalRemainingSeconds > 0) view.TotalRemainingSeconds--;
+			this.renderNext();
+			if (view.RemainingSeconds === 0) setTimeout(() => this.refresh(), 2500);
+		},
+
+		render() {
+			const hasSchedule = !!this.view;
+			$("sched-current").hidden = !hasSchedule;
+			$("sched-form").hidden = hasSchedule;
+			$("sched-cancel").hidden = !hasSchedule;
+			$("sched-preview-box").hidden = true;
+			this.preview = null;
+			if (hasSchedule) this.renderCurrent();
+		},
+
+		renderCurrent() {
+			const view = this.view;
+			if (!view) return this.render();
+			const status = stateOf(view);
+			$("sched-state").replaceChildren(`${view.Position}/${view.Count} unlocked · `, el("span", { class: `state-pill ${status.cls}` }, status.text));
+			$("sched-source").replaceChildren("Copying ",
+				el("a", { href: `https://steamcommunity.com/profiles/${view.SourceID}`, target: "_blank", rel: "noopener" }, view.SourceName || String(view.SourceID)),
+				` · speed ×${view.Speed}` + (view.BreakThresholdHours > 0 ? ` · gaps over ${view.BreakThresholdHours}h become ${view.BreakMinutes}m` : ""));
+			$("sched-bar").style.width = `${view.Count ? (100 * view.Position / view.Count) : 0}%`;
+			$("sched-error").hidden = !view.LastError;
+			$("sched-error").textContent = view.LastError ? `Last error: ${view.LastError}` : "";
+			const complete = view.Position >= view.Count;
+			$("sched-resume").hidden = view.Active || complete;
+			$("sched-pause").hidden = !view.Active;
+			this.renderNext();
+			$("sched-items").replaceChildren(...itemRows(view.Items || []));
+			const excluded = view.Excluded || [];
+			$("sched-excluded-box").hidden = excluded.length === 0;
+			$("sched-excluded-title").textContent = `${excluded.length} skipped`;
+			$("sched-excluded").replaceChildren(...excluded.map((item) => el("li", {}, `${item.Name} (${reasonText[item.Reason] || item.Reason})`)));
+		},
+
+		renderNext() {
+			const view = this.view;
+			if (!view) return;
+			if (view.Position >= view.Count) {
+				$("sched-next").textContent = view.CompletedUtc ? `Finished ${new Date(view.CompletedUtc).toLocaleString()}.` : "Finished.";
+				return;
+			}
+			const wait = fmtDuration(view.RemainingSeconds);
+			const total = fmtDuration(view.TotalRemainingSeconds);
+			$("sched-next").textContent = view.Active
+				? `Next: ${view.NextName} in ${wait}${view.BotOnline ? "" : " (clock stopped while the bot is offline)"} · all done in about ${total} of running time.`
+				: `Next: ${view.NextName}, ${wait} of waiting left when resumed · about ${total} in total.`;
+		},
+
+		request(start) {
+			return {
+				ProfileUrl: $("sched-url").value.trim(),
+				GameName: state.game.name,
+				BreakEnabled: $("sched-break").checked,
+				BreakThresholdHours: Number($("sched-threshold").value),
+				BreakMinutes: Number($("sched-break-minutes").value),
+				Speed: Number($("sched-speed").value),
+				Start: start
+			};
+		},
+
+		async loadPreview() {
+			if (!$("sched-url").value.trim()) {
+				toast("Paste the other player's profile URL first.", true);
+				return;
+			}
+			$("sched-preview").disabled = true;
+			$("sched-preview").textContent = "Loading…";
+			try {
+				const json = await api(`${this.path()}/Preview`, { method: "POST", body: this.request(false) });
+				this.preview = json.Result;
+				const view = this.preview;
+				const counts = {};
+				for (const item of view.Excluded || []) counts[item.Reason] = (counts[item.Reason] || 0) + 1;
+				const skipped = Object.entries(counts).map(([reason, count]) => `${count} ${reasonText[reason] || reason}`).join(", ");
+				$("sched-preview-title").textContent = `${view.SourceName || "Player"} (${view.SourceID})`;
+				$("sched-preview-summary").textContent = view.Count
+					? `${view.Count} achievement${view.Count === 1 ? "" : "s"} to unlock over about ${fmtDuration(view.TotalRemainingSeconds)}${skipped ? `; skipped: ${skipped}` : ""}.`
+					: `Nothing to schedule${skipped ? ` (skipped: ${skipped})` : ""}. The player has no unlocks you're missing.`;
+				$("sched-start").disabled = $("sched-save").disabled = view.Count === 0;
+				$("sched-preview-items").replaceChildren(...itemRows(view.Items || []));
+				$("sched-preview-box").hidden = false;
+			} catch (error) {
+				toast(error.message, true);
+			} finally {
+				$("sched-preview").disabled = false;
+				$("sched-preview").textContent = "Load player";
+			}
+		},
+
+		async save(start) {
+			if (start && !confirm("Start this schedule? Achievements will be unlocked on this bot's account. The first one unlocks right away. It keeps running inside ASF, also after restarts, until you pause or delete it. Automated unlocks may break leaderboard rules.")) return;
+			if (this.view && !confirm("This replaces the current schedule for this game. Continue?")) return;
+			try {
+				const json = await api(this.path(), { method: "POST", body: this.request(start) });
+				toast(start ? "Schedule started." : "Schedule saved (paused).");
+				this.view = json.Result;
+				this.render();
+				if (start) setTimeout(() => this.refresh(), 3000);
+			} catch (error) {
+				toast(error.message, true);
+			}
+		},
+
+		async action(kind) {
+			if (kind === "delete" && !confirm("Delete this schedule? Achievements it already unlocked stay unlocked.")) return;
+			try {
+				const json = await api(kind === "delete" ? this.path() : `${this.path()}/${kind === "pause" ? "Pause" : "Resume"}`, { method: kind === "delete" ? "DELETE" : "POST" });
+				toast(json.Message);
+			} catch (error) {
+				toast(error.message, true);
+			}
+			await this.load();
+		},
+
+		async loadOverview() {
+			const list = $("schedules");
+			list.replaceChildren(el("li", { class: "muted" }, "Loading…"));
+			try {
+				const json = await api("/Schedules");
+				const views = json.Result || [];
+				if (views.length === 0) {
+					list.replaceChildren(el("li", { class: "muted" }, "No schedules yet. Open a game and use its Schedule tab."));
+					return;
+				}
+				list.replaceChildren(...views.map((view) => {
+					const status = stateOf(view);
+					const next = view.Position < view.Count ? ` · next ${view.NextName} in ${fmtDuration(view.RemainingSeconds)}` : "";
+					return el("li", { class: "row", tabindex: "0", onclick: () => this.openFromOverview(view) },
+						el("img", { src: headerImage(view.AppID), alt: "", style: "width:92px;height:43px;object-fit:cover" }),
+						el("div", { class: "text" },
+							el("div", { class: "name" }, view.GameName || `App ${view.AppID}`),
+							el("div", { class: "meta" }, `${view.BotName} · ${view.Position}/${view.Count}${next}`),
+							view.LastError ? el("div", { class: "meta error-text" }, view.LastError) : null),
+						el("span", { class: `state-pill ${status.cls}` }, status.text));
+				}));
+			} catch (error) {
+				list.replaceChildren(el("li", { class: "error-text" }, error.message));
+			}
+		},
+
+		async openFromOverview(view) {
+			if (state.bot !== view.BotName) {
+				const bot = state.bots.find((candidate) => candidate.Name === view.BotName);
+				if (!bot || !bot.Connected) {
+					toast(`${view.BotName} isn't connected, so its game can't be opened right now.`, true);
+					return;
+				}
+				state.bot = view.BotName;
+				$("bot").value = view.BotName;
+				save(STORE_BOT, state.bot);
+				loadGames();
+			}
+			await openGame(view.AppID, view.GameName || null);
+			selectTab("schedule");
+		}
+	};
+
+	$("sched-preview").addEventListener("click", () => schedule.loadPreview());
+	$("sched-url").addEventListener("keydown", (event) => { if (event.key === "Enter") schedule.loadPreview(); });
+	$("sched-start").addEventListener("click", () => schedule.save(true));
+	$("sched-save").addEventListener("click", () => schedule.save(false));
+	$("sched-resume").addEventListener("click", () => schedule.action("resume"));
+	$("sched-pause").addEventListener("click", () => schedule.action("pause"));
+	$("sched-delete").addEventListener("click", () => schedule.action("delete"));
+	$("sched-new").addEventListener("click", () => {
+		$("sched-current").hidden = true;
+		$("sched-form").hidden = false;
+		$("sched-cancel").hidden = false;
+		$("sched-preview-box").hidden = true;
+	});
+	$("sched-cancel").addEventListener("click", () => schedule.render());
+	$("sched-break").addEventListener("change", () => {
+		$("sched-threshold").disabled = $("sched-break-minutes").disabled = !$("sched-break").checked;
 	});
 
 	async function start() {

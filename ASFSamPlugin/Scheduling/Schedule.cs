@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
+namespace ASFSamPlugin.Scheduling;
+
+// Port of SAM.Game ScheduleTiming.cs: a schedule replays another player's unlock order and the gaps between
+// their unlock times. Persisted as JSON, one file per bot + app.
+
+public sealed class ScheduledAchievement {
+	[JsonInclude]
+	public string Id { get; set; } = "";
+
+	[JsonInclude]
+	public string Name { get; set; } = "";
+
+	/// <summary>Source player's unlock time (unix seconds).</summary>
+	[JsonInclude]
+	public uint SourceTime { get; set; }
+
+	/// <summary>Exact gap after the previous entry in the source's timeline (0 for the first entry).</summary>
+	[JsonInclude]
+	public long WaitTicks { get; set; }
+}
+
+public sealed class ExcludedAchievement {
+	[JsonInclude]
+	public string Id { get; set; } = "";
+
+	[JsonInclude]
+	public string Name { get; set; } = "";
+
+	/// <summary>already-unlocked, protected or missing-time.</summary>
+	[JsonInclude]
+	public string Reason { get; set; } = "";
+}
+
+public sealed class AchievementSchedule {
+	/// <summary>Limits for the timing settings (same as SAM).</summary>
+	internal const double MaxSpeedFactor = 1000.0;
+
+	[JsonInclude]
+	public uint AppID { get; set; }
+
+	[JsonInclude]
+	public string BotName { get; set; } = "";
+
+	[JsonInclude]
+	public string GameName { get; set; } = "";
+
+	[JsonInclude]
+	public ulong SourceID { get; set; }
+
+	[JsonInclude]
+	public string SourceName { get; set; } = "";
+
+	/// <summary>Index of the next entry to unlock.</summary>
+	[JsonInclude]
+	public int Position { get; set; }
+
+	/// <summary>Running time accumulated towards the current entry's wait. Only counts while the schedule runs and the bot is online, like SAM.</summary>
+	[JsonInclude]
+	public long ElapsedTicks { get; set; }
+
+	/// <summary>True while the user wants it to run: set by Start, cleared by Pause, completion, delete or a Steam error.</summary>
+	[JsonInclude]
+	public bool Active { get; set; }
+
+	/// <summary>Gaps longer than this (0 = off) are treated as the player taking a break and shortened to BreakTicks.</summary>
+	[JsonInclude]
+	public long BreakThresholdTicks { get; set; }
+
+	[JsonInclude]
+	public long BreakTicks { get; set; }
+
+	/// <summary>Every other gap is divided by this (1 = real time).</summary>
+	[JsonInclude]
+	public double SpeedFactor { get; set; } = 1.0;
+
+	[JsonInclude]
+	public string? LastError { get; set; }
+
+	[JsonInclude]
+	public DateTime CreatedUtc { get; set; }
+
+	[JsonInclude]
+	public DateTime? CompletedUtc { get; set; }
+
+	[JsonInclude]
+	public List<ScheduledAchievement> Items { get; set; } = new();
+
+	[JsonInclude]
+	public List<ExcludedAchievement> Excluded { get; set; } = new();
+
+	internal bool IsComplete => Position >= Items.Count;
+
+	internal long EffectiveWaitTicks(int index) {
+		long gap = Items[index].WaitTicks;
+
+		if ((BreakThresholdTicks > 0) && (gap > BreakThresholdTicks)) {
+			return Math.Min(gap, BreakTicks);
+		}
+
+		return SpeedFactor > 1.0 ? (long) (gap / SpeedFactor) : gap;
+	}
+
+	internal bool HasValidSettings() =>
+		(BreakThresholdTicks >= 0) && (BreakTicks >= 0) &&
+		((BreakThresholdTicks == 0) || (BreakTicks <= BreakThresholdTicks)) &&
+		(SpeedFactor >= 1.0) && (SpeedFactor <= MaxSpeedFactor);
+
+	internal long RemainingTicks => IsComplete ? 0 : Math.Max(0, EffectiveWaitTicks(Position) - ElapsedTicks);
+}
+
+internal static class ScheduleTiming {
+	/// <summary>Sorts by source unlock time (then id) and stores each gap to the previous entry; the first entry waits 0.</summary>
+	internal static List<ScheduledAchievement> Order(List<ScheduledAchievement> entries) {
+		List<ScheduledAchievement> items = new(entries);
+
+		items.Sort(
+			static (left, right) => {
+				int result = left.SourceTime.CompareTo(right.SourceTime);
+
+				return result != 0 ? result : string.CompareOrdinal(left.Id, right.Id);
+			}
+		);
+
+		for (int i = 0; i < items.Count; i++) {
+			items[i].WaitTicks = i == 0 ? 0 : TimeSpan.FromSeconds((long) items[i].SourceTime - items[i - 1].SourceTime).Ticks;
+		}
+
+		return items;
+	}
+}

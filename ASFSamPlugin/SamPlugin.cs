@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Composition;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -42,7 +43,13 @@ internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient, IWebInter
 	public Version Version => typeof(SamPlugin).Assembly.GetName().Version ?? throw new InvalidOperationException(nameof(Version));
 
 	public Task OnLoaded() {
-		ASF.ArchiLogger.LogGenericInfo($"{Name} {Version} loaded. Commands: samhelp, samlist, samunlock, samlock.");
+		string? pluginDirectory = Path.GetDirectoryName(typeof(SamPlugin).Assembly.Location);
+
+		if (!string.IsNullOrEmpty(pluginDirectory)) {
+			Scheduling.ScheduleManager.Start(pluginDirectory);
+		}
+
+		ASF.ArchiLogger.LogGenericInfo($"{Name} {Version} loaded. Commands: samhelp, samlist, samunlock, samlock, samschedule. Web page: /SAM");
 
 		return Task.CompletedTask;
 	}
@@ -98,8 +105,41 @@ internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient, IWebInter
 				"samlist [bots] <appID> - list achievements ([x] = unlocked)" + Environment.NewLine +
 				"samunlock [bots] <appID> <apiName[,apiName...]|all> - unlock" + Environment.NewLine +
 				"samlock [bots] <appID> <apiName[,apiName...]|all> - lock" + Environment.NewLine +
+				"samschedule [bots] - status of achievement schedules (manage them on the /SAM web page)" + Environment.NewLine +
 				"Protected achievements are never changed."
 			);
+		}
+
+		if (command == "SAMSCHEDULE") {
+			if (access < EAccess.Master) {
+				return null;
+			}
+
+			string? filter = args.Length > 1 ? args[1] : null;
+			HashSet<Bot>? filterBots = filter != null ? Bot.GetBots(filter) : null;
+			StringBuilder status = new();
+
+			foreach (Scheduling.AchievementSchedule schedule in Scheduling.ScheduleManager.List()) {
+				if ((filterBots != null) && !ContainsBot(filterBots, schedule.BotName)) {
+					continue;
+				}
+
+				string state = schedule.IsComplete ? "complete" : schedule.Active ? "running" : schedule.LastError != null ? "paused (error: " + schedule.LastError + ")" : "paused";
+				status.AppendLine();
+				status.Append(schedule.BotName).Append(" app ").Append(schedule.AppID.ToString(CultureInfo.InvariantCulture));
+
+				if (schedule.GameName.Length > 0) {
+					status.Append(" (").Append(schedule.GameName).Append(')');
+				}
+
+				status.Append(": ").Append(schedule.Position.ToString(CultureInfo.InvariantCulture)).Append('/').Append(schedule.Items.Count.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(state);
+
+				if (!schedule.IsComplete) {
+					status.Append(", next ").Append(schedule.Items[schedule.Position].Name).Append(" in ").Append(TimeSpan.FromTicks(schedule.RemainingTicks).ToString(@"d\.hh\:mm\:ss", CultureInfo.InvariantCulture));
+				}
+			}
+
+			return bot.Commands.FormatBotResponse(status.Length > 0 ? "Schedules:" + status : "No schedules. Create one on the /SAM web page.");
 		}
 
 		if (command is not ("SAMLIST" or "SAMUNLOCK" or "SAMLOCK")) {
@@ -144,6 +184,16 @@ internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient, IWebInter
 		List<string> responses = [.. results.Where(static result => !string.IsNullOrEmpty(result)).Select(static result => result!)];
 
 		return responses.Count > 0 ? string.Join(Environment.NewLine, responses) : null;
+	}
+
+	private static bool ContainsBot(HashSet<Bot> bots, string botName) {
+		foreach (Bot candidate in bots) {
+			if (string.Equals(candidate.BotName, botName, StringComparison.OrdinalIgnoreCase)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	// Avoids args[n..] (System.Range), which ASF's trimmed win-x64 build removes

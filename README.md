@@ -22,11 +22,21 @@ achievements on/off (All/Locked/Unlocked filter, Lock/Invert/Unlock shown) and p
 The Stats tab edits integer/float stats after a confirmation tick. **Reset** puts unprotected stats back to
 their defaults and can also lock all unprotected achievements. Protected entries are read-only.
 
+**Schedule tab** (port of SAM's scheduler): paste another player's Steam Community or Steam Hunters profile URL,
+load a preview, then save & start. Their unlock order and the gaps between their unlocks are replayed: the first
+achievement unlocks right away, achievements the bot already has or that are protected are skipped. Gaps longer
+than a threshold can be shortened to a fixed break, and other gaps sped up. Schedules run inside ASF, are saved
+as JSON in `plugins/ASFSamPlugin/schedules/`, and resume after ASF restarts. Like SAM, waiting time only counts
+while a schedule is running and its bot is online. A Steam error pauses the schedule. The **Schedules** button
+lists every schedule; `samschedule [bots]` shows their status in chat.
+
 If ASF has an IPC password, the page asks for it once and keeps it in that browser.
 
 API (under ASF's IPC auth): `GET /Api/SAM/Bots`, `GET /Api/SAM/{bot}/Games`, `GET /Api/SAM/{bot}/Games/{appID}`,
 `POST /Api/SAM/{bot}/Games/{appID}` with `{"Achievements": {"API_NAME": true}, "Stats": {"stat": 5}}`,
-`POST /Api/SAM/{bot}/Games/{appID}/Reset` with `{"IncludeAchievements": false}`.
+`POST /Api/SAM/{bot}/Games/{appID}/Reset` with `{"IncludeAchievements": false}`,
+`GET /Api/SAM/Schedules`, `GET|POST|DELETE /Api/SAM/{bot}/Games/{appID}/Schedule`,
+`POST .../Schedule/Preview`, `POST .../Schedule/Pause`, `POST .../Schedule/Resume`.
 
 ## How it works
 

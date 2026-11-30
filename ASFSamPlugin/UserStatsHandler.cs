@@ -52,7 +52,8 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		}
 	}
 
-	internal async Task<(GameStats? Stats, string? Error)> GetStats(uint appID, CancellationToken cancellationToken = default) {
+	/// <summary>Reads stats and schema for appID. steamIDForUser = 0 reads the bot's own account; any other value reads that player (needs a public profile).</summary>
+	internal async Task<(GameStats? Stats, string? Error)> GetStats(uint appID, CancellationToken cancellationToken = default, ulong steamIDForUser = 0) {
 		ArgumentOutOfRangeException.ThrowIfZero(appID);
 
 		if ((Client == null) || !Client.IsConnected || (Client.SteamID == null)) {
@@ -63,7 +64,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 			SourceJobID = Client.GetNextJobID(),
 			Body = {
 				game_id = appID,
-				steam_id_for_user = Client.SteamID.ConvertToUInt64(),
+				steam_id_for_user = steamIDForUser != 0 ? steamIDForUser : Client.SteamID.ConvertToUInt64(),
 
 				// We have no cached schema, so ask for any version newer than nothing; Steam then includes the schema bytes
 				schema_local_version = -1,

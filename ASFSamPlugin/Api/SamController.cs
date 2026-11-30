@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using ArchiSteamFarm.IPC.Controllers.Api;
 using ArchiSteamFarm.IPC.Responses;
 using ArchiSteamFarm.Steam;
+using ASFSamPlugin.Scheduling;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ASFSamPlugin.Api;
@@ -156,6 +157,138 @@ public sealed class SamController : ArchiController {
 		return Ok(new GenericResponse(result.Success, result.Message));
 	}
 
+	/// <summary>All schedules (any bot).</summary>
+	[HttpGet("Schedules")]
+	[ProducesResponseType<GenericResponse<List<SamScheduleView>>>((int) HttpStatusCode.OK)]
+	public ActionResult<GenericResponse> SchedulesGet() {
+		List<SamScheduleView> result = new();
+
+		foreach (AchievementSchedule schedule in ScheduleManager.List()) {
+			result.Add(SamScheduleView.From(schedule, false));
+		}
+
+		return Ok(new GenericResponse<List<SamScheduleView>>(result));
+	}
+
+	/// <summary>The schedule for one bot + game (Result is null when there is none).</summary>
+	[HttpGet("{botName:required}/Games/{appID:required}/Schedule")]
+	[ProducesResponseType<GenericResponse<SamScheduleView>>((int) HttpStatusCode.OK)]
+	public ActionResult<GenericResponse> ScheduleGet(string botName, uint appID) {
+		AchievementSchedule? schedule = ScheduleManager.Get(botName, appID);
+
+		return Ok(new GenericResponse<SamScheduleView>(true, schedule != null ? SamScheduleView.From(schedule, true) : null));
+	}
+
+	/// <summary>Resolves the source player and builds a schedule without saving it.</summary>
+	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/Preview")]
+	[ProducesResponseType<GenericResponse<SamScheduleView>>((int) HttpStatusCode.OK)]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.BadRequest)]
+	public async Task<ActionResult<GenericResponse>> SchedulePreviewPost(string botName, uint appID, [FromBody] SamScheduleRequest request) {
+		ArgumentNullException.ThrowIfNull(request);
+
+		(AchievementSchedule? schedule, string? failure) = await BuildSchedule(botName, appID, request).ConfigureAwait(false);
+
+		return schedule == null ? BadRequest(new GenericResponse(false, failure)) : Ok(new GenericResponse<SamScheduleView>(SamScheduleView.From(schedule, true)));
+	}
+
+	/// <summary>Builds, saves and (optionally) starts a schedule, replacing any existing one for this bot + game.</summary>
+	[HttpPost("{botName:required}/Games/{appID:required}/Schedule")]
+	[ProducesResponseType<GenericResponse<SamScheduleView>>((int) HttpStatusCode.OK)]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.BadRequest)]
+	public async Task<ActionResult<GenericResponse>> SchedulePost(string botName, uint appID, [FromBody] SamScheduleRequest request) {
+		ArgumentNullException.ThrowIfNull(request);
+
+		if (ScheduleManager.IsBusy(botName, appID)) {
+			return BadRequest(new GenericResponse(false, "The current schedule is unlocking an achievement right now, try again in a moment."));
+		}
+
+		(AchievementSchedule? schedule, string? failure) = await BuildSchedule(botName, appID, request).ConfigureAwait(false);
+
+		if (schedule == null) {
+			return BadRequest(new GenericResponse(false, failure));
+		}
+
+		if (schedule.Items.Count == 0) {
+			return BadRequest(new GenericResponse(false, "Nothing to schedule: the player has no eligible achievements you're missing."));
+		}
+
+		ScheduleManager.Add(schedule, request.Start);
+
+		return Ok(new GenericResponse<SamScheduleView>(SamScheduleView.From(schedule, true)));
+	}
+
+	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/Pause")]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
+	public ActionResult<GenericResponse> SchedulePausePost(string botName, uint appID) {
+		string? failure = ScheduleManager.SetActive(botName, appID, false);
+
+		return Ok(new GenericResponse(failure == null, failure ?? "Paused."));
+	}
+
+	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/Resume")]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
+	public ActionResult<GenericResponse> ScheduleResumePost(string botName, uint appID) {
+		string? failure = ScheduleManager.SetActive(botName, appID, true);
+
+		return Ok(new GenericResponse(failure == null, failure ?? "Running."));
+	}
+
+	[HttpDelete("{botName:required}/Games/{appID:required}/Schedule")]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
+	public ActionResult<GenericResponse> ScheduleDelete(string botName, uint appID) {
+		bool deleted = ScheduleManager.Delete(botName, appID);
+
+		return Ok(new GenericResponse(deleted, deleted ? "Schedule deleted. Unlocked achievements stay unlocked." : "There's no schedule for this game."));
+	}
+
+	private async Task<(AchievementSchedule? Schedule, string? Error)> BuildSchedule(string botName, uint appID, SamScheduleRequest request) {
+		(UserStatsHandler? handler, ActionResult<GenericResponse>? error) = FindHandler(botName, appID);
+
+		if (handler == null) {
+			return (null, (error?.Result as ObjectResult)?.Value is GenericResponse response ? response.Message : "Bot unavailable.");
+		}
+
+		if ((request.Speed < 1) || (request.Speed > AchievementSchedule.MaxSpeedFactor) || double.IsNaN(request.Speed)) {
+			return (null, "Speed must be between 1 and 1000.");
+		}
+
+		if (request.BreakEnabled && ((request.BreakThresholdHours <= 0) || (request.BreakThresholdHours > 8760) || (request.BreakMinutes < 0) || (request.BreakMinutes > 10080) || (request.BreakMinutes > request.BreakThresholdHours * 60))) {
+			return (null, "Break settings are out of range (threshold 0.1-8760 hours, break 0-10080 minutes and not longer than the threshold).");
+		}
+
+		CancellationToken cancellationToken = HttpContext.RequestAborted;
+		(SourcePlayer? source, string? failure) = await ScheduleBuilder.ResolveProfile(request.ProfileUrl, cancellationToken).ConfigureAwait(false);
+
+		if (source == null) {
+			return (null, failure);
+		}
+
+		Bot? bot = Bot.BotsReadOnly?.GetValueOrDefault(botName);
+
+		if ((bot != null) && (source.SteamID == bot.SteamID)) {
+			return (null, "Choose another player's profile.");
+		}
+
+		(GameStats? own, string? ownFailure) = await handler.GetStats(appID, cancellationToken).ConfigureAwait(false);
+
+		if (own == null) {
+			return (null, $"Failed to read the bot's stats: {ownFailure}");
+		}
+
+		(Dictionary<string, uint>? unlocks, string? sourceFailure) = await ScheduleBuilder.GetSourceUnlocks(handler, appID, source.SteamID, cancellationToken).ConfigureAwait(false);
+
+		if (unlocks == null) {
+			return (null, sourceFailure);
+		}
+
+		AchievementSchedule schedule = ScheduleBuilder.Build(own, unlocks, source, bot?.BotName ?? botName, request.GameName ?? "");
+		schedule.SpeedFactor = request.Speed;
+		schedule.BreakThresholdTicks = request.BreakEnabled ? TimeSpan.FromHours(request.BreakThresholdHours).Ticks : 0;
+		schedule.BreakTicks = request.BreakEnabled ? TimeSpan.FromMinutes(request.BreakMinutes).Ticks : 0;
+
+		return (schedule, null);
+	}
+
 	private static double? Finite(double value) => double.IsNaN(value) || double.IsInfinity(value) ? null : value;
 
 	private (Bot? Bot, ActionResult<GenericResponse>? Error) FindBot(string botName) {
@@ -290,4 +423,162 @@ public sealed class SamChangesRequest {
 public sealed class SamResetRequest {
 	[JsonInclude]
 	public bool IncludeAchievements { get; init; }
+}
+
+public sealed class SamScheduleRequest {
+	[JsonInclude]
+	public bool BreakEnabled { get; init; } = true;
+
+	[JsonInclude]
+	public double BreakMinutes { get; init; } = 10;
+
+	[JsonInclude]
+	public double BreakThresholdHours { get; init; } = 6;
+
+	[JsonInclude]
+	public string? GameName { get; init; }
+
+	[JsonInclude]
+	public string ProfileUrl { get; init; } = "";
+
+	[JsonInclude]
+	public double Speed { get; init; } = 1;
+
+	/// <summary>Start right away (otherwise saved paused).</summary>
+	[JsonInclude]
+	public bool Start { get; init; }
+}
+
+public sealed class SamScheduleItemView {
+	[JsonInclude]
+	public string Id { get; init; } = "";
+
+	[JsonInclude]
+	public string Name { get; init; } = "";
+
+	[JsonInclude]
+	public uint SourceTime { get; init; }
+
+	/// <summary>done, next or pending.</summary>
+	[JsonInclude]
+	public string State { get; init; } = "";
+
+	/// <summary>Wait after the previous entry, after break/speed adjustment.</summary>
+	[JsonInclude]
+	public long WaitSeconds { get; init; }
+
+	[JsonInclude]
+	public long SourceWaitSeconds { get; init; }
+}
+
+public sealed class SamScheduleView {
+	[JsonInclude]
+	public bool Active { get; init; }
+
+	[JsonInclude]
+	public uint AppID { get; init; }
+
+	[JsonInclude]
+	public string BotName { get; init; } = "";
+
+	[JsonInclude]
+	public bool BotOnline { get; init; }
+
+	[JsonInclude]
+	public long BreakMinutes { get; init; }
+
+	[JsonInclude]
+	public double BreakThresholdHours { get; init; }
+
+	[JsonInclude]
+	public DateTime? CompletedUtc { get; init; }
+
+	[JsonInclude]
+	public int Count { get; init; }
+
+	[JsonInclude]
+	public List<ExcludedAchievement>? Excluded { get; init; }
+
+	[JsonInclude]
+	public string GameName { get; init; } = "";
+
+	[JsonInclude]
+	public List<SamScheduleItemView>? Items { get; init; }
+
+	[JsonInclude]
+	public string? LastError { get; init; }
+
+	[JsonInclude]
+	public string? NextName { get; init; }
+
+	[JsonInclude]
+	public int Position { get; init; }
+
+	/// <summary>Seconds of running time left before the next unlock (time only passes while Active and the bot is online).</summary>
+	[JsonInclude]
+	public long RemainingSeconds { get; init; }
+
+	[JsonInclude]
+	public ulong SourceID { get; init; }
+
+	[JsonInclude]
+	public string SourceName { get; init; } = "";
+
+	[JsonInclude]
+	public double Speed { get; init; }
+
+	[JsonInclude]
+	public long TotalRemainingSeconds { get; init; }
+
+	internal static SamScheduleView From(AchievementSchedule schedule, bool withItems) {
+		List<SamScheduleItemView>? items = null;
+		long total = schedule.RemainingTicks;
+
+		for (int i = schedule.Position + 1; i < schedule.Items.Count; i++) {
+			total += schedule.EffectiveWaitTicks(i);
+		}
+
+		if (withItems) {
+			items = new List<SamScheduleItemView>(schedule.Items.Count);
+
+			for (int i = 0; i < schedule.Items.Count; i++) {
+				ScheduledAchievement item = schedule.Items[i];
+
+				items.Add(
+					new SamScheduleItemView {
+						Id = item.Id,
+						Name = item.Name,
+						SourceTime = item.SourceTime,
+						State = i < schedule.Position ? "done" : i == schedule.Position ? "next" : "pending",
+						WaitSeconds = schedule.EffectiveWaitTicks(i) / TimeSpan.TicksPerSecond,
+						SourceWaitSeconds = item.WaitTicks / TimeSpan.TicksPerSecond
+					}
+				);
+			}
+		}
+
+		bool online = (Bot.BotsReadOnly != null) && Bot.BotsReadOnly.TryGetValue(schedule.BotName, out Bot? bot) && bot.IsConnectedAndLoggedOn;
+
+		return new SamScheduleView {
+			Active = schedule.Active,
+			AppID = schedule.AppID,
+			BotName = schedule.BotName,
+			BotOnline = online,
+			BreakMinutes = schedule.BreakTicks / TimeSpan.TicksPerMinute,
+			BreakThresholdHours = (double) schedule.BreakThresholdTicks / TimeSpan.TicksPerHour,
+			CompletedUtc = schedule.CompletedUtc,
+			Count = schedule.Items.Count,
+			Excluded = withItems ? schedule.Excluded : null,
+			GameName = schedule.GameName,
+			Items = items,
+			LastError = schedule.LastError,
+			NextName = schedule.IsComplete ? null : schedule.Items[schedule.Position].Name,
+			Position = schedule.Position,
+			RemainingSeconds = schedule.RemainingTicks / TimeSpan.TicksPerSecond,
+			SourceID = schedule.SourceID,
+			SourceName = schedule.SourceName,
+			Speed = schedule.SpeedFactor,
+			TotalRemainingSeconds = total / TimeSpan.TicksPerSecond
+		};
+	}
 }

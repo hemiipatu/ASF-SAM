@@ -14,6 +14,7 @@
 		<div class="bar-right">
 			<label class="sr" for="bot">Bot</label>
 			<select id="bot" title="Bot"></select>
+			<button id="open-schedules" class="btn" type="button" title="All schedules">Schedules</button>
 			<button id="refresh" class="icon-btn" type="button" title="Refresh">&#x21bb;</button>
 		</div>
 	</header>
@@ -42,6 +43,7 @@
 			<nav class="tabs" role="tablist">
 				<button type="button" role="tab" class="tab active" data-tab="achievements">Achievements</button>
 				<button type="button" role="tab" class="tab" data-tab="stats">Stats</button>
+				<button type="button" role="tab" class="tab" data-tab="schedule">Schedule</button>
 			</nav>
 
 			<div id="tab-achievements">
@@ -68,6 +70,75 @@
 				</label>
 				<ul id="stats" class="list"></ul>
 			</div>
+
+			<div id="tab-schedule" hidden>
+				<!-- Existing schedule -->
+				<div id="sched-current" hidden>
+					<div class="panel">
+						<div class="sched-head">
+							<div>
+								<div class="name" id="sched-state"></div>
+								<div class="muted" id="sched-source"></div>
+							</div>
+							<div class="btn-group">
+								<button id="sched-resume" type="button" class="btn primary">Start / resume</button>
+								<button id="sched-pause" type="button" class="btn">Pause</button>
+								<button id="sched-new" type="button" class="btn">New schedule</button>
+								<button id="sched-delete" type="button" class="btn danger">Delete</button>
+							</div>
+						</div>
+						<div class="progress"><div id="sched-bar"></div></div>
+						<p id="sched-next"></p>
+						<p id="sched-error" class="error-text" hidden></p>
+					</div>
+					<ol id="sched-items" class="list"></ol>
+					<details id="sched-excluded-box" class="muted">
+						<summary id="sched-excluded-title"></summary>
+						<ul id="sched-excluded"></ul>
+					</details>
+				</div>
+
+				<!-- New schedule -->
+				<div id="sched-form" hidden>
+					<div class="panel">
+						<p class="muted">Copy another player's unlock order and timing. The first achievement unlocks right away, the rest follow the gaps between that player's unlocks. Achievements you already have and protected ones are skipped.</p>
+						<label class="field">Player profile URL
+							<input id="sched-url" type="url" placeholder="https://steamcommunity.com/id/name or https://steamhunters.com/profiles/7656…" autocomplete="off">
+						</label>
+						<div class="settings">
+							<label><input id="sched-break" type="checkbox" checked> Treat gaps longer than</label>
+							<input id="sched-threshold" type="number" min="0.1" max="8760" step="0.1" value="6"> <span>hours as a break of</span>
+							<input id="sched-break-minutes" type="number" min="0" max="10080" step="1" value="10"> <span>minutes</span>
+						</div>
+						<div class="settings">
+							<label for="sched-speed">Speed up other gaps &times;</label>
+							<input id="sched-speed" type="number" min="1" max="1000" step="0.1" value="1">
+						</div>
+						<div class="btn-group">
+							<button id="sched-preview" type="button" class="btn primary">Load player</button>
+							<button id="sched-cancel" type="button" class="btn" hidden>Cancel</button>
+						</div>
+					</div>
+					<div id="sched-preview-box" hidden>
+						<div class="panel">
+							<div class="name" id="sched-preview-title"></div>
+							<p class="muted" id="sched-preview-summary"></p>
+							<div class="btn-group">
+								<button id="sched-start" type="button" class="btn primary">Save &amp; start</button>
+								<button id="sched-save" type="button" class="btn">Save paused</button>
+							</div>
+						</div>
+						<ol id="sched-preview-items" class="list"></ol>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<!-- All schedules -->
+		<section id="schedules-view" hidden>
+			<h2>Schedules</h2>
+			<p class="muted">Schedules run inside ASF. Time only counts while a schedule is running and its bot is online.</p>
+			<ul id="schedules" class="list"></ul>
 		</section>
 	</main>
 
