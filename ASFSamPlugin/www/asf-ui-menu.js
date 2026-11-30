@@ -39,32 +39,60 @@
 	}
 
 	// ---------- embedded view ----------
+	// The SAM frame lives in our own element on <body>, outside ASF-ui's Vue tree, so ASF-ui re-renders
+	// (theme colour, navigation toggle, boxed layout, dark mode) can't move or duplicate it. It is positioned
+	// over ASF-ui's content area, and the page underneath is hidden with a class on <html>, which Vue never touches.
 	function ensureStyle() {
 		if (document.getElementById(STYLE_ID)) return;
 		const style = document.createElement("style");
 		style.id = STYLE_ID;
 		style.textContent = `
-			.app.${ACTIVE_CLASS} .content > main { display: none !important; }
-			#${EMBED_ID} { grid-area: main; display: flex; min-height: 0; }
-			#${EMBED_ID} iframe { flex: 1; width: 100%; border: 0; background: var(--color-background);
-				height: calc(100vh - var(--navigation-height, 3rem) - 2.5rem); }
-			.app.${ACTIVE_CLASS} .navigation-link--active:not(#${LINK_ID}) { background: none; border-left-color: transparent; }
+			html.${ACTIVE_CLASS} .app .content > main { visibility: hidden !important; }
+			#${EMBED_ID} { position: fixed; z-index: 20; display: flex; background: var(--color-background); }
+			#${EMBED_ID} iframe { flex: 1; width: 100%; height: 100%; border: 0; background: var(--color-background); }
+			html.${ACTIVE_CLASS} .navigation-link--active:not(#${LINK_ID}) { background: none; border-left-color: transparent; }
 			#${LINK_ID}.sam-active { border-left-color: var(--color-theme); background: var(--color-navigation-dark); color: var(--color-text); }
 			.${BOT_BUTTON_CLASS} svg { pointer-events: none; }
 		`;
 		document.head.appendChild(style);
 	}
 
+	// Rectangle of ASF-ui's page area: inside .content's padding (which makes room for the header and side menu),
+	// above its footer, and clipped to the window
+	function contentRect() {
+		const content = document.querySelector(".app .content");
+		if (!content) return null;
+		const box = content.getBoundingClientRect();
+		const css = getComputedStyle(content);
+		const left = Math.max(0, box.left + parseFloat(css.paddingLeft || "0"));
+		const top = Math.max(0, box.top + parseFloat(css.paddingTop || "0"));
+		const right = Math.min(window.innerWidth, box.right - parseFloat(css.paddingRight || "0"));
+		const footer = content.lastElementChild && content.lastElementChild.tagName !== "MAIN" ? content.lastElementChild : null;
+		const footerTop = footer ? footer.getBoundingClientRect().top : box.bottom;
+		const bottom = Math.min(window.innerHeight, footerTop);
+		return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+	}
+
+	function position() {
+		const embed = document.getElementById(EMBED_ID);
+		if (!embed) return;
+		const rect = contentRect();
+		if (!rect) return;
+		const style = embed.style;
+		const next = { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` };
+		for (const [key, value] of Object.entries(next)) {
+			if (style[key] !== value) style[key] = value;
+		}
+	}
+
 	function sync() {
-		const app = document.querySelector(".app");
-		const content = app && app.querySelector(".content");
 		const target = samTarget();
 		const link = document.getElementById(LINK_ID);
 		let embed = document.getElementById(EMBED_ID);
 
-		if (!target || !content) {
+		if (!target || !document.querySelector(".app .content")) {
 			if (embed) embed.remove();
-			if (app) app.classList.remove(ACTIVE_CLASS);
+			document.documentElement.classList.remove(ACTIVE_CLASS);
 			if (link) link.classList.remove("sam-active");
 			return;
 		}
@@ -72,22 +100,22 @@
 		ensureStyle();
 		const src = `${basePath()}SAM/?embedded=1${target.bot ? `&bot=${encodeURIComponent(target.bot)}` : ""}`;
 
-		if (!embed || embed.parentElement !== content) {
-			if (embed) embed.remove();
+		if (!embed) {
 			embed = document.createElement("div");
 			embed.id = EMBED_ID;
 			const frame = document.createElement("iframe");
 			frame.title = "Steam Achievement Manager";
 			frame.src = src;
 			embed.appendChild(frame);
-			content.insertBefore(embed, content.firstChild);
+			document.body.appendChild(embed);
 		} else if (embed.dataset.src !== src) {
 			embed.firstChild.src = src;
 		}
 
 		embed.dataset.src = src;
-		app.classList.add(ACTIVE_CLASS);
-		if (link) link.classList.add("sam-active");
+		document.documentElement.classList.add(ACTIVE_CLASS);
+		if (link && !link.classList.contains("sam-active")) link.classList.add("sam-active");
+		position();
 	}
 
 	// ---------- side menu entry ----------
@@ -167,8 +195,16 @@
 		if (location.href !== lastUrl) {
 			lastUrl = location.href;
 			sync();
+		} else if (samTarget()) {
+			position(); // cheap; catches sidebar/boxed animations and footer changes
 		}
 	}, 250);
+
+	window.addEventListener("resize", position);
+	document.addEventListener("transitionend", position, true);
+	if (typeof ResizeObserver === "function") {
+		new ResizeObserver(position).observe(document.documentElement);
+	}
 
 	let scheduled = false;
 	new MutationObserver(() => {
@@ -179,7 +215,7 @@
 			try {
 				addMenuLink();
 				addBotButtons();
-				if (samTarget() && !document.getElementById(EMBED_ID)) sync();
+				if (samTarget()) sync();
 			} catch { /* leave ASF-ui alone */ }
 		});
 	}).observe(document.documentElement, { childList: true, subtree: true });
