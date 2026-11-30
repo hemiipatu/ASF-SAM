@@ -1,0 +1,37 @@
+# Contributing
+
+## Commit messages
+
+This repo uses [Conventional Commits](https://www.conventionalcommits.org/):
+
+```
+<type>(<optional scope>): <short imperative summary>
+
+<optional body: what changed and why>
+```
+
+Types:
+
+| Type | Use for |
+| --- | --- |
+| `init` | the very first commit |
+| `feat` | a new feature or user-visible capability |
+| `fix` | a bug fix |
+| `style` | look and layout of the web page (no behaviour change) |
+| `perf` | speed or smoothness improvements |
+| `refactor` | code changes that don't change behaviour |
+| `docs` | README, design notes, comments |
+| `build` | build, packaging and tooling (`tools/`, `.csproj`, `Directory.*.props`) |
+| `chore` | everything else (version bumps, housekeeping) |
+
+Scopes in use: `web` (the SAM page in `www/`), `asf-ui` (integration into ASF's web UI), `schedule`,
+`build`. Keep the subject lowercase, under ~72 characters, without a trailing full stop; put the plugin
+version in brackets when the change ships in a new package, e.g. `fix(web): ... (0.6.4.0)`.
+
+## Before committing
+
+Run `tools/package.sh`: it does a clean Release build, the trim check against ASF's win-x64 release, and
+produces `dist/`. Bump `<Version>` in `Directory.Build.props` together with `PAGE_VERSION` in `www/app.js` and
+the `?v=` asset versions in `www/index.html` (the build fails if they disagree).
+
+The repository is local only; there is no remote.

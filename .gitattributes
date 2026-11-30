@@ -1,0 +1,16 @@
+# Normalise line endings in the repo; keep scripts runnable on Linux/WSL and project files friendly on Windows
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.cs text
+*.csproj text
+*.props text
+*.json text
+*.md text
+*.html text
+*.css text
+*.js text
+*.png binary
+*.jpg binary
+*.zip binary
+*.dll binary
