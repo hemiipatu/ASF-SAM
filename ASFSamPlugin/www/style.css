@@ -90,6 +90,8 @@ select, input[type="search"], input[type="number"], input[type="password"] {
 	cursor: pointer;
 }
 
+a.btn { text-decoration: none; }
+
 .icon-btn { padding: 6px 10px; font-size: 16px; line-height: 1; }
 
 .btn:disabled { opacity: .5; cursor: default; }
