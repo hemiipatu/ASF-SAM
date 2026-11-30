@@ -40,11 +40,18 @@ Output: `ASFSamPlugin/bin/Release/net10.0/ASFSamPlugin.dll`.
 
 Copy `ASFSamPlugin.dll` into `<ASF folder>/plugins/ASFSamPlugin/` and restart ASF.
 
-## Use the generic ASF build
+## Trimmed ASF builds (win-x64 etc.)
 
-ASF's OS-specific builds (e.g. `ASF-win-x64.zip`) are trimmed: .NET methods that ASF itself doesn't use are
-removed, so third-party plugins fail with `MissingMethodException`. Run this plugin with the
-`ASF-generic.zip` variant, which runs on the installed .NET (ASP.NET Core) 10 runtime and is not trimmed.
+ASF's OS-specific builds are trimmed: .NET methods that ASF itself doesn't use are removed, and a plugin that
+calls one fails with `MissingMethodException`. The plugin avoids those methods, and `tools/check-trim.sh`
+verifies it: it downloads the ASF release, extracts the single-file bundle (`tools/extract_bundle.py`) and runs
+`tools/TrimCheck`, which checks every type and member the plugin references exists in those trimmed assemblies.
+
+```
+tools/check-trim.sh 6.3.11.7 win-x64
+```
+
+Run it after any code change or ASF update. It must print `OK`.
 
 ## Untested assumptions
 

@@ -105,10 +105,10 @@ internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient {
 
 		if (args.Length == argsWithoutBots) {
 			botNames = null;
-			rest = args[1..];
+			rest = Tail(args, 1);
 		} else if (args.Length == argsWithoutBots + 1) {
 			botNames = args[1];
-			rest = args[2..];
+			rest = Tail(args, 2);
 		} else {
 			return bot.Commands.FormatBotResponse(isList ? "Usage: samlist [bots] <appID>" : $"Usage: {args[0].ToLowerInvariant()} [bots] <appID> <apiName[,apiName...]|all>");
 		}
@@ -134,6 +134,14 @@ internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient {
 		List<string> responses = [.. results.Where(static result => !string.IsNullOrEmpty(result)).Select(static result => result!)];
 
 		return responses.Count > 0 ? string.Join(Environment.NewLine, responses) : null;
+	}
+
+	// Avoids args[n..] (System.Range), which ASF's trimmed win-x64 build removes
+	private static string[] Tail(string[] source, int skip) {
+		string[] result = new string[source.Length - skip];
+		Array.Copy(source, skip, result, 0, result.Length);
+
+		return result;
 	}
 
 	private static async Task<string?> Execute(Bot bot, EAccess access, uint appID, string command, string? selection) {
