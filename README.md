@@ -2,14 +2,14 @@
 
 > Steam Achievement Manager for ArchiSteamFarm: lock, unlock and schedule achievements and edit statistics for your ASF bots, from a page built into ASF's own web interface.
 
-<!-- Static badges while the repository is local only. Once it is on GitHub, switch to live ones like the SAM fork's
-     (issues, closed issues, CI workflow status, latest release) using https://github.com/hemiipatu/ASF-SAM. -->
-![Version 0.6.6.0](https://img.shields.io/badge/version-0.6.6.0-blue.svg?style=for-the-badge)
-![ASF 6.3.11.7](https://img.shields.io/badge/ASF-6.3.11.7-367fa9.svg?style=for-the-badge)
+![GitHub issues](https://img.shields.io/github/issues/hemiipatu/asf-sam?style=for-the-badge)
+![GitHub closed issues](https://img.shields.io/github/issues-closed/hemiipatu/asf-sam?style=for-the-badge)
+[![CI](https://img.shields.io/github/actions/workflow/status/hemiipatu/asf-sam/ci.yml?branch=master&label=ci&style=for-the-badge)](https://github.com/hemiipatu/ASF-SAM/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/hemiipatu/asf-sam?style=for-the-badge)](https://github.com/hemiipatu/ASF-SAM/releases/latest)
+![ASF 6.3.11.7](https://img.shields.io/badge/asf-6.3.11.7-367fa9.svg?style=for-the-badge)
 ![.NET 10](https://img.shields.io/badge/.net-10-512bd4.svg?style=for-the-badge)
-![ASF build: win-x64 (trimmed) safe](https://img.shields.io/badge/asf%20build-win--x64%20trimmed%20safe-green.svg?style=for-the-badge)
-![Type: ASF plugin](https://img.shields.io/badge/type-asf%20plugin-lightgrey.svg?style=for-the-badge)
 [![License: zlib](https://img.shields.io/badge/license-zlib-blue.svg?style=for-the-badge)](LICENSE.txt)
+[![Maintenance](https://img.shields.io/badge/maintained%3f-yes-green.svg?style=for-the-badge)](https://github.com/hemiipatu/ASF-SAM/graphs/commit-activity)
 
 ## 📋 Overview
 
@@ -28,13 +28,15 @@ looks and behaves like the rest of ASF-ui.
 
 ## ⚙️ Requirements
 
-### Running
+### ArchiSteamFarm
+
 - **ASF 6.3.11.7**, the Windows build (`ASF-win-x64`) or the generic build. The plugin is built for this exact version
 - **ASF's IPC enabled** (the default, on port 1242) for the web page
 - **Bots logged in to Steam** that own the games you want to change
 - **A writable plugin folder** for schedules and the menu link (or `%LOCALAPPDATA%` is used instead)
 
 ### Building from source
+
 - **.NET SDK 11** (builds the .NET 10 plugin) on Windows, Linux or WSL
 - **git** (ASF is a submodule), **python3** and **curl** (trim check and packaging)
 - On WSL/Linux: **ICU** (`sudo apt install libicu78` on Ubuntu 26.04), otherwise `dotnet` exits at start
@@ -44,18 +46,19 @@ looks and behaves like the rest of ASF-ui.
 > 📘 For the full walkthrough (verification, updating, ASF updates, uninstalling) see the
 > **[Installation Guide](docs/INSTALLATION_GUIDE.md)**.
 
-### Installation
+### Windows Installation
 
-1. **Build the package** (or use an existing one from `dist\`):
+1. **Download or build** the plugin: get `ASFSamPlugin-<version>.zip` from the
+   [latest release](https://github.com/hemiipatu/ASF-SAM/releases/latest), or build it (see [Building](#%EF%B8%8F-building)):
    ```bash
    tools/package.sh
    ```
 
 2. **Stop ASF.**
 
-3. **Copy the package folder** into ASF's `plugins` folder, replacing any older copy:
+3. **Copy the `ASFSamPlugin` folder** (from the zip or `dist\`) into ASF's `plugins` folder, replacing any older copy:
    ```
-   dist\ASFSamPlugin\  →  <ASF folder>\plugins\ASFSamPlugin\
+   <ASF folder>\plugins\ASFSamPlugin\
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
@@ -154,32 +157,39 @@ If the plugin folder isn't writable, `schedules\` and `asf-ui\` are created in `
 ## 🧩 Components
 
 ### 1. **SamPlugin** - Plugin entry and commands
+
 - Registers a `UserStatsHandler` for every bot
 - Handles `samhelp`, `samlist`, `samunlock`, `samlock` and `samschedule`
 - Serves the `www\` folder at `/SAM`
 - Starts the scheduler
 
 ### 2. **UserStatsHandler** - Steam stats
+
 - Reads stats and schema with `ClientGetUserStats` (own account or another player)
 - Writes achievement bits and stat values with `ClientStoreUserStats2`, using `crc_stats` from the read
 - Refuses protected achievements and stats, values outside min/max, and decreases to increment-only stats
 
 ### 3. **StatsSchema** - Schema parser
+
 - Port of SAM's `LoadUserGameStatsSchema`: binary KeyValues, the same format as SAM's `UserGameStatsSchema_<appid>.bin`
 - Achievements (bits of "bits" stats), integer/float stats, names, descriptions, icons, permissions
 
 ### 4. **SamController** - Web API
+
 - `/Api/SAM/...` endpoints for bots, games, achievements, stats, reset and schedules, protected by ASF's IPC password
 
 ### 5. **Scheduling** - Scheduler
+
 - `ScheduleBuilder`: resolves profiles and builds the schedule with SAM's timing rules
 - `ScheduleManager`: runs, saves and resumes schedules
 
 ### 6. **AsfUiMenu** and **www\** - Web interface
+
 - `AsfUiMenu`: adds the SAM menu entry by serving a copy of ASF-ui's page with one extra script
 - `www\`: the SAM page, styled with a copy of ASF-ui's CSS (see [docs/design.md](docs/design.md))
 
 ### 7. **tools\** - Build tooling
+
 - `package.sh`: clean build, trim check, `dist\` folder and zip
 - `check-trim.sh`, `TrimCheck`, `extract_bundle.py`: verify the plugin against ASF's trimmed release
 
@@ -188,43 +198,87 @@ If the plugin folder isn't writable, `schedules\` and `asf-ui\` are created in `
 The plugin has no config file of its own; everything is on the page or follows ASF-ui.
 
 ### Theme
+
 The SAM page uses ASF-ui's theme colour and dark mode, live while embedded, otherwise from ASF-ui's saved settings.
 
 ### Tooltips
+
 Tooltips use ASF-ui's tooltip delay setting.
 
 ### Standalone page
+
 `http://<asf-host>:1242/SAM/` opens inside ASF-ui. Add `?standalone=1` to open it on its own.
 
 ### Updating the version
+
 `<Version>` in `Directory.Build.props`, `PAGE_VERSION` in `www/app.js` and the `?v=` numbers in `www/index.html` must match; the build fails otherwise.
 
 ## 🐛 Troubleshooting
 
 ### "Unknown command!"
-The plugin isn't loaded or isn't the current build. Check the ASF log at start for `SamPlugin ... loaded`, and that `plugins\` contains only one copy of `ASFSamPlugin.dll`. If any plugin fails to load, ASF loads no plugins at all.
+
+**Problem:** ASF answers `Unknown command!` to `samhelp`, `samlist` and the other commands.
+
+**Solutions:**
+1. **Check the ASF log at start** for `SamPlugin ... loaded`, or an `InitPlugins()` error.
+2. **Keep only one copy** of `ASFSamPlugin.dll` in `plugins\`. If any plugin fails to load, ASF loads no plugins at all.
 
 ### "MissingMethodException" or "Unable to load one or more of the requested types"
-The plugin was built for a different ASF version. ASF's Windows build is trimmed, so the plugin must match the exact ASF release. Rebuild after updating ASF (see [Building](#%EF%B8%8F-building)) and run `tools/check-trim.sh <version> win-x64`; it must print `OK`.
 
-### The page looks old, or shows a red version warning in the footer
-The DLL and `www\` come from different builds, or the browser still has old files. Copy the whole `dist\ASFSamPlugin\` folder again, restart ASF and press **Ctrl+F5**.
+**Problem:** The plugin fails to load, or a command fails with `MissingMethodException`.
 
-### Schedules aren't saved
-ASF can't write to the plugin folder. Schedules then go to `%LOCALAPPDATA%\ASFSamPlugin\schedules`; the ASF log and the page footer show which folder is used. If neither works, the Schedule tab says why scheduling is off.
+**Solution:** The plugin was built for a different ASF version. ASF's Windows build is trimmed, so the plugin must match
+the exact ASF release. Rebuild for your ASF version (see [Building](#%EF%B8%8F-building)); `tools/check-trim.sh <version> win-x64`
+must print `OK`.
+
+### The page looks old, or the footer shows a red version warning
+
+**Problem:** New features are missing, or the footer says the page and the plugin DLL don't match.
+
+**Solutions:**
+1. **Copy the whole `ASFSamPlugin` folder again**, so the DLL and `www\` come from the same package.
+2. **Restart ASF and press Ctrl+F5** to reload the page.
+
+### Schedules are not saved
+
+**Problem:** Schedules disappear after a restart, or the Schedule tab says scheduling is off.
+
+**Solutions:**
+1. **Make the plugin folder writable** for ASF.
+2. **Check the footer or ASF log** for the folder in use; when the plugin folder isn't writable, schedules go to
+   `%LOCALAPPDATA%\ASFSamPlugin\schedules`.
 
 ### "Steam refused the player's stats"
-The source player's profile or game details are private. Use a player with a public profile.
+
+**Problem:** **Load player** fails for a schedule.
+
+**Solution:** The player's profile or game details are private. Use a player with a public profile.
 
 ### No SAM entry in ASF-ui's menu
-Check the ASF log for `added a SAM link to ASF-ui's menu`, then reload with **Ctrl+F5**.
+
+**Problem:** ASF-ui's side menu has no **SAM** entry.
+
+**Solutions:**
+1. **Check the ASF log** for `added a SAM link to ASF-ui's menu`.
+2. **Reload ASF-ui with Ctrl+F5.**
+3. **Open the page directly** at `http://localhost:1242/SAM/?standalone=1`.
 
 ## 🔒 Security
 
-- The page and API sit behind ASF's IPC password. The page reuses the password ASF-ui saved in the same browser and asks only if there is none or it is rejected.
-- Commands need **Master** access, the same as ASF's own account-changing commands.
-- Protected achievements and stats (set only by game servers) are never changed.
-- Changing achievements and stats can break game progress and may break leaderboard or game rules. Use it on accounts you own and accept the risk for.
+- **IPC password:** The page and its API sit behind ASF's IPC password. The page reuses the password ASF-ui saved in the same browser and asks only if there is none or it is rejected.
+- **Command access:** All commands need **Master** access, the same as ASF's own account-changing commands.
+- **Protected data:** Achievements and stats that only game servers may set are never changed.
+- **No changes to ASF:** ASF's own files and configs are never modified; the menu entry is served from a copy of ASF-ui's page in the plugin folder.
+- **Network use:** Steam (through the bot's connection), Steam's CDNs for images, Steam Community for schedule profiles, and Google Fonts for ASF-ui's font.
+- **Leaderboard rules:** Automated or edited unlocks may violate Steam Hunters or other leaderboard rules, and can break game progress.
+
+### Automated Checks
+
+- CI checks the JavaScript syntax, builds the plugin from clean, runs the trim check against ASF's `win-x64` release, checks the package holds exactly the expected files, and uploads it.
+- CodeQL scans the C# code, the JavaScript and the GitHub Actions workflows on pushes, pull requests, and weekly. Alerts appear in the repository's Security tab; code scanning must be enabled for the repository, and CodeQL default setup disabled when using this advanced workflow.
+- A weekly health check confirms the services the plugin uses (Steam Community, Steam Hunters, Steam's CDN, Google Fonts, ASF's releases) are reachable, and opens an issue when one fails.
+- Each push to `master` that changes the plugin with a new `<Version>` builds a versioned release with the plugin zip and its SHA-256 checksum.
+- Dependabot keeps the GitHub Actions up to date.
 
 ## 🛠️ Building
 
@@ -293,7 +347,17 @@ The plugin is built against [ArchiSteamFarm](https://github.com/JustArchiNET/Arc
 
 ## 🤝 Contributing
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `style:`, ...). See [CONTRIBUTING.md](CONTRIBUTING.md) for the format and the build steps to run before committing.
+To report issues or suggest improvements:
+
+1. **Check existing issues:** [https://github.com/hemiipatu/ASF-SAM/issues](https://github.com/hemiipatu/ASF-SAM/issues)
+2. **Submit a new issue:** [https://github.com/hemiipatu/ASF-SAM/issues/new/choose](https://github.com/hemiipatu/ASF-SAM/issues/new/choose)
+3. **Provide details:**
+   - Plugin version (SAM page footer), ASF version and build (`win-x64` or generic)
+   - Where it happened (web page, scheduler, commands or ASF-ui menu) and the game's app ID
+   - Full error message or the ASF log lines around it (with your `--cryptkey`, passwords and account names removed)
+   - Steps to reproduce the issue
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/); see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 🔗 Related Resources
 
