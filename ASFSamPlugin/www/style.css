@@ -171,7 +171,10 @@ body {
 /* Count pill: flex-centred so the digits sit in the middle of the pill, not on the text baseline */
 .sam-count { display: inline-flex; align-items: center; justify-content: center; align-self: center; box-sizing: border-box; height: 1.5em; min-width: 1.5em; margin-left: .45em; padding: 0 .45em; border-radius: .75em; font-size: .8em; line-height: 1; font-variant-numeric: tabular-nums; background: rgba(127, 127, 127, .2); }
 .sam-count:empty { display: none; }
-.chip.active .sam-count, .sam-ghost:hover:not(:disabled) .sam-count { background: rgba(255, 255, 255, .25); }
+/* On a theme-filled segment or hovered button: solid white pill with theme-coloured digits, readable in every theme */
+.chip.active .sam-count { background: #fff; color: var(--color-theme-dark); font-weight: 600; }
+.sam-ghost:hover:not(:disabled) .sam-count { background: rgba(255, 255, 255, .9); color: var(--color-button-default); }
+.sam-ghost--confirm:hover:not(:disabled) .sam-count { color: var(--color-theme-dark); }
 .sam-segmented .chip {
 	display: inline-flex; align-items: center; height: 2.2em; padding: 0 .9em; margin: 0;
 	border: 0; border-right: 1px solid var(--color-border); background: transparent; color: inherit;
