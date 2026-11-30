@@ -1,0 +1,27 @@
+name: "➕ Feature Request / Build Issue"
+description: Suggest an improvement to ASF-SAM or report a problem with the build or GitHub Actions.
+title: "[Request]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: request_type
+    attributes:
+      label: Request Type
+      options:
+        - New Feature
+        - Achievement Scheduler Improvement
+        - Web Page / Theme Improvement
+        - ASF-ui Integration
+        - Support for Another ASF Version
+        - Build / GitHub Action Bug
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Details & Justification
+      description: Describe the feature and why it would help, or describe the build issue (include the failing workflow run link if there is one).
+    validations:
+      required: true

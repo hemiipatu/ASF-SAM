@@ -1,0 +1,109 @@
+name: "🐛 Report a Bug"
+description: Report something in ASF-SAM that crashes, shows an error, or doesn't work as expected.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please provide the details below so we can reproduce and fix it.
+
+        ⚠️ **Before pasting logs or screenshots, remove your `--cryptkey`, IPC password, Steam account names and Steam Guard codes.**
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of ASF-SAM?
+      options:
+        - SAM web page (achievements / stats)
+        - Achievement scheduler
+        - Commands (samlist, samunlock, samlock, samschedule)
+        - ASF-ui integration (menu entry, bot card button, embedded view)
+        - Theme / appearance
+        - Installation / plugin loading
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: app_id
+    attributes:
+      label: Game App ID (if applicable)
+      description: The Steam app ID of the game you had open (shown on the SAM page and in the store URL).
+      placeholder: "e.g., 440"
+    validations:
+      required: false
+
+  - type: input
+    id: versions
+    attributes:
+      label: Plugin and ASF Versions
+      description: The plugin version from the SAM page footer, and ASF's version from its log or web interface.
+      placeholder: "e.g., ASF-SAM 0.6.6.0 on ASF 6.3.11.7"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: variant
+    attributes:
+      label: ASF Build
+      options:
+        - win-x64
+        - generic
+        - linux-x64 / linux-arm / linux-arm64
+        - osx
+        - Docker
+        - Other / not sure
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser (for web page issues)
+      placeholder: "e.g., Chrome 142 on Windows 11"
+    validations:
+      required: false
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Open SAM from ASF-ui's menu
+        2. Choose ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: error
+    attributes:
+      label: Error Message
+      description: Paste the full error shown on the page or by the command, and the ASF log lines around it (secrets removed).
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag images here if the problem is visual (crop out the `--cryptkey` and any passwords).
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Pre-submission Checklist
+      options:
+        - label: The bot was online and logged in to Steam.
+          required: true
+        - label: I am using the latest ASF-SAM release built for my ASF version.
+          required: true
+        - label: I copied the whole plugin folder (DLL and www) from one package and reloaded the page with Ctrl+F5.
+          required: true
+        - label: I removed my --cryptkey, passwords and account names from everything I pasted.
+          required: true
