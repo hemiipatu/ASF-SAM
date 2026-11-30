@@ -6,7 +6,7 @@ cd "$ROOT"
 
 dotnet build-server shutdown >/dev/null 2>&1 || true
 rm -rf ASFSamPlugin/bin ASFSamPlugin/obj
-tools/check-trim.sh "$@"
+bash tools/check-trim.sh "$@"
 
 OUT="ASFSamPlugin/bin/Release/net10.0"
 VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"

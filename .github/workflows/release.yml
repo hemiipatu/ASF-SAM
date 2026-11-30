@@ -53,7 +53,7 @@ jobs:
 
       - name: Build, Trim Check and Package
         if: steps.versioning.outputs.RELEASE == 'true'
-        run: tools/package.sh "${{ steps.versioning.outputs.ASF_VERSION }}" win-x64
+        run: bash tools/package.sh "${{ steps.versioning.outputs.ASF_VERSION }}" win-x64
 
       - name: Write Release Notes
         id: package
