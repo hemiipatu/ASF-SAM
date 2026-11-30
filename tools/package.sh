@@ -15,6 +15,9 @@ rm -rf dist
 mkdir -p dist/ASFSamPlugin
 cp "$OUT/ASFSamPlugin.dll" dist/ASFSamPlugin/
 cp -r "$OUT/www" dist/ASFSamPlugin/
+# Licenses and attributions travel with every package
+cp LICENSE.txt THIRD-PARTY-NOTICES.md dist/ASFSamPlugin/
+cp -r LICENSES dist/ASFSamPlugin/
 
 grep -q 'data-tab="schedule"' dist/ASFSamPlugin/www/index.html
 grep -q "app.js?v=$VERSION" dist/ASFSamPlugin/www/index.html
