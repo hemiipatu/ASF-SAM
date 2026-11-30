@@ -46,7 +46,12 @@ internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient, IWebInter
 		string? pluginDirectory = Path.GetDirectoryName(typeof(SamPlugin).Assembly.Location);
 
 		if (!string.IsNullOrEmpty(pluginDirectory)) {
-			Scheduling.ScheduleManager.Start(pluginDirectory);
+			try {
+				Scheduling.ScheduleManager.Start(pluginDirectory);
+			} catch (Exception e) {
+				// e.g. the plugin folder isn't writable; everything except scheduling keeps working
+				ASF.ArchiLogger.LogGenericWarning($"{Name}: scheduling disabled, couldn't use {Path.Combine(pluginDirectory, "schedules")}: {e.Message}");
+			}
 		}
 
 		ASF.ArchiLogger.LogGenericInfo($"{Name} {Version} loaded. Commands: samhelp, samlist, samunlock, samlock, samschedule. Web page: /SAM");
