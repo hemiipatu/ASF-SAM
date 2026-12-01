@@ -181,6 +181,7 @@ If the plugin folder isn't writable, `schedules\` and `asf-ui\` are created in `
 ### 4. **SamController** - Web API
 
 - `/Api/SAM/...` endpoints for bots, games, achievements, stats, reset and schedules, protected by ASF's IPC password
+- Times the Steam calls behind the games list and each game (`SteamTimings`), for the log and a `Server-Timing` header
 
 ### 5. **Scheduling** - Scheduler
 
@@ -267,6 +268,20 @@ must print `OK`.
 2. **Reload ASF-ui with Ctrl+F5.**
 3. **Open the page directly** at `http://localhost:1242/SAM/?standalone=1`.
 
+### The games list or a game is slow to load
+
+**Problem:** the games screen or a game's achievements take a long time to appear.
+
+**Solutions:**
+1. **Check the ASF log** for `SamPlugin: timing` lines. Each load of the games list or a game writes one, showing how long every Steam call took:
+
+   ```text
+   SamPlugin: timing bot1 games list: owned 312 ms (1523 games), progress 5444 ms over 16 calls (200 to 480 ms each), total 5790 ms
+   SamPlugin: timing app 440: stats 842 ms (schema 37.5 KB), parse 3 ms (52 achievements, 4 stats), total 846 ms
+   ```
+
+2. **Or open the browser's developer tools** (F12), then **Network**, select the `Games` request and open **Timing**: the same numbers are listed under *Server Timing*.
+
 ## 🔒 Security
 
 - **IPC password:** The page and its API sit behind ASF's IPC password. The page reuses the password ASF-ui saved in the same browser and asks only if there is none or it is rejected.
@@ -302,6 +317,7 @@ tools/package.sh
 | `ASFSamPlugin/UserStatsHandler.cs` | Steam stats read/write | .NET 10 |
 | `ASFSamPlugin/StatsSchema.cs` | Schema parser | .NET 10 |
 | `ASFSamPlugin/Api/SamController.cs` | `/Api/SAM` endpoints | .NET 10 |
+| `ASFSamPlugin/SteamTimings.cs` | Timings of the Steam calls behind a request | .NET 10 |
 | `ASFSamPlugin/Scheduling/` | Schedule model, builder and runner | .NET 10 |
 | `ASFSamPlugin/AsfUiMenu.cs` | SAM entry in ASF-ui's menu | .NET 10 |
 | `ASFSamPlugin/www/` | The SAM page and ASF-ui integration scripts | Browser |
