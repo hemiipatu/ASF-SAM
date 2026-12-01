@@ -139,12 +139,13 @@ internal static class ScheduleManager {
 		lock (Sync) {
 			string key = Key(botName, appID);
 
-			if (!Schedules.Remove(key)) {
+			// Build the path from the stored schedule, not from the request
+			if (!Schedules.Remove(key, out AchievementSchedule? schedule)) {
 				return false;
 			}
 
 			try {
-				File.Delete(PathOf(botName, appID));
+				File.Delete(PathOf(schedule.BotName, schedule.AppID));
 			} catch (Exception e) {
 				ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't delete schedule file: {e.Message}");
 			}
