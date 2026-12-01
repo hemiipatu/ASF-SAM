@@ -336,10 +336,11 @@ public sealed class SamController : ArchiController {
 		return (schedule, null);
 	}
 
-	// Measuring load speed (see SteamTimings): one line in ASF's log, and the same numbers in the browser's developer tools
+	// Measuring load speed (see SteamTimings): the numbers in the browser's developer tools, and a line in ASF's log
+	// at Debug level (written only while ASF's Debug setting is on), so normal logs aren't filled by every load and prefetch
 	private void ReportTimings(SteamTimings timings, string what) {
 		HttpContext.Response.Headers["Server-Timing"] = timings.ToServerTiming();
-		ASF.ArchiLogger.LogGenericInfo($"SamPlugin: timing {what}: {timings.ToLogLine()}");
+		ASF.ArchiLogger.LogGenericDebug($"SamPlugin: timing {what}: {timings.ToLogLine()}");
 	}
 
 	private static double? Finite(double value) => double.IsNaN(value) || double.IsInfinity(value) ? null : value;
