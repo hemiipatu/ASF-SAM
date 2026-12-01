@@ -32,6 +32,12 @@
 			<div class="container">
 				<div class="form-item sam-inline">
 					<input id="game-search" class="form-item__input" type="search" placeholder="Search games or type an AppID" autocomplete="off">
+					<select id="game-sort" class="form-item__input sam-select" title="Sort games">
+						<option value="name-asc">Name (A to Z)</option>
+						<option value="name-desc">Name (Z to A)</option>
+						<option value="progress-desc">Achievements (most complete)</option>
+						<option value="progress-asc">Achievements (least complete)</option>
+					</select>
 					<button id="open-appid" type="button" class="button button--confirm" hidden>Open AppID</button>
 				</div>
 				<h3 id="games-status" class="subtitle sam-muted"></h3>

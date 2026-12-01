@@ -136,6 +136,7 @@ body {
 
 .sam-inline { display: flex; gap: .5em; }
 .sam-inline .form-item__input { flex: 1; }
+.sam-inline .sam-select { flex: 0 0 auto; }
 
 .sam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5em; }
 
@@ -160,6 +161,20 @@ body {
 .card img { width: 100%; aspect-ratio: 460 / 215; object-fit: cover; display: block; background: var(--color-background-dark); }
 .card span { padding: .4em .6em; font-size: .9375em; font-weight: 600; }
 .card small { display: block; color: var(--color-text-dark); font-weight: 400; }
+.card { position: relative; }
+.sam-progress {
+	position: absolute;
+	top: .4em;
+	right: .4em;
+	padding: .1em .55em;
+	border-radius: 1em;
+	background: rgba(0, 0, 0, .75);
+	color: #fff;
+	font-size: .8em;
+	font-weight: 600;
+	line-height: 1.5;
+}
+.sam-progress.complete { background: var(--color-theme); }
 
 .sam-game-head { display: flex; gap: 1em; align-items: center; }
 .sam-game-head img { width: 230px; max-width: 40vw; height: auto; border-radius: 2px; background: var(--color-background-dark); }

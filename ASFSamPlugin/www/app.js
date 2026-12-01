@@ -8,6 +8,8 @@
 	const PAGE_VERSION = "0.7.0.0";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
+	const STORE_GAME_SORT = "sam-game-sort";
+	const GAME_SORTS = ["name-asc", "name-desc", "progress-desc", "progress-asc"];
 	// ASF-ui keeps its settings in the same origin's localStorage, JSON encoded, under "asf-ui:<key>"
 	const ASF_UI_PASSWORD = "asf-ui:ipc-password";
 
@@ -249,15 +251,44 @@
 		const isAppID = /^\d+$/.test(query);
 		$("open-appid").hidden = !isAppID;
 
-		const shown = query
+		const shown = (query
 			? state.games.filter((game) => game.Name.toLowerCase().includes(query) || String(game.AppID) === query)
-			: state.games;
+			: state.games.slice()).sort(compareGames($("game-sort").value));
 
 		$("games-status").textContent = `${shown.length} of ${state.games.length} games`;
-		$("games").replaceChildren(...shown.map((game) =>
-			el("button", { class: "card", type: "button", onclick: () => openGame(game.AppID, game.Name) },
+		$("games").replaceChildren(...shown.map((game) => {
+			const known = typeof game.Percentage === "number";
+			const percent = known ? Math.floor(game.Percentage) : null;
+			const detail = known ? `AppID ${game.AppID} · ${game.Unlocked} of ${game.Total} achievements` : `AppID ${game.AppID}`;
+			return el("button", { class: "card", type: "button", onclick: () => openGame(game.AppID, game.Name) },
 				el("img", { src: headerImage(game.AppID), alt: "", loading: "lazy", onerror: (event) => { event.target.style.visibility = "hidden"; } }),
-				el("span", {}, game.Name, el("small", {}, `AppID ${game.AppID}`)))));
+				known ? el("b", { class: percent >= 100 ? "sam-progress complete" : "sam-progress", title: `${game.Unlocked} of ${game.Total} achievements` }, `${percent}%`) : null,
+				el("span", {}, game.Name, el("small", {}, detail)));
+		}));
+	}
+
+	// Name sorts are case-insensitive. Achievement sorts put games with a known percentage first
+	// (ties by name), then games without one (no achievements, or Steam didn't say) by name.
+	const nameCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+	function compareGames(sort) {
+		const byName = (a, b) => nameCollator.compare(a.Name, b.Name) || a.AppID - b.AppID;
+		switch (sort) {
+			case "name-desc":
+				return (a, b) => byName(b, a);
+			case "progress-desc":
+			case "progress-asc": {
+				const direction = sort === "progress-desc" ? -1 : 1;
+				return (a, b) => {
+					const knownA = typeof a.Percentage === "number";
+					const knownB = typeof b.Percentage === "number";
+					if (knownA !== knownB) return knownA ? -1 : 1;
+					if (knownA && a.Percentage !== b.Percentage) return direction * (a.Percentage - b.Percentage);
+					return byName(a, b);
+				};
+			}
+			default:
+				return byName;
+		}
 	}
 
 	// ---------- one game ----------
@@ -565,6 +596,14 @@
 		await schedule.loadOverview();
 	});
 	$("game-search").addEventListener("input", renderGames);
+	{
+		const savedSort = load(STORE_GAME_SORT);
+		$("game-sort").value = GAME_SORTS.includes(savedSort) ? savedSort : "name-asc";
+	}
+	$("game-sort").addEventListener("change", () => {
+		save(STORE_GAME_SORT, $("game-sort").value);
+		renderGames();
+	});
 	$("game-search").addEventListener("keydown", (event) => {
 		if (event.key === "Enter" && /^\d+$/.test(event.target.value.trim())) openAppID();
 	});

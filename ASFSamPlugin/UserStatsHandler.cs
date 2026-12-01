@@ -19,6 +19,9 @@ internal sealed record StatState(StatDefinition Definition, double Value);
 
 internal sealed record GameStats(uint AppID, uint CrcStats, IReadOnlyDictionary<uint, uint> StatValues, IReadOnlyList<AchievementState> Achievements, IReadOnlyList<StatState> Stats);
 
+/// <summary>How far the account is through one game's achievements, as Steam's library shows it.</summary>
+internal sealed record GameProgress(uint AppID, uint Unlocked, uint Total, float Percentage);
+
 /// <summary>Outcome of a write. Message is human readable; Success is false when nothing (or not everything) was stored.</summary>
 internal sealed record WriteResult(bool Success, string Message);
 
@@ -50,6 +53,53 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 				break;
 			}
 		}
+	}
+
+	// Player.GetAchievementsProgress takes a list of apps; Steam's library asks in batches this size
+	private const int ProgressBatchSize = 100;
+
+	/// <summary>Achievement progress for many games at once, from Steam's Player service (what the Steam library shows). No per-game stats are requested, so the bot doesn't appear to play anything. Returns null if the bot isn't connected or Steam didn't answer.</summary>
+	internal async Task<Dictionary<uint, GameProgress>?> GetAchievementsProgress(IReadOnlyCollection<uint> appIDs) {
+		ArgumentNullException.ThrowIfNull(appIDs);
+
+		if ((Client == null) || !Client.IsConnected || (Client.SteamID == null)) {
+			return null;
+		}
+
+		SteamUnifiedMessages? unified = Client.GetHandler<SteamUnifiedMessages>();
+
+		if (unified == null) {
+			return null;
+		}
+
+		Player player = unified.CreateService<Player>();
+		ulong steamID = Client.SteamID.ConvertToUInt64();
+		Dictionary<uint, GameProgress> result = new(appIDs.Count);
+
+		foreach (uint[] batch in appIDs.Chunk(ProgressBatchSize)) {
+			CPlayer_GetAchievementsProgress_Request request = new() { steamid = steamID, language = "english" };
+			request.appids.AddRange(batch);
+
+			SteamUnifiedMessages.ServiceMethodResponse<CPlayer_GetAchievementsProgress_Response> response;
+
+			try {
+				response = await player.GetAchievementsProgress(request).ToLongRunningTask().ConfigureAwait(false);
+			} catch (Exception e) {
+				ASF.ArchiLogger.LogGenericWarningException(e);
+
+				return null;
+			}
+
+			if (response.Result != EResult.OK) {
+				return null;
+			}
+
+			foreach (CPlayer_GetAchievementsProgress_Response.AchievementProgress progress in response.Body.achievement_progress) {
+				result[progress.appid] = new GameProgress(progress.appid, progress.unlocked, progress.total, progress.percentage);
+			}
+		}
+
+		return result;
 	}
 
 	/// <summary>Reads stats and schema for appID. steamIDForUser = 0 reads the bot's own account; any other value reads that player (needs a public profile).</summary>
