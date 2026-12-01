@@ -232,6 +232,7 @@
 		const request = ++gamesRequest;
 		settleAnimations();
 		cardCache.clear();
+		forgetPrefetches();
 		$("n-complete").textContent = "";
 		state.games = [];
 		state.gamesLoading = false;
@@ -357,7 +358,7 @@
 		const known = typeof game.Percentage === "number";
 		const percent = known ? Math.floor(game.Percentage) : null;
 		const detail = known ? `AppID ${game.AppID} · ${game.Unlocked} of ${game.Total} achievements` : `AppID ${game.AppID}`;
-		card = el("button", { class: "card", type: "button", onclick: () => openGame(game.AppID, game.Name) },
+		card = el("button", { class: "card", type: "button", "data-appid": game.AppID, onclick: () => openGame(game.AppID, game.Name) },
 			el("img", { src: headerImage(game.AppID), alt: "", loading: "lazy", onerror: (event) => { event.target.style.visibility = "hidden"; } }),
 			known ? el("b", { class: percent >= 100 ? "sam-progress complete" : "sam-progress", title: `${game.Unlocked} of ${game.Total} achievements` }, `${percent}%`) : null,
 			el("span", {}, game.Name, el("small", {}, detail)));
@@ -509,6 +510,114 @@
 		}
 	}
 
+	// ---------- prefetching a game ----------
+	// Resting the pointer on a card (or focusing it) for a moment starts loading that game, so opening it is instant.
+	// A quick sweep across the grid starts nothing (the delay), at most one prefetch runs at a time, and results are
+	// kept briefly for the last few games only. Pressing a card starts at once (no hover on touch screens).
+	const PREFETCH_DELAY = 150; // ms resting on a card
+	const PREFETCH_TTL = 60000; // ms a result stays usable
+	const PREFETCH_KEEP = 5; // games kept
+	const prefetches = new Map(); // "<bot>/<appID>" -> { at, promise, data }, oldest first
+	let prefetchWanted = null; // the card the pointer or focus is on
+	let prefetchTimer = 0;
+	let prefetchRunning = false;
+
+	const prefetchKey = (appID) => `${state.bot}/${appID}`;
+
+	function freshPrefetch(appID) {
+		const key = prefetchKey(appID);
+		const entry = prefetches.get(key);
+		if (entry && Date.now() - entry.at > PREFETCH_TTL) {
+			prefetches.delete(key);
+			return null;
+		}
+		return entry || null;
+	}
+
+	// Used once: the game then has its own data, and any later reload asks Steam
+	function takePrefetch(appID) {
+		const entry = freshPrefetch(appID);
+		if (entry) prefetches.delete(prefetchKey(appID));
+		return entry;
+	}
+
+	function forgetPrefetch(appID) {
+		prefetches.delete(prefetchKey(appID));
+	}
+
+	function forgetPrefetches() {
+		prefetches.clear();
+		prefetchWanted = null;
+		clearTimeout(prefetchTimer);
+	}
+
+	function wantPrefetch(appID, delay = PREFETCH_DELAY) {
+		if (appID === prefetchWanted && delay > 0) return; // still on the same card
+		prefetchWanted = appID;
+		clearTimeout(prefetchTimer);
+		prefetchTimer = setTimeout(runPrefetch, delay);
+	}
+
+	function dropPrefetchWish(appID) {
+		if (prefetchWanted !== appID) return;
+		prefetchWanted = null;
+		clearTimeout(prefetchTimer);
+	}
+
+	function runPrefetch() {
+		const appID = prefetchWanted;
+		if (appID === null || prefetchRunning || !state.bot || state.view !== "games" || freshPrefetch(appID)) return;
+		prefetchRunning = true;
+		const key = prefetchKey(appID);
+		const entry = { at: Date.now(), data: null, promise: null };
+		entry.promise = api(`/${encodeURIComponent(state.bot)}/Games/${appID}`).then((json) => {
+			entry.data = json;
+			return json;
+		});
+		prefetches.set(key, entry);
+		while (prefetches.size > PREFETCH_KEEP) prefetches.delete(prefetches.keys().next().value);
+		entry.promise.catch(() => {
+			if (prefetches.get(key) === entry) prefetches.delete(key);
+		}).finally(() => {
+			prefetchRunning = false;
+			// The pointer moved on to another card while this one loaded: that one is next
+			if (prefetchWanted !== null && prefetchWanted !== appID) runPrefetch();
+		});
+	}
+
+	// The grid's cards (not placeholders, not a card fading out) report where the pointer and focus are
+	function cardAppID(target) {
+		const card = target && target.closest ? target.closest(".card[data-appid]") : null;
+		return card && !card.classList.contains("sam-leaving") ? Number(card.dataset.appid) : null;
+	}
+
+	const gamesGrid = $("games");
+	gamesGrid.addEventListener("pointerover", (event) => {
+		if (event.pointerType === "touch") return;
+		const appID = cardAppID(event.target);
+		if (appID !== null) wantPrefetch(appID);
+	});
+	gamesGrid.addEventListener("pointerout", (event) => {
+		const appID = cardAppID(event.target);
+		if (appID !== null && cardAppID(event.relatedTarget) !== appID) dropPrefetchWish(appID);
+	});
+	gamesGrid.addEventListener("pointerdown", (event) => {
+		const appID = cardAppID(event.target);
+		if (appID !== null) wantPrefetch(appID, 0);
+	});
+	gamesGrid.addEventListener("focusin", (event) => {
+		const appID = cardAppID(event.target);
+		if (appID !== null) wantPrefetch(appID);
+	});
+	gamesGrid.addEventListener("focusout", (event) => {
+		const appID = cardAppID(event.target);
+		if (appID !== null) dropPrefetchWish(appID);
+	});
+	// Cards sliding under a still pointer while scrolling aren't a choice
+	$("games-view").closest(".main-container").addEventListener("scroll", () => {
+		if (prefetchWanted !== null) dropPrefetchWish(prefetchWanted);
+	}, { passive: true });
+
 	// ---------- one game ----------
 	async function openGame(appID, name) {
 		state.achChanges.clear();
@@ -524,17 +633,29 @@
 		selectTab("achievements");
 		$("game-name").textContent = state.game.name;
 		$("game-logo").src = headerImage(appID);
-		loadingText($("game-summary"), "Loading achievements…");
-		showSkeleton($("achievements"), "row", 6);
-		showSkeleton($("stats"), "row", 3);
-		await reloadGame();
+		const early = takePrefetch(appID);
+		if (early && early.data) {
+			// Already loaded while the pointer rested on the card: it renders before the next paint, so no placeholders
+			$("game-summary").textContent = "";
+			fill($("achievements"));
+			fill($("stats"));
+		} else {
+			loadingText($("game-summary"), "Loading achievements…");
+			showSkeleton($("achievements"), "row", 6);
+			showSkeleton($("stats"), "row", 3);
+		}
+		await reloadGame(early ? early.promise : null);
 	}
 
-	async function reloadGame() {
+	// pending: a prefetch of this game, used once when it opens (if it failed, Steam is asked again).
+	// Without one (refresh, after a commit or reset) the game always comes fresh from Steam.
+	async function reloadGame(pending = null) {
 		if (!state.game) return;
+		const path = `/${encodeURIComponent(state.bot)}/Games/${state.game.appID}`;
+		if (!pending) forgetPrefetch(state.game.appID);
 		busy(true);
 		try {
-			const json = await api(`/${encodeURIComponent(state.bot)}/Games/${state.game.appID}`);
+			const json = await (pending ? pending.catch(() => api(path)) : api(path));
 			state.game.achievements = json.Result.Achievements || [];
 			state.game.stats = json.Result.Stats || [];
 			state.achChanges.clear();

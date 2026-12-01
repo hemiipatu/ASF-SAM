@@ -51,6 +51,8 @@ offline `#898989`.
   if ASF-ui's `.app .content` disappears, or reloaded if `openBot` can't switch (the bot isn't connected).
 - Each bot's last games list is saved in `localStorage` as `sam-games:<bot>` and shown at once on the next visit,
   while a fresh one loads.
+- Resting the pointer on a game card (150 ms), focusing it or pressing it prefetches that game's achievements. At most
+  one prefetch runs at a time, and the last 5 results are kept for 60 s and used once, when the game opens.
 - Saved settings in `localStorage` (JSON encoded): `asf-ui:layout:theme`, `asf-ui:layout:dark-mode`,
   `asf-ui:ipc-password`.
 - Side menu: `.side-navigation .navigation-category .navigation-link` with `.navigation-link__icon svg` and
