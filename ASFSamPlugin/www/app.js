@@ -158,6 +158,40 @@
 	}
 
 	const headerImage = (appID) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${appID}/header.jpg`;
+	// Steam's newer store asset address, for games whose art isn't at the classic one
+	const headerImageAlt = (appID) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appID}/header.jpg`;
+
+	// Game art that doesn't give up after one failure: the classic address, then the newer one, then the classic one
+	// again after a pause (CDN hiccups while many images load at once). onGiveUp runs when all of them failed.
+	const ART_RETRY_MS = 2000;
+
+	function loadArt(img, appID, onGiveUp) {
+		const urls = [headerImage(appID), headerImageAlt(appID), headerImage(appID)];
+		let attempt = 0;
+		let waiting = false;
+		const onError = () => {
+			// Only the latest loadArt for this image counts (the game page's logo is reused for every game),
+			// and errors while a retry is pending don't use up attempts
+			if (img.onerror !== onError || waiting) return;
+			attempt++;
+			if (attempt >= urls.length) {
+				if (onGiveUp) onGiveUp();
+				return;
+			}
+			const next = urls[attempt];
+			if (attempt < urls.length - 1) {
+				img.src = next;
+				return;
+			}
+			waiting = true;
+			setTimeout(() => {
+				waiting = false;
+				if (img.onerror === onError) img.src = next;
+			}, ART_RETRY_MS);
+		};
+		img.onerror = onError;
+		img.src = urls[0];
+	}
 
 	const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -352,16 +386,35 @@
 	// Cards are built once per library load and reused, so the hide animation can move the same elements
 	const cardCache = new Map(); // AppID -> card
 
+	// A card whose art failed gets another go when it's reused this long after (a re-render, the saved list's refresh)
+	const ART_RETRY_AFTER = 60000;
+
+	function cardArt(card, appID) {
+		const img = card.querySelector("img");
+		card.classList.remove("sam-no-art");
+		img.onload = () => card.classList.remove("sam-no-art");
+		loadArt(img, appID, () => {
+			card.classList.add("sam-no-art");
+			card.dataset.artFailedAt = String(Date.now());
+		});
+	}
+
 	function gameCard(game) {
 		let card = cardCache.get(game.AppID);
-		if (card) return card;
+		if (card) {
+			if (card.classList.contains("sam-no-art") && Date.now() - Number(card.dataset.artFailedAt) > ART_RETRY_AFTER) cardArt(card, game.AppID);
+			return card;
+		}
 		const known = typeof game.Percentage === "number";
 		const percent = known ? Math.floor(game.Percentage) : null;
 		const detail = known ? `AppID ${game.AppID} · ${game.Unlocked} of ${game.Total} achievements` : `AppID ${game.AppID}`;
 		card = el("button", { class: "card", type: "button", "data-appid": game.AppID, onclick: () => openGame(game.AppID, game.Name) },
-			el("img", { src: headerImage(game.AppID), alt: "", loading: "lazy", onerror: (event) => { event.target.style.visibility = "hidden"; } }),
+			el("img", { alt: "", loading: "lazy" }),
+			// Shown instead of the art when Steam has none for this game
+			el("i", { class: "sam-art-fallback", "aria-hidden": "true" }, (game.Name.match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase()),
 			known ? el("b", { class: percent >= 100 ? "sam-progress complete" : "sam-progress", title: `${game.Unlocked} of ${game.Total} achievements` }, `${percent}%`) : null,
 			el("span", {}, game.Name, el("small", {}, detail)));
+		cardArt(card, game.AppID);
 		cardCache.set(game.AppID, card);
 		return card;
 	}
@@ -632,7 +685,8 @@
 		showView("game");
 		selectTab("achievements");
 		$("game-name").textContent = state.game.name;
-		$("game-logo").src = headerImage(appID);
+		$("game-logo").style.visibility = "";
+		loadArt($("game-logo"), appID, () => { $("game-logo").style.visibility = "hidden"; });
 		const early = takePrefetch(appID);
 		if (early && early.data) {
 			// Already loaded while the pointer rested on the card: it renders before the next paint, so no placeholders
@@ -1249,7 +1303,11 @@
 					const status = stateOf(view);
 					const next = view.Position < view.Count ? ` · next ${view.NextName} in ${fmtDuration(view.RemainingSeconds)}` : "";
 					return el("li", { class: "row", tabindex: "0", onclick: () => this.openFromOverview(view) },
-						el("img", { src: headerImage(view.AppID), alt: "", style: "width:92px;height:43px;object-fit:cover" }),
+						(() => {
+							const img = el("img", { alt: "", style: "width:92px;height:43px;object-fit:cover" });
+							loadArt(img, view.AppID, () => { img.style.visibility = "hidden"; });
+							return img;
+						})(),
 						el("div", { class: "text" },
 							el("div", { class: "name" }, view.GameName || `App ${view.AppID}`),
 							el("div", { class: "meta" }, `${view.BotName} · ${view.Position}/${view.Count}${next}`),
