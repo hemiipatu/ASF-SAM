@@ -374,7 +374,7 @@
 		button.querySelector(".icon").replaceWith(icon(on ? "eye-slash" : "eye"));
 	}
 
-	// animate: slide the grid into its new layout (the hide completed toggle); otherwise it changes at once
+	// animate: slide the grid into its new layout (the hide completed toggle, a sort change); otherwise it changes at once
 	function renderGames(animate = false) {
 		const grid = $("games");
 		const before = animate && !reducedMotion() ? captureLayout(grid) : null;
@@ -952,7 +952,8 @@
 	});
 	$("game-sort").addEventListener("change", () => {
 		save(STORE_GAME_SORT, $("game-sort").value);
-		renderGames();
+		// Cards slide to their new places, like the hide completed toggle (instant under reduced motion)
+		renderGames(true);
 	});
 	$("game-search").addEventListener("keydown", (event) => {
 		if (event.key === "Enter" && /^\d+$/.test(event.target.value.trim())) openAppID();
