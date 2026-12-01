@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,8 +38,8 @@ internal static class ScheduleManager {
 	internal static void Start(string pluginDirectory) {
 		// Prefer the plugin folder; fall back to %LOCALAPPDATA% when ASF can't write there (e.g. under Program Files)
 		string[] candidates = [
-			Path.Combine(pluginDirectory, "schedules"),
-			Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ASFSamPlugin", "schedules")
+			Path.Join(pluginDirectory, "schedules"),
+			Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ASFSamPlugin", "schedules")
 		];
 
 		foreach (string candidate in candidates) {
@@ -199,10 +200,8 @@ internal static class ScheduleManager {
 			if (checkpoint) {
 				NextCheckpoint = DateTime.UtcNow + CheckpointInterval;
 
-				foreach (AchievementSchedule schedule in Schedules.Values) {
-					if (schedule.Active) {
-						Save(schedule);
-					}
+				foreach (AchievementSchedule schedule in Schedules.Values.Where(static schedule => schedule.Active)) {
+					Save(schedule);
 				}
 			}
 		}
@@ -301,7 +300,7 @@ internal static class ScheduleManager {
 	private static bool IsWritable(string directory) {
 		try {
 			System.IO.Directory.CreateDirectory(directory);
-			string probe = Path.Combine(directory, ".write-test");
+			string probe = Path.Join(directory, ".write-test");
 
 			using (FileStream stream = new(probe, FileMode.Create, FileAccess.Write, FileShare.None)) {
 				stream.WriteByte(0);
@@ -317,5 +316,6 @@ internal static class ScheduleManager {
 
 	private static string Key(string botName, uint appID) => botName + "_" + appID;
 
-	private static string PathOf(string botName, uint appID) => Path.Combine(Directory ?? "", Key(botName, appID) + ".json");
+	// GetFileName keeps a bot name with path separators from pointing outside the schedules folder
+	private static string PathOf(string botName, uint appID) => Path.Join(Directory ?? "", Path.GetFileName(Key(botName, appID) + ".json"));
 }

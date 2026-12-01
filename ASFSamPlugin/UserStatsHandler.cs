@@ -140,10 +140,8 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 			Dictionary<string, bool> changes = new(StringComparer.OrdinalIgnoreCase);
 
-			foreach (AchievementState achievement in stats.Achievements) {
-				if (selector(achievement)) {
-					changes[achievement.Definition.ApiName] = unlock;
-				}
+			foreach (AchievementState achievement in stats.Achievements.Where(selector)) {
+				changes[achievement.Definition.ApiName] = unlock;
 			}
 
 			if (changes.Count == 0) {
@@ -336,7 +334,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 			return $"{definition.Name}: not a number";
 		}
 
-		if (definition.IsInteger && (Math.Floor(value) != value)) {
+		if (definition.IsInteger && !double.IsInteger(value)) {
 			return $"{definition.Name} must be a whole number";
 		}
 

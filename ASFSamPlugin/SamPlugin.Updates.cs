@@ -105,19 +105,19 @@ internal sealed partial class SamPlugin {
 			return Task.CompletedTask;
 		}
 
-		string oldSchedules = Path.Combine(pluginDirectory, UpdateBackupDirectory, SchedulesDirectory);
+		string oldSchedules = Path.Join(pluginDirectory, UpdateBackupDirectory, SchedulesDirectory);
 
 		if (!Directory.Exists(oldSchedules)) {
 			return Task.CompletedTask;
 		}
 
-		string schedules = Path.Combine(pluginDirectory, SchedulesDirectory);
+		string schedules = Path.Join(pluginDirectory, SchedulesDirectory);
 
 		try {
 			Directory.CreateDirectory(schedules);
 
 			foreach (string file in Directory.GetFiles(oldSchedules, "*")) {
-				string target = Path.Combine(schedules, Path.GetFileName(file));
+				string target = Path.Join(schedules, Path.GetFileName(file));
 
 				// A file already there was written by the running scheduler after the move, so it's the newer one
 				if (!File.Exists(target)) {

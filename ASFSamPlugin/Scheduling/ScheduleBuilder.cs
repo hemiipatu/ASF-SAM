@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -71,10 +72,8 @@ internal static class ScheduleBuilder {
 		if (stats != null) {
 			Dictionary<string, uint> result = new(StringComparer.OrdinalIgnoreCase);
 
-			foreach (AchievementState achievement in stats.Achievements) {
-				if (achievement.Unlocked) {
-					result[achievement.Definition.ApiName] = achievement.UnlockedAt.HasValue ? (uint) new DateTimeOffset(achievement.UnlockedAt.Value, TimeSpan.Zero).ToUnixTimeSeconds() : 0;
-				}
+			foreach (AchievementState achievement in stats.Achievements.Where(static achievement => achievement.Unlocked)) {
+				result[achievement.Definition.ApiName] = achievement.UnlockedAt.HasValue ? (uint) new DateTimeOffset(achievement.UnlockedAt.Value, TimeSpan.Zero).ToUnixTimeSeconds() : 0;
 			}
 
 			return (result, null);

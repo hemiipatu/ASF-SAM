@@ -1,6 +1,7 @@
 using System;
 using System.Composition;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
@@ -31,7 +32,7 @@ internal sealed class AsfUiMenu : IWebInterface {
 	public Version Version => typeof(AsfUiMenu).Assembly.GetName().Version ?? throw new InvalidOperationException(nameof(Version));
 
 	/// <summary>Absolute path of the generated folder; a missing folder simply means no override.</summary>
-	public string PhysicalPath => GeneratedDirectory ?? Path.Combine(PluginDirectory, "asf-ui");
+	public string PhysicalPath => GeneratedDirectory ?? Path.Join(PluginDirectory, "asf-ui");
 
 	[JsonInclude]
 	public string WebPath => "/";
@@ -70,14 +71,14 @@ internal sealed class AsfUiMenu : IWebInterface {
 		byte[] bytes = Encoding.UTF8.GetBytes(patched);
 
 		string[] candidates = [
-			Path.Combine(PluginDirectory, "asf-ui"),
-			Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ASFSamPlugin", "asf-ui")
+			Path.Join(PluginDirectory, "asf-ui"),
+			Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ASFSamPlugin", "asf-ui")
 		];
 
 		foreach (string directory in candidates) {
 			try {
 				Directory.CreateDirectory(directory);
-				string target = Path.Combine(directory, "index.html");
+				string target = Path.Join(directory, "index.html");
 				string temp = target + ".tmp";
 
 				using (FileStream stream = new(temp, FileMode.Create, FileAccess.Write, FileShare.None)) {
@@ -101,9 +102,7 @@ internal sealed class AsfUiMenu : IWebInterface {
 		// Same lookup as ASF's Kestrel setup: working directory first, then the program folder
 		string[] roots = [Directory.GetCurrentDirectory(), AppContext.BaseDirectory];
 
-		foreach (string root in roots) {
-			string index = Path.Combine(root, "www", "index.html");
-
+		foreach (string index in roots.Select(static root => Path.Join(root, "www", "index.html"))) {
 			if (File.Exists(index)) {
 				return index;
 			}

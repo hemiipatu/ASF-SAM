@@ -50,7 +50,7 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 				Scheduling.ScheduleManager.Start(pluginDirectory);
 			} catch (Exception e) {
 				// e.g. the plugin folder isn't writable; everything except scheduling keeps working
-				ASF.ArchiLogger.LogGenericWarning($"{Name}: scheduling disabled, couldn't use {Path.Combine(pluginDirectory, "schedules")}: {e.Message}");
+				ASF.ArchiLogger.LogGenericWarning($"{Name}: scheduling disabled, couldn't use {Path.Join(pluginDirectory, "schedules")}: {e.Message}");
 			}
 		}
 
