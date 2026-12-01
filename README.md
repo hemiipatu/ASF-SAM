@@ -20,7 +20,7 @@ looks and behaves like the rest of ASF-ui.
 
 ### What It Does
 
-1. **Lists each bot's games**, with logos, search, achievement completion and sorting (by name or by completion), and opens any app by its ID
+1. **Lists each bot's games**, with logos, search, achievement completion, sorting (by name or by completion) and an option to hide completed games, and opens any app by its ID
 2. **Locks and unlocks achievements** and edits statistics, one at a time or in bulk, then commits them in one write
 3. **Schedules unlocks** at the same pace as another player's recorded unlock times, ported from SAM's scheduler
 4. **Fits into ASF-ui**: a SAM menu entry, a trophy button on every bot card, ASF-ui's theme, dark mode, icons and tooltips, and its IPC password

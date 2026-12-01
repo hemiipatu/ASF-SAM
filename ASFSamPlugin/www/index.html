@@ -38,9 +38,10 @@
 						<option value="progress-desc">Completion (highest first)</option>
 						<option value="progress-asc">Completion (lowest first)</option>
 					</select>
+					<label class="sam-toggle" title="Hide games with every achievement unlocked"><input id="hide-complete" type="checkbox">Hide completed games</label>
 					<button id="open-appid" type="button" class="button button--confirm" hidden>Open AppID</button>
 				</div>
-				<h3 id="games-status" class="subtitle sam-muted"></h3>
+				<h3 id="games-status" class="subtitle sam-muted" aria-live="polite"></h3>
 				<div id="games" class="sam-grid"></div>
 			</div>
 		</section>
@@ -51,7 +52,7 @@
 				<img id="game-logo" alt="" width="230" height="107">
 				<div>
 					<h2 id="game-name" class="sam-game-name"></h2>
-					<p id="game-summary" class="form-item__description"></p>
+					<p id="game-summary" class="form-item__description" aria-live="polite"></p>
 				</div>
 			</div>
 
