@@ -24,8 +24,8 @@ internal sealed partial class SamPlugin {
 	public string RepositoryName => "hemiipatu/ASF-SAM";
 
 	/// <summary>
-	///     Releases are tagged v&lt;version&gt; and a "latest" alias also exists, while ASF's default implementation expects
-	///     the tag to be a bare version. So pick the release ourselves: the newest v&lt;version&gt; release that has a zip built
+	///     Releases are tagged v&lt;version&gt; (older ones also had a "latest" alias, which is skipped), while ASF's default
+	///     implementation expects the tag to be a bare version. So pick the release ourselves: the newest v&lt;version&gt; release that has a zip built
 	///     for the ASF version being run (or being updated to), since ASF's trimmed build only loads a plugin built for it.
 	/// </summary>
 	async Task<Uri?> IPluginUpdates.GetTargetReleaseURL(Version asfVersion, string asfVariant, bool asfUpdate, GlobalConfig.EUpdateChannel updateChannel, bool forced) {
