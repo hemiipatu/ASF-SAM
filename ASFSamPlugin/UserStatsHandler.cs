@@ -59,6 +59,10 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 	// Player.GetAchievementsProgress takes a list of apps; Steam's library asks in batches this size
 	private const int ProgressBatchSize = 100;
 
+	// Batches in flight at once. Each batch is one round trip to Steam (about 250 ms whatever its size), so a few at a
+	// time cut the wait several times over, while the low limit keeps the burst polite
+	private const int ProgressParallelism = 4;
+
 	/// <summary>Achievement progress for many games at once, from Steam's Player service (what the Steam library shows). No per-game stats are requested, so the bot doesn't appear to play anything. Returns null if the bot isn't connected or Steam didn't answer.</summary>
 	internal async Task<Dictionary<uint, GameProgress>?> GetAchievementsProgress(IReadOnlyCollection<uint> appIDs, SteamTimings? timings = null) {
 		ArgumentNullException.ThrowIfNull(appIDs);
@@ -75,35 +79,65 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 		Player player = unified.CreateService<Player>();
 		ulong steamID = Client.SteamID.ConvertToUInt64();
+		uint[][] batches = appIDs.Chunk(ProgressBatchSize).ToArray();
+		Stopwatch allTime = Stopwatch.StartNew();
+
+		List<GameProgress>?[] results = await LimitedParallel.RunAsync(batches, ProgressParallelism, batch => GetProgressBatch(player, steamID, batch, timings)).ConfigureAwait(false);
+
+		// A batch that failed in the burst (Steam can throttle) gets one more try on its own
+		for (int i = 0; i < batches.Length; i++) {
+			results[i] ??= await GetProgressBatch(player, steamID, batches[i], timings).ConfigureAwait(false);
+		}
+
+		timings?.Add("progress", allTime.Elapsed, $"{batches.Length.ToString(CultureInfo.InvariantCulture)} batches, up to {ProgressParallelism.ToString(CultureInfo.InvariantCulture)} at a time");
+
 		Dictionary<uint, GameProgress> result = new(appIDs.Count);
 
-		foreach (uint[] batch in appIDs.Chunk(ProgressBatchSize)) {
-			CPlayer_GetAchievementsProgress_Request request = new() { steamid = steamID, language = "english" };
-			request.appids.AddRange(batch);
-
-			SteamUnifiedMessages.ServiceMethodResponse<CPlayer_GetAchievementsProgress_Response> response;
-			Stopwatch batchTime = Stopwatch.StartNew();
-
-			try {
-				response = await player.GetAchievementsProgress(request).ToLongRunningTask().ConfigureAwait(false);
-			} catch (Exception e) {
-				ASF.ArchiLogger.LogGenericWarningException(e);
-
-				return null;
-			} finally {
-				timings?.Add("progress", batchTime.Elapsed, $"{batch.Length.ToString(CultureInfo.InvariantCulture)} apps");
-			}
-
-			if (response.Result != EResult.OK) {
+		foreach (List<GameProgress>? batch in results) {
+			// As before: if any batch is missing, show no percentages rather than a partial list
+			if (batch == null) {
 				return null;
 			}
 
-			foreach (CPlayer_GetAchievementsProgress_Response.AchievementProgress progress in response.Body.achievement_progress) {
-				result[progress.appid] = new GameProgress(progress.appid, progress.unlocked, progress.total, progress.percentage);
+			foreach (GameProgress progress in batch) {
+				result[progress.AppID] = progress;
 			}
 		}
 
 		return result;
+	}
+
+	/// <summary>One Player.GetAchievementsProgress call. Null when Steam didn't answer or refused.</summary>
+	private static async Task<List<GameProgress>?> GetProgressBatch(Player player, ulong steamID, uint[] batch, SteamTimings? timings) {
+		CPlayer_GetAchievementsProgress_Request request = new() { steamid = steamID, language = "english" };
+		request.appids.AddRange(batch);
+
+		SteamUnifiedMessages.ServiceMethodResponse<CPlayer_GetAchievementsProgress_Response> response;
+		Stopwatch batchTime = Stopwatch.StartNew();
+
+		try {
+			response = await player.GetAchievementsProgress(request).ToLongRunningTask().ConfigureAwait(false);
+		} catch (Exception e) {
+			ASF.ArchiLogger.LogGenericWarningException(e);
+
+			return null;
+		} finally {
+			timings?.Add("batch", batchTime.Elapsed, $"{batch.Length.ToString(CultureInfo.InvariantCulture)} apps");
+		}
+
+		if (response.Result != EResult.OK) {
+			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: achievement progress for {batch.Length.ToString(CultureInfo.InvariantCulture)} apps: Steam returned {response.Result}");
+
+			return null;
+		}
+
+		List<GameProgress> progress = new(response.Body.achievement_progress.Count);
+
+		foreach (CPlayer_GetAchievementsProgress_Response.AchievementProgress entry in response.Body.achievement_progress) {
+			progress.Add(new GameProgress(entry.appid, entry.unlocked, entry.total, entry.percentage));
+		}
+
+		return progress;
 	}
 
 	/// <summary>Reads stats and schema for appID. steamIDForUser = 0 reads the bot's own account; any other value reads that player (needs a public profile).</summary>
