@@ -614,7 +614,7 @@
 		if (appID !== null) dropPrefetchWish(appID);
 	});
 	// Cards sliding under a still pointer while scrolling aren't a choice
-	$("games-view").closest(".main-container").addEventListener("scroll", () => {
+	window.addEventListener("scroll", () => {
 		if (prefetchWanted !== null) dropPrefetchWish(prefetchWanted);
 	}, { passive: true });
 
@@ -877,6 +877,11 @@
 	const VIEW_DEPTH = { games: 0, schedules: 1, game: 1 };
 	const TAB_ORDER = ["achievements", "stats", "schedule"];
 
+	// The page scrolls as a whole (the document, not .main-container), and every view shares it:
+	// remember where the games list was, and start other views at the top
+	const scrollBox = document.scrollingElement || document.documentElement;
+	const viewScroll = {}; // view -> scrollTop when it was left
+
 	function enter(element, direction) {
 		// A quick second switch restarts it cleanly (no fill, so nothing is ever left faded or moved)
 		for (const animation of element.getAnimations()) animation.cancel();
@@ -887,6 +892,8 @@
 	function showView(view) {
 		const inGame = view === "game";
 		const previous = state.view;
+		// Read before hiding anything: once the old view is hidden the page is shorter and the position is clamped
+		if (view !== previous) viewScroll[previous] = scrollBox.scrollTop;
 		state.view = view;
 		$("games-view").hidden = view !== "games";
 		$("game-view").hidden = !inGame;
@@ -898,7 +905,11 @@
 			state.game = null;
 			schedule.stop();
 		}
-		if (view !== previous) enter($(`${view}-view`), VIEW_DEPTH[view] >= VIEW_DEPTH[previous] ? 1 : -1);
+		if (view !== previous) {
+			// A game or the schedules overview opens at the top; back on the list, it's where it was
+			scrollBox.scrollTop = view === "games" ? viewScroll.games || 0 : 0;
+			enter($(`${view}-view`), VIEW_DEPTH[view] >= VIEW_DEPTH[previous] ? 1 : -1);
+		}
 	}
 
 	function leaveGame() {
