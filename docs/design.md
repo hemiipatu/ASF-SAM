@@ -45,6 +45,12 @@ offline `#898989`.
 - ASF-ui's colour tokens switch to dark on `.app`, not on `:root`, so `asf-ui-menu.js` copies `.app`'s
   `--color-background` and `color-scheme` onto its frame wrapper (which sits on `<body>`). It keeps the frame
   hidden until the SAM page fires `sam-ready` on it (or the frame loads), so opening SAM doesn't flash white.
+- Leaving the SAM view hides the frame instead of removing it, so coming back is instant. The page exposes
+  `window.samEmbed` (`hidden()`, `shown()`, `openBot(name)`): `asf-ui-menu.js` calls it to pause and resume the
+  schedule polling and to switch bot in place from a bot card. The frame is only removed (and reloaded next time)
+  if ASF-ui's `.app .content` disappears, or reloaded if `openBot` can't switch (the bot isn't connected).
+- Each bot's last games list is saved in `localStorage` as `sam-games:<bot>` and shown at once on the next visit,
+  while a fresh one loads.
 - Saved settings in `localStorage` (JSON encoded): `asf-ui:layout:theme`, `asf-ui:layout:dark-mode`,
   `asf-ui:ipc-password`.
 - Side menu: `.side-navigation .navigation-category .navigation-link` with `.navigation-link__icon svg` and
