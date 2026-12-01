@@ -273,6 +273,9 @@
 
 	async function loadGames() {
 		const request = ++gamesRequest;
+		settleAnimations();
+		cardCache.clear();
+		$("n-complete").textContent = "";
 		state.games = [];
 		state.gamesLoading = false;
 		if (!state.bot) {
@@ -302,7 +305,36 @@
 
 	const isComplete = (game) => typeof game.Percentage === "number" && game.Percentage >= 100;
 
-	function renderGames() {
+	// Cards are built once per library load and reused, so the hide animation can move the same elements
+	const cardCache = new Map(); // AppID -> card
+
+	function gameCard(game) {
+		let card = cardCache.get(game.AppID);
+		if (card) return card;
+		const known = typeof game.Percentage === "number";
+		const percent = known ? Math.floor(game.Percentage) : null;
+		const detail = known ? `AppID ${game.AppID} · ${game.Unlocked} of ${game.Total} achievements` : `AppID ${game.AppID}`;
+		card = el("button", { class: "card", type: "button", onclick: () => openGame(game.AppID, game.Name) },
+			el("img", { src: headerImage(game.AppID), alt: "", loading: "lazy", onerror: (event) => { event.target.style.visibility = "hidden"; } }),
+			known ? el("b", { class: percent >= 100 ? "sam-progress complete" : "sam-progress", title: `${game.Unlocked} of ${game.Total} achievements` }, `${percent}%`) : null,
+			el("span", {}, game.Name, el("small", {}, detail)));
+		cardCache.set(game.AppID, card);
+		return card;
+	}
+
+	const hidingComplete = () => $("hide-complete").getAttribute("aria-pressed") === "true";
+
+	function setHideComplete(on) {
+		const button = $("hide-complete");
+		button.setAttribute("aria-pressed", String(on));
+		button.querySelector(".icon").replaceWith(icon(on ? "eye-slash" : "eye"));
+	}
+
+	// animate: slide the grid into its new layout (the hide completed toggle); otherwise it changes at once
+	function renderGames(animate = false) {
+		const grid = $("games");
+		const before = animate && !reducedMotion() ? captureLayout(grid) : null;
+		settleAnimations();
 		const query = $("game-search").value.trim().toLowerCase();
 		const isAppID = /^\d+$/.test(query);
 		$("open-appid").hidden = !isAppID;
@@ -315,7 +347,7 @@
 
 		// Hide finished games, but never one searched for by its exact AppID. Unknown completion stays visible.
 		let hidden = 0;
-		const shown = $("hide-complete").checked
+		const shown = hidingComplete()
 			? matches.filter((game) => {
 				if (!isComplete(game) || String(game.AppID) === query) return true;
 				hidden++;
@@ -325,15 +357,82 @@
 		shown.sort(compareGames($("game-sort").value));
 
 		$("games-status").textContent = `${shown.length} of ${state.games.length} games${hidden ? ` (${hidden} completed hidden)` : ""}`;
-		fill($("games"), ...shown.map((game) => {
-			const known = typeof game.Percentage === "number";
-			const percent = known ? Math.floor(game.Percentage) : null;
-			const detail = known ? `AppID ${game.AppID} · ${game.Unlocked} of ${game.Total} achievements` : `AppID ${game.AppID}`;
-			return el("button", { class: "card", type: "button", onclick: () => openGame(game.AppID, game.Name) },
-				el("img", { src: headerImage(game.AppID), alt: "", loading: "lazy", onerror: (event) => { event.target.style.visibility = "hidden"; } }),
-				known ? el("b", { class: percent >= 100 ? "sam-progress complete" : "sam-progress", title: `${game.Unlocked} of ${game.Total} achievements` }, `${percent}%`) : null,
-				el("span", {}, game.Name, el("small", {}, detail)));
-		}));
+		$("n-complete").textContent = state.games.filter(isComplete).length || "";
+		fill(grid, ...shown.map(gameCard));
+		if (before) playLayoutChange(grid, before);
+	}
+
+	// ---------- grid animation (FLIP: measure, change, then animate from the old place to the new one) ----------
+	// Only cards on screen or close to it are measured and animated, so a big library stays cheap.
+	const MOTION = { duration: 250, easing: "cubic-bezier(.2, 0, 0, 1)" };
+	const running = []; // { animation, cleanup }
+
+	const reducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	const onScreen = (rect) => rect.width > 0 && rect.bottom > -100 && rect.top < window.innerHeight + 100;
+
+	function captureLayout(grid) {
+		const rects = new Map();
+		for (const card of grid.children) {
+			const rect = card.getBoundingClientRect(); // includes a running animation, so a second click carries on from there
+			if (!card.classList.contains("sam-leaving") && onScreen(rect)) rects.set(card, rect);
+		}
+		return rects;
+	}
+
+	function track(animation, cleanup) {
+		const entry = { animation, cleanup };
+		running.push(entry);
+		animation.onfinish = () => {
+			if (cleanup) cleanup();
+			running.splice(running.indexOf(entry), 1);
+		};
+	}
+
+	// End every animation at once: leaving cards go, moved cards sit in their places
+	function settleAnimations() {
+		for (const { animation, cleanup } of running.splice(0)) {
+			animation.cancel();
+			if (cleanup) cleanup();
+		}
+	}
+
+	function playLayoutChange(grid, before) {
+		const box = grid.getBoundingClientRect();
+
+		// Cards that stay or come back: slide from where they were, or fade in if they weren't on screen
+		for (const card of grid.children) {
+			const now = card.getBoundingClientRect();
+			const was = before.get(card);
+			if (was) {
+				const dx = was.left - now.left, dy = was.top - now.top;
+				if (dx || dy) track(card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], MOTION));
+			} else if (onScreen(now)) {
+				track(card.animate([{ opacity: 0, transform: "scale(.92)" }, { opacity: 1, transform: "none" }], MOTION));
+			}
+		}
+
+		// Cards that left: put them back where they were, on top of the grid, and fade them out
+		for (const [card, was] of before) {
+			if (card.parentNode === grid) continue;
+			card.classList.add("sam-leaving");
+			card.setAttribute("aria-hidden", "true");
+			card.tabIndex = -1;
+			Object.assign(card.style, {
+				left: `${was.left - box.left}px`, top: `${was.top - box.top}px`,
+				width: `${was.width}px`, height: `${was.height}px`
+			});
+			grid.append(card);
+			// Held at the end (fill) until removed, then cancelled: the same card is reused if it's shown again
+			const fade = card.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.92)" }], { ...MOTION, fill: "forwards" });
+			track(fade, () => {
+				fade.cancel();
+				card.remove();
+				card.classList.remove("sam-leaving");
+				card.removeAttribute("aria-hidden");
+				card.removeAttribute("tabindex");
+				card.removeAttribute("style");
+			});
+		}
 	}
 
 	// Name sorts are case-insensitive. Achievement sorts put games with a known percentage first
@@ -667,15 +766,17 @@
 		showView("schedules");
 		await schedule.loadOverview();
 	});
-	$("game-search").addEventListener("input", renderGames);
+	$("game-search").addEventListener("input", () => renderGames());
 	{
 		const savedSort = load(STORE_GAME_SORT);
 		$("game-sort").value = GAME_SORTS.includes(savedSort) ? savedSort : "name-asc";
-		$("hide-complete").checked = load(STORE_HIDE_COMPLETE) === "1";
+		setHideComplete(load(STORE_HIDE_COMPLETE) === "1");
 	}
-	$("hide-complete").addEventListener("change", () => {
-		save(STORE_HIDE_COMPLETE, $("hide-complete").checked ? "1" : null);
-		renderGames();
+	$("hide-complete").addEventListener("click", () => {
+		const on = !hidingComplete();
+		setHideComplete(on);
+		save(STORE_HIDE_COMPLETE, on ? "1" : null);
+		renderGames(true);
 	});
 	$("game-sort").addEventListener("change", () => {
 		save(STORE_GAME_SORT, $("game-sort").value);
