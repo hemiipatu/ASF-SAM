@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using ArchiSteamFarm.Core;
 using ArchiSteamFarm.IPC.Controllers.Api;
 using ArchiSteamFarm.IPC.Responses;
 using ArchiSteamFarm.Steam;
@@ -61,15 +64,20 @@ public sealed class SamController : ArchiController {
 			return error!;
 		}
 
+		SteamTimings timings = new();
+		Stopwatch ownedTime = Stopwatch.StartNew();
 		Dictionary<uint, string>? owned = await bot.ArchiHandler.GetOwnedGames(bot.SteamID).ConfigureAwait(false);
+		timings.Add("owned", ownedTime.Elapsed, owned != null ? $"{owned.Count.ToString(CultureInfo.InvariantCulture)} games" : "no answer");
 
 		if (owned == null) {
+			ReportTimings(timings, $"{bot.BotName} games list");
+
 			return StatusCode((int) HttpStatusCode.ServiceUnavailable, new GenericResponse(false, "Steam didn't return the owned games list, try again."));
 		}
 
 		// Achievement progress is optional: if Steam doesn't answer, the list still loads, just without percentages
 		Dictionary<uint, GameProgress>? progress = SamPlugin.TryGetHandler(bot, out UserStatsHandler? handler)
-			? await handler.GetAchievementsProgress(owned.Keys).ConfigureAwait(false)
+			? await handler.GetAchievementsProgress(owned.Keys, timings).ConfigureAwait(false)
 			: null;
 
 		List<SamGame> result = new(owned.Count);
@@ -90,6 +98,7 @@ public sealed class SamController : ArchiController {
 		}
 
 		result.Sort(static (left, right) => string.Compare(left.Name, right.Name, StringComparison.OrdinalIgnoreCase));
+		ReportTimings(timings, $"{bot.BotName} games list{(progress == null ? " (no progress)" : "")}");
 
 		return Ok(new GenericResponse<List<SamGame>>(result));
 	}
@@ -105,7 +114,9 @@ public sealed class SamController : ArchiController {
 			return error!;
 		}
 
-		(GameStats? stats, string? failure) = await handler.GetStats(appID, HttpContext.RequestAborted).ConfigureAwait(false);
+		SteamTimings timings = new();
+		(GameStats? stats, string? failure) = await handler.GetStats(appID, HttpContext.RequestAborted, timings: timings).ConfigureAwait(false);
+		ReportTimings(timings, $"app {appID.ToString(CultureInfo.InvariantCulture)}{(stats == null ? " (failed)" : "")}");
 
 		if (stats == null) {
 			return BadRequest(new GenericResponse(false, $"Failed to read stats for {appID}: {failure}"));
@@ -323,6 +334,12 @@ public sealed class SamController : ArchiController {
 		schedule.BreakTicks = request.BreakEnabled ? TimeSpan.FromMinutes(request.BreakMinutes).Ticks : 0;
 
 		return (schedule, null);
+	}
+
+	// Measuring load speed (see SteamTimings): one line in ASF's log, and the same numbers in the browser's developer tools
+	private void ReportTimings(SteamTimings timings, string what) {
+		HttpContext.Response.Headers["Server-Timing"] = timings.ToServerTiming();
+		ASF.ArchiLogger.LogGenericInfo($"SamPlugin: timing {what}: {timings.ToLogLine()}");
 	}
 
 	private static double? Finite(double value) => double.IsNaN(value) || double.IsInfinity(value) ? null : value;

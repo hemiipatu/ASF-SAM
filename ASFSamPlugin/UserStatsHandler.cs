@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -59,7 +60,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 	private const int ProgressBatchSize = 100;
 
 	/// <summary>Achievement progress for many games at once, from Steam's Player service (what the Steam library shows). No per-game stats are requested, so the bot doesn't appear to play anything. Returns null if the bot isn't connected or Steam didn't answer.</summary>
-	internal async Task<Dictionary<uint, GameProgress>?> GetAchievementsProgress(IReadOnlyCollection<uint> appIDs) {
+	internal async Task<Dictionary<uint, GameProgress>?> GetAchievementsProgress(IReadOnlyCollection<uint> appIDs, SteamTimings? timings = null) {
 		ArgumentNullException.ThrowIfNull(appIDs);
 
 		if ((Client == null) || !Client.IsConnected || (Client.SteamID == null)) {
@@ -81,6 +82,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 			request.appids.AddRange(batch);
 
 			SteamUnifiedMessages.ServiceMethodResponse<CPlayer_GetAchievementsProgress_Response> response;
+			Stopwatch batchTime = Stopwatch.StartNew();
 
 			try {
 				response = await player.GetAchievementsProgress(request).ToLongRunningTask().ConfigureAwait(false);
@@ -88,6 +90,8 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 				ASF.ArchiLogger.LogGenericWarningException(e);
 
 				return null;
+			} finally {
+				timings?.Add("progress", batchTime.Elapsed, $"{batch.Length.ToString(CultureInfo.InvariantCulture)} apps");
 			}
 
 			if (response.Result != EResult.OK) {
@@ -103,7 +107,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 	}
 
 	/// <summary>Reads stats and schema for appID. steamIDForUser = 0 reads the bot's own account; any other value reads that player (needs a public profile).</summary>
-	internal async Task<(GameStats? Stats, string? Error)> GetStats(uint appID, CancellationToken cancellationToken = default, ulong steamIDForUser = 0) {
+	internal async Task<(GameStats? Stats, string? Error)> GetStats(uint appID, CancellationToken cancellationToken = default, ulong steamIDForUser = 0, SteamTimings? timings = null) {
 		ArgumentOutOfRangeException.ThrowIfZero(appID);
 
 		if ((Client == null) || !Client.IsConnected || (Client.SteamID == null)) {
@@ -122,7 +126,9 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 			}
 		};
 
+		Stopwatch stepTime = Stopwatch.StartNew();
 		CMsgClientGetUserStatsResponse? response = await SendAndWait(PendingGets, request, request.SourceJobID, appID, cancellationToken).ConfigureAwait(false);
+		timings?.Add("stats", stepTime.Elapsed, response?.schema is { Length: > 0 } ? $"schema {(response.schema.Length / 1024.0).ToString("0.0", CultureInfo.InvariantCulture)} KB" : null);
 
 		if (response == null) {
 			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: no ClientGetUserStatsResponse for app {appID} within {RequestTimeout.TotalSeconds}s");
@@ -140,6 +146,8 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 			return (null, "Steam did not include the stats schema");
 		}
 
+		// A new stopwatch rather than Restart(): the trimmed ASF build doesn't include Restart
+		stepTime = Stopwatch.StartNew();
 		ParsedSchema? schema = StatsSchema.Parse(response.schema, appID);
 
 		if (schema == null) {
@@ -170,6 +178,8 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		foreach (StatDefinition definition in schema.Stats) {
 			stats.Add(new StatState(definition, statValues.TryGetValue(definition.StatId, out uint raw) ? definition.Decode(raw) : definition.DefaultValue));
 		}
+
+		timings?.Add("parse", stepTime.Elapsed, $"{achievements.Count.ToString(CultureInfo.InvariantCulture)} achievements, {stats.Count.ToString(CultureInfo.InvariantCulture)} stats");
 
 		return (new GameStats(appID, response.crc_stats, statValues, achievements, stats), null);
 	}
