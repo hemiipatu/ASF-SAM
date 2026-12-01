@@ -38,7 +38,7 @@
 						<option value="progress-desc">Completion (highest first)</option>
 						<option value="progress-asc">Completion (lowest first)</option>
 					</select>
-					<label class="sam-toggle" title="Hide games with every achievement unlocked"><input id="hide-complete" type="checkbox">Hide completed games</label>
+					<button id="hide-complete" type="button" class="sam-ghost sam-toggle" aria-pressed="false" aria-label="Hide completed games" title="Hide games with every achievement unlocked"><span class="icon" data-icon="eye"></span><span class="sam-label">Hide completed</span><span class="sam-count" id="n-complete"></span></button>
 					<button id="open-appid" type="button" class="button button--confirm" hidden>Open AppID</button>
 				</div>
 				<h3 id="games-status" class="subtitle sam-muted" aria-live="polite"></h3>

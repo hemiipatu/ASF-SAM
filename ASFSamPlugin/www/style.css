@@ -138,11 +138,10 @@ body {
 .sam-inline .form-item__input { flex: 1; min-width: 12em; }
 .sam-inline .sam-select { flex: 0 0 auto; min-width: 10em; }
 
-/* A checkbox with its label, on the inputs' 2.66667em line */
-.sam-toggle { display: inline-flex; align-items: center; gap: .45em; min-height: 2.66667em; font-size: .9375em; white-space: nowrap; cursor: pointer; }
-.sam-toggle input { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--color-theme); cursor: pointer; }
 
-.sam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5em; }
+.sam-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5em; }
+/* A card fading out of the grid after the layout changed (positioned where it was) */
+.card.sam-leaving { position: absolute; margin: 0; pointer-events: none; z-index: 1; }
 
 .card {
 	contain: layout paint;
@@ -256,6 +255,14 @@ body {
 .app--dark-mode .sam-ghost { border-color: var(--color-text-dark); }
 .app--dark-mode .sam-ghost--confirm { border-color: var(--color-theme-light); color: var(--color-theme-light); }
 .sam-segmented .chip:focus-visible, .sam-ghost:focus-visible { outline: 2px solid var(--color-theme); outline-offset: -2px; }
+
+/* On/off toolbar button (Hide completed): outlined when off, filled with the theme colour when on.
+   Same height as the search box and sort dropdown next to it. */
+.sam-toggle { height: 2.66667em; padding: 0 1em; flex: none; white-space: nowrap; }
+.sam-toggle[aria-pressed="true"] { background: var(--color-theme); border-color: var(--color-theme); color: #fff; }
+.sam-toggle[aria-pressed="true"]:hover:not(:disabled) { background: var(--color-theme-light); border-color: var(--color-theme-light); }
+.sam-toggle[aria-pressed="true"] .sam-count, .sam-toggle[aria-pressed="true"]:hover:not(:disabled) .sam-count { background: #fff; color: var(--color-theme-dark); font-weight: 600; }
+.sam-toggle[aria-pressed="true"]:focus-visible { outline-color: #fff; }
 
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 
@@ -384,6 +391,7 @@ body.embedded .main-container { padding-top: 1em; }
 	.form-item--config { grid-template-areas: "label" "value" "description"; grid-template-columns: 1fr; }
 	.form-item--config > .form-item__label { height: auto; margin-bottom: 4px; }
 	.sam-label { display: none; }
+	.sam-toggle > .icon { margin-right: 0; }
 	.sam-game-head { flex-direction: column; align-items: flex-start; }
 	.sam-game-head img { max-width: 100%; }
 	.row input[type="number"] { width: 110px; }
