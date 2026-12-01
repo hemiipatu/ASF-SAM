@@ -106,22 +106,11 @@ jobs:
           name: "Release ${{ steps.versioning.outputs.TAG_NAME }}"
           bodyFile: "build_summary.md"
           artifacts: "${{ steps.package.outputs.ZIP }},dist/sha256sums.txt"
-          allowUpdates: true
-          replacesArtifacts: true
+          # Created as a draft, the zip and checksums uploaded, then published, so this also works
+          # with immutable releases (a published immutable release can't take files). Each version
+          # is released once, so there's never an existing release to update.
+          immutableCreate: true
+          # Marked as GitHub's latest release, so /releases/latest always leads here. There is no
+          # separate "latest" tag release: the plugin's updater only reads v<version> releases.
           makeLatest: true
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Update 'latest' Alias Release
-        if: steps.versioning.outputs.RELEASE == 'true'
-        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
-        with:
-          tag: "latest"
-          commit: ${{ github.sha }}
-          name: "Latest Release (${{ steps.versioning.outputs.TAG_NAME }})"
-          bodyFile: "build_summary.md"
-          artifacts: "${{ steps.package.outputs.ZIP }},dist/sha256sums.txt"
-          allowUpdates: true
-          removeArtifacts: true
-          replacesArtifacts: true
-          makeLatest: false
           token: ${{ secrets.GITHUB_TOKEN }}
