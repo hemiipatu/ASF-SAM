@@ -67,10 +67,26 @@ public sealed class SamController : ArchiController {
 			return StatusCode((int) HttpStatusCode.ServiceUnavailable, new GenericResponse(false, "Steam didn't return the owned games list, try again."));
 		}
 
+		// Achievement progress is optional: if Steam doesn't answer, the list still loads, just without percentages
+		Dictionary<uint, GameProgress>? progress = SamPlugin.TryGetHandler(bot, out UserStatsHandler? handler)
+			? await handler.GetAchievementsProgress(owned.Keys).ConfigureAwait(false)
+			: null;
+
 		List<SamGame> result = new(owned.Count);
 
 		foreach (KeyValuePair<uint, string> game in owned) {
-			result.Add(new SamGame { AppID = game.Key, Name = game.Value });
+			GameProgress? known = null;
+			progress?.TryGetValue(game.Key, out known);
+
+			result.Add(
+				new SamGame {
+					AppID = game.Key,
+					Name = game.Value,
+					Unlocked = known?.Unlocked,
+					Total = known?.Total,
+					Percentage = known is { Total: > 0 } ? known.Percentage : null
+				}
+			);
 		}
 
 		result.Sort(static (left, right) => string.Compare(left.Name, right.Name, StringComparison.OrdinalIgnoreCase));
@@ -359,6 +375,18 @@ public sealed class SamGame {
 
 	[JsonInclude]
 	public string Name { get; init; } = "";
+
+	/// <summary>Achievements unlocked, or null when Steam didn't report progress for this game.</summary>
+	[JsonInclude]
+	public uint? Unlocked { get; init; }
+
+	/// <summary>Achievements the game has, or null when unknown.</summary>
+	[JsonInclude]
+	public uint? Total { get; init; }
+
+	/// <summary>Completion from 0 to 100, or null when unknown or the game has no achievements.</summary>
+	[JsonInclude]
+	public float? Percentage { get; init; }
 }
 
 public sealed class SamGameDetails {
