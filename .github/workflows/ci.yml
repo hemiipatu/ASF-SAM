@@ -35,7 +35,7 @@ jobs:
 
       - name: Build, Trim Check and Package
         # Clean Release build, checks every member the plugin uses exists in ASF's trimmed win-x64 release,
-        # then writes dist/ASFSamPlugin and dist/ASFSamPlugin-<version>.zip
+        # then writes dist/ASFSamPlugin and dist/ASFSamPlugin-<version>-ASF-<asfVersion>.zip
         run: bash tools/package.sh
 
       - name: Check Package Contents

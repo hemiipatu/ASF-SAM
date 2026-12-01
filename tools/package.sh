@@ -1,16 +1,26 @@
 #!/usr/bin/env bash
-# Clean Release build + trim check, then a ready-to-copy dist/ASFSamPlugin folder and dist/ASFSamPlugin-<version>.zip
-# The zip holds the folder's contents at its root: ASF extracts a plugin update straight into the plugin's own folder
+# Clean Release build + trim check, then a ready-to-copy dist/ASFSamPlugin folder and
+# dist/ASFSamPlugin-<version>-ASF-<asfVersion>.zip
+# Usage: tools/package.sh [asfVersion] [variant]   (defaults: the ASF submodule's tag, else 6.3.11.7; win-x64)
+# The zip holds the folder's contents at its root: ASF extracts a plugin update straight into the plugin's own folder.
+# Its name carries the ASF version it was built for: the plugin only updates itself to a release built for the running ASF.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+ASF_VERSION="${1:-$(git -C ArchiSteamFarm describe --tags --exact-match 2>/dev/null || echo 6.3.11.7)}"
+if ! [[ "$ASF_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+	echo "Need an ASF release version (A.B.C.D), got '$ASF_VERSION': check out a release tag in ArchiSteamFarm/ or pass one" >&2
+	exit 1
+fi
 dotnet build-server shutdown >/dev/null 2>&1 || true
 rm -rf ASFSamPlugin/bin ASFSamPlugin/obj
-bash tools/check-trim.sh "$@"
+bash tools/check-trim.sh "$ASF_VERSION" "${2:-win-x64}"
 
 OUT="ASFSamPlugin/bin/Release/net10.0"
 VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
+
+ZIP="dist/ASFSamPlugin-$VERSION-ASF-$ASF_VERSION.zip"
 
 rm -rf dist
 mkdir -p dist/ASFSamPlugin
@@ -32,15 +42,15 @@ with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as z:
         for name in sorted(files):
             path = os.path.join(folder, name)
             z.write(path, os.path.relpath(path, root))
-" dist/ASFSamPlugin "dist/ASFSamPlugin-$VERSION.zip"
+" dist/ASFSamPlugin "$ZIP"
 
-# ASF picks the update by this name and needs the DLL and www/ at the zip root
+# The plugin picks the update by this name and needs the DLL and www/ at the zip root
 python3 -I -c "
 import sys, zipfile
 names = set(zipfile.ZipFile(sys.argv[1]).namelist())
 missing = [n for n in ('ASFSamPlugin.dll', 'www/index.html', 'www/app.js') if n not in names]
 sys.exit('zip is missing: ' + ', '.join(missing) if missing else 0)
-" "dist/ASFSamPlugin-$VERSION.zip"
+" "$ZIP"
 
-echo "Packaged $VERSION:"
+echo "Packaged $VERSION for ASF $ASF_VERSION:"
 find dist -type f -exec ls -la --time-style=+%Y-%m-%d\ %H:%M:%S {} \;

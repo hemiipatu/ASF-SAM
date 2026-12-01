@@ -43,11 +43,11 @@ This installation will:
 
 ### Step 1: Get the Plugin Package
 
-Use a release zip (`ASFSamPlugin-<version>.zip`) or build it yourself (see [Building from Source](#building-from-source)).
+Use a release zip (`ASFSamPlugin-<version>-ASF-<ASF version>.zip`, built for that ASF version) or build it yourself (see [Building from Source](#building-from-source)).
 The zip holds the plugin's files at its root (`dist\ASFSamPlugin\` holds the same files):
 
 ```
-ASFSamPlugin-<version>.zip
+ASFSamPlugin-<version>-ASF-<ASF version>.zip
 ├── ASFSamPlugin.dll
 ├── LICENSE.txt
 ├── THIRD-PARTY-NOTICES.md
@@ -109,7 +109,7 @@ tools/package.sh
 `tools/package.sh` does a clean Release build, checks the plugin against ASF's trimmed `win-x64` release, and writes:
 
 - `dist/ASFSamPlugin/` (the folder to copy into ASF)
-- `dist/ASFSamPlugin-<version>.zip`
+- `dist/ASFSamPlugin-<version>-ASF-<ASF version>.zip`
 
 The output must end with `OK: every referenced type and member exists.`
 
@@ -168,8 +168,10 @@ After an update, press **Ctrl+F5** in the browser and check the version in the S
 
 To update by hand instead: stop ASF, extract the new zip over `plugins\ASFSamPlugin\` and start ASF again.
 
-> ⚠️ A release is built for one ASF version (see [ASF Updates](#asf-updates)). Update the plugin only to a release
-> built for the ASF version you run.
+> ℹ️ A release is built for one ASF version (see [ASF Updates](#asf-updates)), and its zip name says which. The plugin
+> only installs a release built for the ASF version you run (or that ASF is updating to), and logs a warning if there
+> is none yet. After an ASF update with no matching release the plugin stays on its old version and won't load until
+> one is published.
 
 ### ASF Updates
 

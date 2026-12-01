@@ -25,7 +25,8 @@ internal sealed partial class SamPlugin {
 
 	/// <summary>
 	///     Releases are tagged v&lt;version&gt; and a "latest" alias also exists, while ASF's default implementation expects
-	///     the tag to be a bare version. So pick the newest v&lt;version&gt; release ourselves.
+	///     the tag to be a bare version. So pick the release ourselves: the newest v&lt;version&gt; release that has a zip built
+	///     for the ASF version being run (or being updated to), since ASF's trimmed build only loads a plugin built for it.
 	/// </summary>
 	async Task<Uri?> IPluginUpdates.GetTargetReleaseURL(Version asfVersion, string asfVariant, bool asfUpdate, GlobalConfig.EUpdateChannel updateChannel, bool forced) {
 		ArgumentNullException.ThrowIfNull(asfVersion);
@@ -41,43 +42,56 @@ internal sealed partial class SamPlugin {
 			return null;
 		}
 
-		(ReleaseResponse Release, Version Version)? newest = null;
+		List<(ReleaseResponse Release, Version Version)> candidates = [];
 
 		foreach (ReleaseResponse release in releases) {
 			if ((stable && release.IsPreRelease) || !TryParseReleaseTag(release.Tag, out Version? releaseVersion)) {
 				continue;
 			}
 
-			if ((newest == null) || (releaseVersion > newest.Value.Version)) {
-				newest = (release, releaseVersion);
-			}
+			candidates.Add((release, releaseVersion));
 		}
 
-		if (newest == null) {
+		if (candidates.Count == 0) {
 			ASF.ArchiLogger.LogGenericWarning($"{Name}: no v<version> release found in {RepositoryName}");
 
 			return null;
 		}
 
-		(ReleaseResponse target, Version newVersion) = newest.Value;
+		candidates.Sort(static (left, right) => right.Version.CompareTo(left.Version));
 
-		if (!forced && (Version >= newVersion)) {
-			ASF.ArchiLogger.LogGenericInfo($"{Name}: {Version} is up to date (latest release is {newVersion})");
+		Version newest = candidates[0].Version;
 
-			return null;
+		foreach ((ReleaseResponse release, Version releaseVersion) in candidates) {
+			ReleaseAsset? asset = FindReleaseAsset(releaseVersion, asfVersion, release.Assets);
+
+			if (asset == null) {
+				continue;
+			}
+
+			if (releaseVersion < newest) {
+				ASF.ArchiLogger.LogGenericWarning($"{Name}: release {newest} isn't built for ASF {asfVersion}, using {releaseVersion} instead");
+			}
+
+			if (!forced && (Version >= releaseVersion)) {
+				ASF.ArchiLogger.LogGenericInfo($"{Name}: {Version} is up to date for ASF {asfVersion}");
+
+				return null;
+			}
+
+			ASF.ArchiLogger.LogGenericInfo($"{Name}: updating from {Version} to {releaseVersion} (built for ASF {asfVersion})");
+
+			return asset.DownloadURL;
 		}
 
-		ReleaseAsset? asset = FindReleaseAsset(newVersion, target.Assets);
+		// Nothing to install for this ASF version; during an ASF update this means the plugin won't load after it
+		ASF.ArchiLogger.LogGenericWarning(
+			asfUpdate
+				? $"{Name}: no release is built for ASF {asfVersion} yet, so {Name} {Version} stays installed and won't load until a matching release is out"
+				: $"{Name}: no release is built for ASF {asfVersion}, keeping {Version}"
+		);
 
-		if (asset == null) {
-			ASF.ArchiLogger.LogGenericWarning($"{Name}: release {target.Tag} has no ASFSamPlugin-{newVersion}.zip");
-
-			return null;
-		}
-
-		ASF.ArchiLogger.LogGenericInfo($"{Name}: updating from {Version} to {newVersion}");
-
-		return asset.DownloadURL;
+		return null;
 	}
 
 	/// <summary>
@@ -117,19 +131,12 @@ internal sealed partial class SamPlugin {
 		return Task.CompletedTask;
 	}
 
-	private static ReleaseAsset? FindReleaseAsset(Version newVersion, IReadOnlyCollection<ReleaseAsset> assets) {
-		string expected = $"{nameof(ASFSamPlugin)}-{newVersion}.zip";
+	// Release zips are named ASFSamPlugin-<version>-ASF-<asfVersion>.zip by tools/package.sh; older ones without the ASF
+	// version can't be checked, so they are never picked
+	private static ReleaseAsset? FindReleaseAsset(Version releaseVersion, Version asfVersion, IReadOnlyCollection<ReleaseAsset> assets) {
+		string expected = $"{nameof(ASFSamPlugin)}-{releaseVersion}-ASF-{asfVersion}.zip";
 
-		ReleaseAsset? exact = assets.FirstOrDefault(asset => asset.Name.Equals(expected, StringComparison.OrdinalIgnoreCase));
-
-		if (exact != null) {
-			return exact;
-		}
-
-		// Fall back to the only zip in the release, like ASF does
-		List<ReleaseAsset> zips = assets.Where(static asset => asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
-
-		return zips.Count == 1 ? zips[0] : null;
+		return assets.FirstOrDefault(asset => asset.Name.Equals(expected, StringComparison.OrdinalIgnoreCase));
 	}
 
 	private static bool TryParseReleaseTag(string tag, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Version? version) {

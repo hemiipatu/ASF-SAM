@@ -62,9 +62,10 @@ jobs:
           VERSION: ${{ steps.versioning.outputs.VERSION }}
           ASF_VERSION: ${{ steps.versioning.outputs.ASF_VERSION }}
         run: |
-          ZIP="dist/ASFSamPlugin-$VERSION.zip"
+          ZIP_NAME="ASFSamPlugin-$VERSION-ASF-$ASF_VERSION.zip"
+          ZIP="dist/$ZIP_NAME"
           HASH=$(sha256sum "$ZIP" | cut -d' ' -f1)
-          echo "$HASH  ASFSamPlugin-$VERSION.zip" > dist/sha256sums.txt
+          echo "$HASH  $ZIP_NAME" > dist/sha256sums.txt
 
           # Changes since the previous release tag, grouped by Conventional Commit type
           PREVIOUS=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
@@ -84,7 +85,7 @@ jobs:
             echo
             echo "| File | SHA-256 |"
             echo "| :--- | :--- |"
-            echo "| \`ASFSamPlugin-$VERSION.zip\` | \`$HASH\` |"
+            echo "| \`$ZIP_NAME\` | \`$HASH\` |"
             echo
             section "✨ Features" "feat"
             section "🐛 Fixes" "fix"

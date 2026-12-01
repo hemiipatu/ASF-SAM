@@ -48,7 +48,7 @@ looks and behaves like the rest of ASF-ui.
 
 ### Windows Installation
 
-1. **Download or build** the plugin: get `ASFSamPlugin-<version>.zip` from the
+1. **Download or build** the plugin: get `ASFSamPlugin-<version>-ASF-<ASF version>.zip` from the
    [latest release](https://github.com/hemiipatu/ASF-SAM/releases/latest), or build it (see [Building](#%EF%B8%8F-building)):
    ```bash
    tools/package.sh
@@ -67,7 +67,8 @@ looks and behaves like the rest of ASF-ui.
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
 > 🔄 **Updates:** ASF can now update the plugin from this repository's releases. Run `updateplugins stable ASFSamPlugin`,
-> or add `"PluginsUpdateList": ["ASFSamPlugin"]` to `ASF.json` to update it automatically with ASF. Your schedules are kept.
+> or add `"PluginsUpdateList": ["ASFSamPlugin"]` to `ASF.json` to update it automatically with ASF. Your schedules are kept,
+> and it only installs a release built for the ASF version you run.
 
 ### Usage
 
@@ -290,7 +291,7 @@ git submodule update --init
 tools/package.sh
 ```
 
-`tools/package.sh` does a clean Release build, runs the trim check against ASF's `win-x64` release and writes `dist\ASFSamPlugin\` plus `dist\ASFSamPlugin-<version>.zip`. The ASF submodule is pinned to the `6.3.11.7` tag; to target another ASF release, check out its tag in `ArchiSteamFarm\`, match its `TargetFramework` and run the script again.
+`tools/package.sh` does a clean Release build, runs the trim check against ASF's `win-x64` release and writes `dist\ASFSamPlugin\` plus `dist\ASFSamPlugin-<version>-ASF-<ASF version>.zip`. The ASF submodule is pinned to the `6.3.11.7` tag; to target another ASF release, check out its tag in `ArchiSteamFarm\`, match its `TargetFramework` and run the script again.
 
 ## 📚 File Reference
 
