@@ -9,6 +9,7 @@
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
+	const STORE_HIDE_COMPLETE = "sam-hide-complete";
 	const GAME_SORTS = ["name-asc", "name-desc", "progress-desc", "progress-asc"];
 	// ASF-ui keeps its settings in the same origin's localStorage, JSON encoded, under "asf-ui:<key>"
 	const ASF_UI_PASSWORD = "asf-ui:ipc-password";
@@ -21,6 +22,7 @@
 		bots: [],
 		bot: null,
 		games: [],
+		gamesLoading: false,
 		game: null, // { appID, name, achievements, stats }
 		achFilter: "all",
 		achChanges: new Map(), // apiName -> desired unlocked
@@ -211,6 +213,42 @@
 		document.body.style.cursor = on ? "progress" : "";
 	}
 
+	// ---------- loading placeholders ----------
+	// Grey "bones" in the shape of the real content, with a shimmer (static under prefers-reduced-motion).
+	// The list is marked aria-busy until real content replaces them; the text next to it says what's loading.
+	const bone = (cls) => el("i", { class: `sam-bone ${cls}` });
+
+	const skeletons = {
+		card: () => el("div", { class: "card sam-skeleton" },
+			bone("sam-bone--image"),
+			el("span", {}, bone("sam-bone--line"), bone("sam-bone--line sam-bone--short"))),
+		row: () => el("li", { class: "row sam-skeleton" },
+			bone("sam-bone--icon"),
+			el("div", { class: "text" }, bone("sam-bone--line"), bone("sam-bone--line sam-bone--short"))),
+		wideRow: () => el("li", { class: "row sam-skeleton" },
+			bone("sam-bone--header"),
+			el("div", { class: "text" }, bone("sam-bone--line"), bone("sam-bone--line sam-bone--short")))
+	};
+
+	function showSkeleton(list, kind, count) {
+		list.setAttribute("aria-busy", "true");
+		const rows = Array.from({ length: count }, skeletons[kind]);
+		for (const row of rows) row.setAttribute("aria-hidden", "true");
+		list.replaceChildren(...rows);
+	}
+
+	// Replace a list's content and clear its loading state
+	function fill(list, ...children) {
+		list.removeAttribute("aria-busy");
+		list.replaceChildren(...children);
+	}
+
+	function loadingText(target, text) {
+		const spinner = icon("spinner");
+		spinner.classList.add("sam-spin");
+		target.replaceChildren(spinner, text);
+	}
+
 	// ---------- bots ----------
 	async function loadBots() {
 		const json = await api("/Bots");
@@ -230,33 +268,64 @@
 	}
 
 	// ---------- games ----------
+	// Only the latest request may fill the grid (switching bots while a library loads)
+	let gamesRequest = 0;
+
 	async function loadGames() {
-		$("games").replaceChildren();
-		if (!state.bot) return;
-		$("games-status").textContent = "Loading games…";
+		const request = ++gamesRequest;
+		state.games = [];
+		state.gamesLoading = false;
+		if (!state.bot) {
+			fill($("games"));
+			busy(false);
+			return;
+		}
+		state.gamesLoading = true;
+		loadingText($("games-status"), "Loading games…");
+		showSkeleton($("games"), "card", 12);
 		busy(true);
 		try {
 			const json = await api(`/${encodeURIComponent(state.bot)}/Games`);
+			if (request !== gamesRequest) return;
 			state.games = json.Result || [];
+			state.gamesLoading = false;
 			renderGames();
 		} catch (error) {
+			if (request !== gamesRequest) return;
+			state.gamesLoading = false;
+			fill($("games"));
 			$("games-status").textContent = error.message;
 		} finally {
-			busy(false);
+			if (request === gamesRequest) busy(false);
 		}
 	}
+
+	const isComplete = (game) => typeof game.Percentage === "number" && game.Percentage >= 100;
 
 	function renderGames() {
 		const query = $("game-search").value.trim().toLowerCase();
 		const isAppID = /^\d+$/.test(query);
 		$("open-appid").hidden = !isAppID;
+		// Keep the placeholders until the library arrives
+		if (state.gamesLoading) return;
 
-		const shown = (query
+		const matches = query
 			? state.games.filter((game) => game.Name.toLowerCase().includes(query) || String(game.AppID) === query)
-			: state.games.slice()).sort(compareGames($("game-sort").value));
+			: state.games;
 
-		$("games-status").textContent = `${shown.length} of ${state.games.length} games`;
-		$("games").replaceChildren(...shown.map((game) => {
+		// Hide finished games, but never one searched for by its exact AppID. Unknown completion stays visible.
+		let hidden = 0;
+		const shown = $("hide-complete").checked
+			? matches.filter((game) => {
+				if (!isComplete(game) || String(game.AppID) === query) return true;
+				hidden++;
+				return false;
+			})
+			: matches.slice();
+		shown.sort(compareGames($("game-sort").value));
+
+		$("games-status").textContent = `${shown.length} of ${state.games.length} games${hidden ? ` (${hidden} completed hidden)` : ""}`;
+		fill($("games"), ...shown.map((game) => {
 			const known = typeof game.Percentage === "number";
 			const percent = known ? Math.floor(game.Percentage) : null;
 			const detail = known ? `AppID ${game.AppID} · ${game.Unlocked} of ${game.Total} achievements` : `AppID ${game.AppID}`;
@@ -306,9 +375,9 @@
 		selectTab("achievements");
 		$("game-name").textContent = state.game.name;
 		$("game-logo").src = headerImage(appID);
-		$("game-summary").textContent = "Loading achievements…";
-		$("achievements").replaceChildren();
-		$("stats").replaceChildren();
+		loadingText($("game-summary"), "Loading achievements…");
+		showSkeleton($("achievements"), "row", 6);
+		showSkeleton($("stats"), "row", 3);
 		await reloadGame();
 	}
 
@@ -324,6 +393,9 @@
 			renderGame();
 		} catch (error) {
 			$("game-summary").textContent = error.message;
+			for (const list of [$("achievements"), $("stats")]) {
+				if (list.hasAttribute("aria-busy")) fill(list, el("li", { class: "error-text" }, error.message));
+			}
 			toast(error.message, true);
 		} finally {
 			busy(false);
@@ -378,11 +450,11 @@
 		renderToolbar(list);
 
 		if (list.length === 0) {
-			$("achievements").replaceChildren(el("li", { class: "muted" }, state.game.achievements.length ? "Nothing matches the filter." : "This game has no achievements."));
+			fill($("achievements"), el("li", { class: "muted" }, state.game.achievements.length ? "Nothing matches the filter." : "This game has no achievements."));
 			return;
 		}
 
-		$("achievements").replaceChildren(...list.map((achievement) => {
+		fill($("achievements"), ...list.map((achievement) => {
 			const wanted = desiredUnlocked(achievement);
 			const changed = state.achChanges.has(achievement.ApiName);
 			const icon = wanted ? achievement.IconUrl : (achievement.IconGrayUrl || achievement.IconUrl);
@@ -429,11 +501,11 @@
 		const enabled = $("stats-ack").checked;
 
 		if (stats.length === 0) {
-			$("stats").replaceChildren(el("li", { class: "muted" }, "This game has no editable stats."));
+			fill($("stats"), el("li", { class: "muted" }, "This game has no editable stats."));
 			return;
 		}
 
-		$("stats").replaceChildren(...stats.map((stat) => {
+		fill($("stats"), ...stats.map((stat) => {
 			const changed = state.statChanges.has(stat.Name);
 			const value = changed ? state.statChanges.get(stat.Name) : stat.Value;
 			const id = `stat-${stat.Name}`;
@@ -599,7 +671,12 @@
 	{
 		const savedSort = load(STORE_GAME_SORT);
 		$("game-sort").value = GAME_SORTS.includes(savedSort) ? savedSort : "name-asc";
+		$("hide-complete").checked = load(STORE_HIDE_COMPLETE) === "1";
 	}
+	$("hide-complete").addEventListener("change", () => {
+		save(STORE_HIDE_COMPLETE, $("hide-complete").checked ? "1" : null);
+		renderGames();
+	});
 	$("game-sort").addEventListener("change", () => {
 		save(STORE_GAME_SORT, $("game-sort").value);
 		renderGames();
@@ -857,15 +934,15 @@
 
 		async loadOverview() {
 			const list = $("schedules");
-			list.replaceChildren(el("li", { class: "muted" }, "Loading…"));
+			showSkeleton(list, "wideRow", 3);
 			try {
 				const json = await api("/Schedules");
 				const views = json.Result || [];
 				if (views.length === 0) {
-					list.replaceChildren(el("li", { class: "muted" }, "No schedules yet. Open a game and use its Schedule tab."));
+					fill(list, el("li", { class: "muted" }, "No schedules yet. Open a game and use its Schedule tab."));
 					return;
 				}
-				list.replaceChildren(...views.map((view) => {
+				fill(list, ...views.map((view) => {
 					const status = stateOf(view);
 					const next = view.Position < view.Count ? ` · next ${view.NextName} in ${fmtDuration(view.RemainingSeconds)}` : "";
 					return el("li", { class: "row", tabindex: "0", onclick: () => this.openFromOverview(view) },
@@ -877,7 +954,7 @@
 						el("span", { class: `state-pill ${status.cls}` }, status.text));
 				}));
 			} catch (error) {
-				list.replaceChildren(el("li", { class: "error-text" }, error.message));
+				fill(list, el("li", { class: "error-text" }, error.message));
 			}
 		},
 

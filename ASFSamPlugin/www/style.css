@@ -134,9 +134,13 @@ body {
 .sam-header__tools { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; }
 .sam-select { width: auto; min-width: 10em; }
 
-.sam-inline { display: flex; gap: .5em; }
-.sam-inline .form-item__input { flex: 1; }
-.sam-inline .sam-select { flex: 0 0 auto; }
+.sam-inline { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
+.sam-inline .form-item__input { flex: 1; min-width: 12em; }
+.sam-inline .sam-select { flex: 0 0 auto; min-width: 10em; }
+
+/* A checkbox with its label, on the inputs' 2.66667em line */
+.sam-toggle { display: inline-flex; align-items: center; gap: .45em; min-height: 2.66667em; font-size: .9375em; white-space: nowrap; cursor: pointer; }
+.sam-toggle input { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--color-theme); cursor: pointer; }
 
 .sam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5em; }
 
@@ -175,6 +179,37 @@ body {
 	line-height: 1.5;
 }
 .sam-progress.complete { background: var(--color-theme); }
+
+/* Loading placeholders: grey bones in the shape of cards and rows, with a shimmer.
+   Translucent grey, so they sit on light and dark surfaces alike. */
+.sam-skeleton, #schedules .sam-skeleton { cursor: default; pointer-events: none; }
+.sam-skeleton.card:hover { border-color: var(--color-border); }
+.sam-bone {
+	display: block;
+	border-radius: 2px;
+	background: linear-gradient(90deg, rgba(127, 127, 127, .16) 30%, rgba(127, 127, 127, .32) 50%, rgba(127, 127, 127, .16) 70%);
+	background-size: 300% 100%;
+	animation: sam-shimmer 1.4s ease-in-out infinite;
+}
+.sam-bone--image { width: 100%; aspect-ratio: 460 / 215; border-radius: 0; }
+.sam-bone--icon { width: 48px; height: 48px; flex: none; }
+.sam-bone--header { width: 92px; height: 43px; flex: none; }
+.sam-bone--line { height: .8em; width: 85%; margin: .3em 0; }
+.sam-bone--short { width: 50%; height: .7em; }
+.card.sam-skeleton span { display: block; padding: .5em .6em; }
+
+/* Spinner in front of "Loading…" text */
+.sam-spin { margin-right: .45em; vertical-align: -.125em; }
+.sam-spin svg { animation: sam-spin 1s linear infinite; }
+
+@keyframes sam-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes sam-spin { to { transform: rotate(360deg); } }
+
+/* No motion wanted: static placeholders and a still spinner */
+@media (prefers-reduced-motion: reduce) {
+	.sam-bone, .sam-spin svg { animation: none; }
+	.sam-bone { background: rgba(127, 127, 127, .22); }
+}
 
 .sam-game-head { display: flex; gap: 1em; align-items: center; }
 .sam-game-head img { width: 230px; max-width: 40vw; height: auto; border-radius: 2px; background: var(--color-background-dark); }
