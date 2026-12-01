@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Clean Release build + trim check, then a ready-to-copy dist/ASFSamPlugin folder and dist/ASFSamPlugin-<version>.zip
+# The zip holds the folder's contents at its root: ASF extracts a plugin update straight into the plugin's own folder
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -30,8 +31,16 @@ with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as z:
     for folder, _, files in os.walk(root):
         for name in sorted(files):
             path = os.path.join(folder, name)
-            z.write(path, os.path.relpath(path, os.path.dirname(root)))
+            z.write(path, os.path.relpath(path, root))
 " dist/ASFSamPlugin "dist/ASFSamPlugin-$VERSION.zip"
+
+# ASF picks the update by this name and needs the DLL and www/ at the zip root
+python3 -I -c "
+import sys, zipfile
+names = set(zipfile.ZipFile(sys.argv[1]).namelist())
+missing = [n for n in ('ASFSamPlugin.dll', 'www/index.html', 'www/app.js') if n not in names]
+sys.exit('zip is missing: ' + ', '.join(missing) if missing else 0)
+" "dist/ASFSamPlugin-$VERSION.zip"
 
 echo "Packaged $VERSION:"
 find dist -type f -exec ls -la --time-style=+%Y-%m-%d\ %H:%M:%S {} \;

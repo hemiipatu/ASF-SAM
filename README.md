@@ -56,15 +56,18 @@ looks and behaves like the rest of ASF-ui.
 
 2. **Stop ASF.**
 
-3. **Copy the `ASFSamPlugin` folder** (from the zip or `dist\`) into ASF's `plugins` folder, replacing any older copy:
+3. **Extract the zip into `plugins\ASFSamPlugin\`** in ASF's folder (or copy the `dist\ASFSamPlugin` folder there), replacing any older copy:
    ```
    <ASF folder>\plugins\ASFSamPlugin\
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 0.6.6.0 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 0.7.0.0 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
+
+> 🔄 **Updates:** ASF can now update the plugin from this repository's releases. Run `updateplugins stable ASFSamPlugin`,
+> or add `"PluginsUpdateList": ["ASFSamPlugin"]` to `ASF.json` to update it automatically with ASF. Your schedules are kept.
 
 ### Usage
 

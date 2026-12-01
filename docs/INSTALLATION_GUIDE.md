@@ -44,10 +44,10 @@ This installation will:
 ### Step 1: Get the Plugin Package
 
 Use a release zip (`ASFSamPlugin-<version>.zip`) or build it yourself (see [Building from Source](#building-from-source)).
-The package contains:
+The zip holds the plugin's files at its root (`dist\ASFSamPlugin\` holds the same files):
 
 ```
-ASFSamPlugin\
+ASFSamPlugin-<version>.zip
 ├── ASFSamPlugin.dll
 ├── LICENSE.txt
 ├── THIRD-PARTY-NOTICES.md
@@ -59,9 +59,10 @@ ASFSamPlugin\
 
 Close ASF's window, or use the `exit` command.
 
-### Step 3: Copy the Plugin Folder
+### Step 3: Extract the Plugin
 
-Copy the whole `ASFSamPlugin` folder into ASF's `plugins` folder, for example:
+Extract the zip into a new `ASFSamPlugin` folder in ASF's `plugins` folder (or copy the whole `dist\ASFSamPlugin` folder
+there), for example:
 
 ```
 C:\ASF\plugins\ASFSamPlugin\
@@ -121,7 +122,7 @@ The output must end with `OK: every referenced type and member exists.`
 ASF's log at start shows:
 
 ```
-SamPlugin 0.6.6.0 loaded. Commands: samhelp, samlist, samunlock, samlock, samschedule. Web page: /SAM
+SamPlugin 0.7.0.0 loaded. Commands: samhelp, samlist, samunlock, samlock, samschedule. Web page: /SAM
 SamPlugin: schedules are stored in ...\plugins\ASFSamPlugin\schedules
 SamPlugin: added a SAM link to ASF-ui's menu (...\plugins\ASFSamPlugin\asf-ui\index.html).
 ```
@@ -150,10 +151,25 @@ the bot's Steam profile.
 
 ### Plugin Updates
 
-1. Stop ASF
-2. Copy the new `ASFSamPlugin` folder over the old one (your `schedules\` folder is kept)
-3. Start ASF and press **Ctrl+F5** in the browser
-4. Check the version in the SAM page footer
+ASF updates the plugin from the [GitHub releases](https://github.com/hemiipatu/ASF-SAM/releases), then restarts.
+Your `schedules\` folder is kept.
+
+- **Automatically**, together with ASF's own update checks: add the plugin to `ASF.json` (custom plugins are not
+  updated unless listed):
+  ```json
+  "PluginsUpdateList": ["ASFSamPlugin"]
+  ```
+- **On demand**, with the ASF command:
+  ```
+  updateplugins stable ASFSamPlugin
+  ```
+
+After an update, press **Ctrl+F5** in the browser and check the version in the SAM page footer.
+
+To update by hand instead: stop ASF, extract the new zip over `plugins\ASFSamPlugin\` and start ASF again.
+
+> ⚠️ A release is built for one ASF version (see [ASF Updates](#asf-updates)). Update the plugin only to a release
+> built for the ASF version you run.
 
 ### ASF Updates
 

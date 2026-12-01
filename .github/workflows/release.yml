@@ -78,7 +78,7 @@ jobs:
           {
             echo "## ASF-SAM $VERSION"
             echo
-            echo "Built for **ArchiSteamFarm $ASF_VERSION**. Copy the \`ASFSamPlugin\` folder from the zip into ASF's \`plugins\` folder, restart ASF and open **SAM** in ASF's web interface. See the [installation guide](https://github.com/${{ github.repository }}/blob/master/docs/INSTALLATION_GUIDE.md)."
+            echo "Built for **ArchiSteamFarm $ASF_VERSION**. Extract the zip into \`plugins/ASFSamPlugin\` in ASF's folder (or update an installed copy with \`updateplugins stable ASFSamPlugin\`), restart ASF and open **SAM** in ASF's web interface. See the [installation guide](https://github.com/${{ github.repository }}/blob/master/docs/INSTALLATION_GUIDE.md)."
             echo
             echo "### Files"
             echo

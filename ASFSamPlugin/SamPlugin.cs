@@ -26,7 +26,7 @@ namespace ASFSamPlugin;
 ///     samlock [bots] &lt;appID&gt; &lt;apiName[,apiName...]|all&gt;
 /// </summary>
 [Export(typeof(IPlugin))]
-internal sealed class SamPlugin : IBot, IBotCommand2, IBotSteamClient, IWebInterface {
+internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, IGitHubPluginUpdates, IWebInterface {
 	private static readonly ConcurrentDictionary<Bot, UserStatsHandler> Handlers = new();
 
 	[JsonInclude]
