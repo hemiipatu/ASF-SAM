@@ -35,20 +35,26 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
+      # CodeQL analyses every C# file compiled after "Initialize CodeQL", and paths-ignore doesn't apply to
+      # compiled languages. Build the ArchiSteamFarm submodule first so only the plugin is compiled under CodeQL.
+      - name: Build ArchiSteamFarm (not analysed)
+        if: matrix.language == 'csharp'
+        run: dotnet build ArchiSteamFarm/ArchiSteamFarm/ArchiSteamFarm.csproj -c Release -nologo
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.language == 'csharp' && 'manual' || 'none' }}
           queries: security-extended,security-and-quality
-          # Analyse this project only, not the ArchiSteamFarm submodule
+          # Keeps the submodule out of the JavaScript and Actions scans
           config: |
             paths-ignore:
               - ArchiSteamFarm
 
       - name: Build
         if: matrix.language == 'csharp'
-        run: dotnet build ASFSamPlugin/ASFSamPlugin.csproj -c Release -nologo
+        run: dotnet build ASFSamPlugin/ASFSamPlugin.csproj -c Release -nologo --no-dependencies
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
