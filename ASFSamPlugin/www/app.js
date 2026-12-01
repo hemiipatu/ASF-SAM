@@ -10,6 +10,8 @@
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
 	const STORE_HIDE_COMPLETE = "sam-hide-complete";
+	const STORE_GAMES = "sam-games:"; // + bot name: that bot's last games list, shown at once on the next visit
+	const GAMES_FORMAT = 1; // bump when the saved shape changes; older saves are then ignored
 	const GAME_SORTS = ["name-asc", "name-desc", "progress-desc", "progress-asc"];
 	// ASF-ui keeps its settings in the same origin's localStorage, JSON encoded, under "asf-ui:<key>"
 	const ASF_UI_PASSWORD = "asf-ui:ipc-password";
@@ -22,7 +24,9 @@
 		bots: [],
 		bot: null,
 		games: [],
-		gamesLoading: false,
+		gamesLoading: false, // no list yet: placeholders show
+		gamesRefreshing: false, // showing the saved list while a fresh one loads
+		gamesNote: "", // why the list shown may be out of date
 		game: null, // { appID, name, achievements, stats }
 		achFilter: "all",
 		achChanges: new Map(), // apiName -> desired unlocked
@@ -208,6 +212,8 @@
 		select.replaceChildren(...state.bots.map((bot) =>
 			el("option", { value: bot.Name, disabled: !bot.Connected }, bot.Connected ? bot.Name : `${bot.Name} (offline)`)));
 
+		forgetRemovedBots();
+
 		const remembered = REQUESTED_BOT || load(STORE_BOT);
 		const pick = state.bots.find((bot) => bot.Name === remembered && bot.Connected) || state.bots.find((bot) => bot.Connected);
 		state.bot = pick ? pick.Name : null;
@@ -229,29 +235,115 @@
 		$("n-complete").textContent = "";
 		state.games = [];
 		state.gamesLoading = false;
+		state.gamesRefreshing = false;
+		state.gamesNote = "";
 		if (!state.bot) {
 			fill($("games"));
 			busy(false);
 			return;
 		}
-		state.gamesLoading = true;
-		loadingText($("games-status"), "Loading games…");
-		showSkeleton($("games"), "card", 12);
+		const bot = state.bot;
+		const saved = readSavedGames(bot);
+		if (saved) {
+			// Last visit's list right away; the fresh one replaces it in place when it arrives
+			state.games = saved.games;
+			state.gamesRefreshing = true;
+			renderGames();
+		} else {
+			state.gamesLoading = true;
+			loadingText($("games-status"), "Loading games…");
+			showSkeleton($("games"), "card", 12);
+		}
 		busy(true);
 		try {
-			const json = await api(`/${encodeURIComponent(state.bot)}/Games`);
+			const json = await api(`/${encodeURIComponent(bot)}/Games`);
 			if (request !== gamesRequest) return;
-			state.games = json.Result || [];
-			state.gamesLoading = false;
-			renderGames();
+			const fresh = json.Result || [];
+			saveGames(bot, fresh);
+			replaceGames(fresh);
 		} catch (error) {
 			if (request !== gamesRequest) return;
 			state.gamesLoading = false;
-			fill($("games"));
-			$("games-status").textContent = error.message;
+			state.gamesRefreshing = false;
+			if (saved) {
+				// Keep showing the saved list, and say how old it is
+				state.gamesNote = `list from ${savedTime(saved.savedAt)}, couldn't update: ${error.message}`;
+				renderGames();
+			} else {
+				fill($("games"));
+				$("games-status").textContent = error.message;
+			}
 		} finally {
 			if (request === gamesRequest) busy(false);
 		}
+	}
+
+	// Swap in a fresh list. Only cards whose game changed are rebuilt, so the grid updates in place.
+	function replaceGames(fresh) {
+		const before = new Map(state.games.map((game) => [game.AppID, game]));
+		for (const game of fresh) {
+			const old = before.get(game.AppID);
+			if (old && !sameGame(old, game)) cardCache.delete(game.AppID);
+		}
+		state.games = fresh;
+		state.gamesLoading = false;
+		state.gamesRefreshing = false;
+		state.gamesNote = "";
+		renderGames();
+	}
+
+	const sameGame = (a, b) => a.Name === b.Name && (a.Unlocked ?? null) === (b.Unlocked ?? null)
+		&& (a.Total ?? null) === (b.Total ?? null) && (a.Percentage ?? null) === (b.Percentage ?? null);
+
+	// After a game loads (or a commit, reset or scheduled unlock reloads it), its achievements are the latest word on
+	// its progress: update its card and the saved list, so neither goes back to an old percentage
+	function noteProgress(appID, achievements) {
+		const game = state.games.find((candidate) => candidate.AppID === appID);
+		if (!game || achievements.length === 0) return;
+		const unlocked = achievements.filter((achievement) => achievement.Unlocked).length;
+		const total = achievements.length;
+		if (game.Unlocked === unlocked && game.Total === total) return;
+		const updated = { ...game, Unlocked: unlocked, Total: total, Percentage: 100 * unlocked / total };
+		state.games = state.games.map((candidate) => candidate === game ? updated : candidate);
+		cardCache.delete(appID);
+		if (!state.gamesLoading && !state.gamesRefreshing) saveGames(state.bot, state.games);
+		renderGames();
+	}
+
+	// ---------- saved games lists ----------
+	// One entry per bot: { v, savedAt, games: [[AppID, Name, Unlocked, Total, Percentage], ...] }, about 60 bytes a game.
+	// Storage may be full or unavailable: then lists simply aren't saved, and every visit loads from Steam as before.
+	function readSavedGames(bot) {
+		try {
+			const saved = JSON.parse(load(STORE_GAMES + bot) || "null");
+			if (!saved || saved.v !== GAMES_FORMAT || !Array.isArray(saved.games)) return null;
+			const games = saved.games.map(([AppID, Name, Unlocked, Total, Percentage]) => ({ AppID, Name, Unlocked, Total, Percentage }));
+			return { savedAt: saved.savedAt, games };
+		} catch {
+			return null;
+		}
+	}
+
+	function saveGames(bot, games) {
+		const rows = games.map((game) => [game.AppID, game.Name, game.Unlocked ?? null, game.Total ?? null, game.Percentage ?? null]);
+		save(STORE_GAMES + bot, JSON.stringify({ v: GAMES_FORMAT, savedAt: Date.now(), games: rows }));
+	}
+
+	function forgetRemovedBots() {
+		try {
+			const known = new Set(state.bots.map((bot) => STORE_GAMES + bot.Name));
+			for (let i = localStorage.length - 1; i >= 0; i--) {
+				const key = localStorage.key(i);
+				if (key && key.startsWith(STORE_GAMES) && !known.has(key)) localStorage.removeItem(key);
+			}
+		} catch { /* storage unavailable */ }
+	}
+
+	// "14:05" for today, else date and time
+	function savedTime(savedAt) {
+		const date = new Date(savedAt);
+		const today = date.toDateString() === new Date().toDateString();
+		return today ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 	}
 
 	const isComplete = (game) => typeof game.Percentage === "number" && game.Percentage >= 100;
@@ -307,9 +399,16 @@
 			: matches.slice();
 		shown.sort(compareGames($("game-sort").value));
 
-		$("games-status").textContent = `${shown.length} of ${state.games.length} games${hidden ? ` (${hidden} completed hidden)` : ""}`;
+		let status = `${shown.length} of ${state.games.length} games${hidden ? ` (${hidden} completed hidden)` : ""}`;
+		if (state.gamesNote) status += ` · ${state.gamesNote}`;
+		if (state.gamesRefreshing) loadingText($("games-status"), `${status} · updating…`);
+		else $("games-status").textContent = status;
 		$("n-complete").textContent = state.games.filter(isComplete).length || "";
+
+		// Re-rendering (a refresh arriving, say) mustn't drop keyboard focus from the card it was on
+		const focused = grid.contains(document.activeElement) ? document.activeElement : null;
 		fill(grid, ...shown.map(gameCard));
+		if (focused && focused.isConnected) focused.focus({ preventScroll: true });
 		if (before) playLayoutChange(grid, before);
 	}
 
@@ -441,6 +540,7 @@
 			state.achChanges.clear();
 			state.statChanges.clear();
 			renderGame();
+			noteProgress(state.game.appID, state.game.achievements);
 		} catch (error) {
 			$("game-summary").textContent = error.message;
 			for (const list of [$("achievements"), $("stats")]) {
@@ -1082,6 +1182,35 @@
 	}
 
 	start();
+
+	// ---------- inside ASF-ui ----------
+	// asf-ui-menu.js keeps this page loaded while you're elsewhere in ASF-ui (leaving SAM only hides it) and calls these
+	if (EMBEDDED) {
+		window.samEmbed = {
+			// Hidden: stop the schedule countdown and polling, nothing should run unseen
+			hidden() {
+				schedule.stop();
+			},
+			// Shown again: pick up where it was left
+			shown() {
+				if (state.view === "game" && state.tab === "schedule") schedule.load();
+			},
+			// A bot card's SAM button: switch to that bot here instead of reloading the page.
+			// False when this page can't (the bot isn't in its list or isn't connected): asf-ui-menu.js reloads it then.
+			openBot(name) {
+				if (!state.bots.some((bot) => bot.Name === name && bot.Connected)) return false;
+				if (name === state.bot) return true;
+				if (state.game && !leaveGame()) return true; // kept the pending changes, stays on the game
+				if (state.view !== "games") showView("games");
+				state.bot = name;
+				$("bot").value = name;
+				save(STORE_BOT, name);
+				$("game-search").value = "";
+				loadGames();
+				return true;
+			}
+		};
+	}
 
 	// asf-ui-menu.js keeps the frame hidden until the page is drawn with its theme, so opening SAM doesn't flash
 	if (EMBEDDED) {
