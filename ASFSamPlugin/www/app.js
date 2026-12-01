@@ -871,8 +871,22 @@
 	}
 
 	// ---------- navigation ----------
+	// The view or tab coming in fades and slides a little; the one going out goes at once, so two never overlap.
+	// Going deeper (a game, the schedules overview, a later tab) comes from the right, going back from the left.
+	const VIEW_MOTION = { duration: 200, easing: "cubic-bezier(.2, 0, 0, 1)" };
+	const VIEW_DEPTH = { games: 0, schedules: 1, game: 1 };
+	const TAB_ORDER = ["achievements", "stats", "schedule"];
+
+	function enter(element, direction) {
+		// A quick second switch restarts it cleanly (no fill, so nothing is ever left faded or moved)
+		for (const animation of element.getAnimations()) animation.cancel();
+		if (reducedMotion()) return;
+		element.animate([{ opacity: 0, transform: `translateX(${direction * 16}px)` }, { opacity: 1, transform: "none" }], VIEW_MOTION);
+	}
+
 	function showView(view) {
 		const inGame = view === "game";
+		const previous = state.view;
 		state.view = view;
 		$("games-view").hidden = view !== "games";
 		$("game-view").hidden = !inGame;
@@ -884,6 +898,7 @@
 			state.game = null;
 			schedule.stop();
 		}
+		if (view !== previous) enter($(`${view}-view`), VIEW_DEPTH[view] >= VIEW_DEPTH[previous] ? 1 : -1);
 	}
 
 	function leaveGame() {
@@ -893,7 +908,9 @@
 		return true;
 	}
 
-	function selectTab(tab) {
+	// animate: a tab the user clicked (opening a game picks its first tab without a second, nested animation)
+	function selectTab(tab, animate = false) {
+		const previous = state.tab;
 		state.tab = tab;
 		for (const button of document.querySelectorAll(".tab")) button.classList.toggle("active", button.dataset.tab === tab);
 		$("tab-achievements").hidden = tab !== "achievements";
@@ -901,6 +918,7 @@
 		$("tab-schedule").hidden = tab !== "schedule";
 		$("actions").hidden = state.view !== "game" || tab === "schedule";
 		if (tab === "schedule") schedule.load(); else schedule.stop();
+		if (animate && tab !== previous && state.view === "game") enter($(`tab-${tab}`), TAB_ORDER.indexOf(tab) > TAB_ORDER.indexOf(previous) ? 1 : -1);
 	}
 
 	// ---------- wiring ----------
@@ -979,7 +997,7 @@
 		});
 	}
 
-	for (const tab of document.querySelectorAll(".tab")) tab.addEventListener("click", () => selectTab(tab.dataset.tab));
+	for (const tab of document.querySelectorAll(".tab")) tab.addEventListener("click", () => selectTab(tab.dataset.tab, true));
 
 	$("achievements").addEventListener("change", () => {
 		renderAchievements();
