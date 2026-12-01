@@ -273,7 +273,7 @@ must print `OK`.
 **Problem:** the games screen or a game's achievements take a long time to appear.
 
 **Solutions:**
-1. **Check the ASF log** for `SamPlugin: timing` lines. Each load of the games list or a game writes one, showing how long every Steam call took. Achievement progress is fetched in batches of 100 games, a few at a time: `batch` adds up every batch, `progress` is the time they took together.
+1. **Turn on ASF's `Debug` setting and check the ASF log** for `SamPlugin: timing` lines (they're written at Debug level). Each load of the games list or a game writes one, showing how long every Steam call took. Achievement progress is fetched in batches of 100 games, a few at a time: `batch` adds up every batch, `progress` is the time they took together.
 
    ```text
    SamPlugin: timing bot1 games list: owned 250 ms (734 games), batch 1960 ms over 8 calls (190 to 330 ms each), progress 560 ms (8 batches, up to 4 at a time), total 820 ms
