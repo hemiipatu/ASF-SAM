@@ -382,6 +382,8 @@
 	}
 
 	const isComplete = (game) => typeof game.Percentage === "number" && game.Percentage >= 100;
+	// Steam's progress says this game has no achievements (free licences, tools and other apps are listed too)
+	const hasNoAchievements = (game) => game.Total === 0;
 
 	// Cards are built once per library load and reused, so the hide animation can move the same elements
 	const cardCache = new Map(); // AppID -> card
@@ -407,7 +409,8 @@
 		}
 		const known = typeof game.Percentage === "number";
 		const percent = known ? Math.floor(game.Percentage) : null;
-		const detail = known ? `AppID ${game.AppID} · ${game.Unlocked} of ${game.Total} achievements` : `AppID ${game.AppID}`;
+		const detail = known ? `AppID ${game.AppID} · ${game.Unlocked} of ${game.Total} achievements`
+			: hasNoAchievements(game) ? `AppID ${game.AppID} · No achievements` : `AppID ${game.AppID}`;
 		card = el("button", { class: "card", type: "button", "data-appid": game.AppID, onclick: () => openGame(game.AppID, game.Name) },
 			el("img", { alt: "", loading: "lazy" }),
 			// Shown instead of the art when Steam has none for this game
@@ -717,6 +720,15 @@
 			renderGame();
 			noteProgress(state.game.appID, state.game.achievements);
 		} catch (error) {
+			// A game Steam lists without achievements usually has no stats either: say so calmly instead of an error
+			const listed = state.games.find((game) => game.AppID === state.game.appID);
+			if (listed && hasNoAchievements(listed)) {
+				$("game-summary").textContent = `AppID ${state.game.appID} · No achievements or stats`;
+				fill($("achievements"), el("li", { class: "muted" }, "This game has no achievements, and Steam has no stats for it."));
+				fill($("stats"), el("li", { class: "muted" }, "This game has no editable stats."));
+				renderToolbar([]);
+				return;
+			}
 			$("game-summary").textContent = error.message;
 			for (const list of [$("achievements"), $("stats")]) {
 				if (list.hasAttribute("aria-busy")) fill(list, el("li", { class: "error-text" }, error.message));

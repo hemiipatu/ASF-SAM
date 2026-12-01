@@ -140,6 +140,19 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		return progress;
 	}
 
+	// Why Steam wouldn't give an app's stats, in words, with its result code for reference. The games list includes
+	// free licences, tools and other apps without achievements or stats, so "no stats" is the common case.
+	private static string StatsRefusal(EResult result) {
+		string reason = result switch {
+			EResult.Fail or EResult.InvalidParam or EResult.FileNotFound or EResult.NoMatch => "Steam returned no stats for this app (it may have no achievements or stats)",
+			EResult.AccessDenied => "Steam refused: this account may not own the game",
+			EResult.Timeout or EResult.Busy or EResult.ServiceUnavailable or EResult.TryAnotherCM => "Steam didn't answer in time, try again",
+			_ => "Steam couldn't read this app's stats"
+		};
+
+		return $"{reason} ({result})";
+	}
+
 	/// <summary>Reads stats and schema for appID. steamIDForUser = 0 reads the bot's own account; any other value reads that player (needs a public profile).</summary>
 	internal async Task<(GameStats? Stats, string? Error)> GetStats(uint appID, CancellationToken cancellationToken = default, ulong steamIDForUser = 0, SteamTimings? timings = null) {
 		ArgumentOutOfRangeException.ThrowIfZero(appID);
@@ -173,11 +186,11 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		ASF.ArchiLogger.LogGenericDebug($"SamPlugin: app {appID} stats response: eresult={(EResult) response.eresult}, schema={response.schema?.Length ?? 0} bytes, stats={response.stats.Count}, achievementBlocks={response.achievement_blocks.Count}, crc={response.crc_stats}");
 
 		if ((EResult) response.eresult != EResult.OK) {
-			return (null, $"Steam returned {(EResult) response.eresult} (does this account own the game, and does it have achievements?)");
+			return (null, StatsRefusal((EResult) response.eresult));
 		}
 
 		if ((response.schema == null) || (response.schema.Length == 0)) {
-			return (null, "Steam did not include the stats schema");
+			return (null, "Steam has no achievements or stats for this app");
 		}
 
 		// A new stopwatch rather than Restart(): the trimmed ASF build doesn't include Restart
