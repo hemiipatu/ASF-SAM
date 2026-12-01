@@ -168,6 +168,14 @@ body {
 .card span { padding: .4em .6em; font-size: .9375em; font-weight: 600; }
 .card small { display: block; color: var(--color-text-dark); font-weight: 400; }
 .card { position: relative; }
+/* No art from Steam for this game: a neutral tile with its initial, in the image's place */
+.sam-art-fallback { display: none; }
+.card.sam-no-art img { visibility: hidden; }
+.card.sam-no-art .sam-art-fallback {
+	position: absolute; top: 0; left: 0; display: flex; align-items: center; justify-content: center;
+	width: 100%; aspect-ratio: 460 / 215; background: rgba(127, 127, 127, .16);
+	color: var(--color-text-dark); font-size: 2.5em; font-style: normal; font-weight: 600; user-select: none;
+}
 .sam-progress {
 	position: absolute;
 	top: .4em;
