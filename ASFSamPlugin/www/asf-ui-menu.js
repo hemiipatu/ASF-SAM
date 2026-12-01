@@ -50,7 +50,7 @@
 		style.textContent = `
 			html.${ACTIVE_CLASS} .app .content > main { visibility: hidden !important; }
 			#${EMBED_ID} { position: fixed; z-index: 20; display: flex; background: var(--color-background); }
-			#${EMBED_ID} iframe { flex: 1; width: 100%; height: 100%; border: 0; background: var(--color-background); }
+			#${EMBED_ID} iframe { flex: 1; width: 100%; height: 100%; border: 0; background: none; }
 			html.${ACTIVE_CLASS} .navigation-link--active:not(#${LINK_ID}) { background: none; border-left-color: transparent; }
 			#${LINK_ID}.sam-active { border-left-color: var(--color-theme); background: var(--color-navigation-dark); color: var(--color-text); }
 			.${BOT_BUTTON_CLASS} svg { pointer-events: none; }
@@ -86,6 +86,27 @@
 		}
 	}
 
+	// Our element sits on <body>, outside .app, where ASF-ui's dark mode doesn't reach its colour tokens:
+	// take the page colour and colour scheme from .app itself, so the area behind the frame matches ASF-ui
+	function matchTheme(embed) {
+		const app = document.querySelector(".app");
+		if (!app) return;
+		const css = getComputedStyle(app);
+		const background = css.getPropertyValue("--color-background").trim() || css.backgroundColor;
+		if (embed.style.background !== background) embed.style.background = background;
+		if (embed.style.colorScheme !== css.colorScheme) embed.style.colorScheme = css.colorScheme;
+	}
+
+	// Keep the frame hidden while it loads: until the SAM page is drawn, a browser fills the frame with a light
+	// canvas (white flash). The page says when it's ready (app.js), and the load event is a fallback.
+	function loadFrame(frame, src) {
+		frame.style.visibility = "hidden";
+		const show = () => { frame.style.visibility = ""; };
+		frame.addEventListener("sam-ready", show, { once: true });
+		frame.addEventListener("load", show, { once: true });
+		frame.src = src;
+	}
+
 	function sync() {
 		const target = samTarget();
 		const link = document.getElementById(LINK_ID);
@@ -106,12 +127,13 @@
 			embed.id = EMBED_ID;
 			const frame = document.createElement("iframe");
 			frame.title = "Steam Achievement Manager";
-			frame.src = src;
 			embed.appendChild(frame);
+			loadFrame(frame, src);
 			document.body.appendChild(embed);
 		} else if (embed.dataset.src !== src) {
-			embed.firstChild.src = src;
+			loadFrame(embed.firstChild, src);
 		}
+		matchTheme(embed);
 
 		embed.dataset.src = src;
 		document.documentElement.classList.add(ACTIVE_CLASS);

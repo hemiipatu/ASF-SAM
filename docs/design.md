@@ -41,7 +41,10 @@ offline `#898989`.
 ## Theme and integration hooks SAM relies on
 
 - ASF-ui's root element `.app` carries `theme-<name>` and `app--dark-mode`; embedded SAM copies those classes
-  to its own `<html>` and watches them for changes.
+  to its own `<html>` and watches them for changes. `theme.js` does this in `<head>`, before the first paint.
+- ASF-ui's colour tokens switch to dark on `.app`, not on `:root`, so `asf-ui-menu.js` copies `.app`'s
+  `--color-background` and `color-scheme` onto its frame wrapper (which sits on `<body>`). It keeps the frame
+  hidden until the SAM page fires `sam-ready` on it (or the frame loads), so opening SAM doesn't flash white.
 - Saved settings in `localStorage` (JSON encoded): `asf-ui:layout:theme`, `asf-ui:layout:dark-mode`,
   `asf-ui:ipc-password`.
 - Side menu: `.side-navigation .navigation-category .navigation-link` with `.navigation-link__icon svg` and

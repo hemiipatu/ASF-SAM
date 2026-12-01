@@ -151,7 +151,7 @@ After installing and the first start, the plugin folder in ASF looks like this:
 ├── LICENSE.txt             # zlib License
 ├── THIRD-PARTY-NOTICES.md  # credits for SAM, ASF-ui and Font Awesome
 ├── LICENSES\Apache-2.0.txt # license text for the ASF-ui parts
-├── www\                    # the SAM page (index.html, app.js, style.css, icons.js, tooltip.js, asf-ui-menu.js)
+├── www\                    # the SAM page (index.html, app.js, style.css, theme.js, icons.js, tooltip.js, asf-ui-menu.js)
 ├── schedules\              # one <bot>_<appID>.json per schedule (created on first start)
 └── asf-ui\index.html       # ASF-ui's page plus the SAM menu script (regenerated every start)
 ```

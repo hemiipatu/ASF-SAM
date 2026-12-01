@@ -107,6 +107,9 @@ a { text-decoration: none; color: var(--color-theme); }
 /* ===== Part 2: SAM layout on ASF-ui tokens ===== */
 * { box-sizing: border-box; }
 
+/* The page colour from the first paint (theme.js has set the theme classes on <html> by then) */
+html { background: var(--color-background); }
+
 body {
 	margin: 0;
 	background: var(--color-background);
