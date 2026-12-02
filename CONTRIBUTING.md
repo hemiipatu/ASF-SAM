@@ -37,17 +37,32 @@ the `?v=` asset versions in `www/index.html` (the build fails if they disagree).
 
 ## Branches
 
-| Branch | Builds for | Versions | Use |
+| Branch | Builds for | Zip versions | Use |
 | :--- | :--- | :--- | :--- |
-| `master` | The current ASF major version (ASF 7) | 0.8 and later | All new work |
-| `asf-v6` | ASF 6.3.11.7 | 0.7.x | Fixes ASF 6 users need, nothing else |
+| `master` | The current ASF major version (ASF 7) | 7.x.x.x (7.1.0.0 onwards; 0.8.0.0 before) | All new work |
+| `asf-v6` | ASF 6.3.11.7 | 6.x.x.x (6.1.0.0 onwards; 0.7.x before) | Fixes ASF 6 users need, nothing else |
 
 Make every change on `master` first. If ASF 6 users need it too, cherry-pick the squash commit onto a branch from
 `asf-v6` and open a pull request against `asf-v6`. Each branch keeps its own ASF submodule, target framework and
-version series, so never merge one branch into the other.
+version series, so never merge one branch into the other. The first number of `<Version>` is always the branch's ASF
+major version, so a zip's version shows which ASF it is for.
 
 ## Releases
 
-Releases are made by `.github/workflows/release.yml` when the plugin changes on `master` or `asf-v6` and `<Version>`
-has no `v<version>` tag yet; the release notes are grouped from these commit types since the branch's previous tag.
-Only releases from `master` are marked as GitHub's latest release.
+`.github/workflows/release.yml` (the same file on both branches) makes one release from both branches when the plugin
+changes on either of them:
+
+- **Release number:** `v0.8.0.<n>`, one more on every release.
+- **Zips:** one per branch, `ASFSamPlugin-<version>-ASF-<ASF version>.zip`, where `<version>` is that branch's
+  `<Version>`. Bump it, with `PAGE_VERSION` and the `?v=` asset versions, only on the branch that changed; the other
+  branch's zip is rebuilt with its version unchanged, so installed copies of it don't update. Nothing is released while
+  both zips are already in a release.
+- **Notes:** one section per ASF line, from these commit types since that line's previous release (the
+  `asf7-<version>` and `asf6-<version>` tags the workflow adds).
+- **Holding a release:** put `[skip release]` in the merge commit's message (for example in the squash body) to wait
+  until the other branch's change is merged too; that merge then releases both.
+- **Trying it:** run the workflow by hand with **dry run** ticked (and the branches to build) to get both zips and the
+  notes as a workflow artifact without publishing.
+
+The first release with the new per-ASF versions also carries copies of the zips named after the release number, so
+installs from before (0.7.x, 0.8.0.0), whose updater only looks for that name, can update themselves onto them.
