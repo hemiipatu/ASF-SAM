@@ -39,7 +39,7 @@ body:
     attributes:
       label: Plugin and ASF Versions
       description: The plugin version from the SAM page footer, and ASF's version from its log or web interface.
-      placeholder: "e.g., ASF-SAM 0.6.6.0 on ASF 6.3.11.7"
+      placeholder: "e.g., ASF-SAM 6.1.0.0 on ASF 6.3.11.7"
     validations:
       required: true
 
