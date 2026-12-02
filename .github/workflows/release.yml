@@ -37,8 +37,6 @@ concurrency:
 
 jobs:
   build:
-    # "[skip release]" in a merge commit's message holds the release back, for example until the backport is merged too
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip release]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -74,7 +72,17 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
+          # A line reading just "[skip release]" in the pushed commit's message holds the release back, for example until
+          # the backport is merged too. Only a whole line counts, so a message that merely mentions it doesn't.
+          if [ "$EVENT" = push ] && printf '%s\n' "$HEAD_MESSAGE" | tr -d '\r' | grep -qxE '[[:space:]]*\[skip release\][[:space:]]*'; then
+            echo "Held by a [skip release] line in the commit message; run this workflow by hand to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           # Every zip name already released: a line whose zip is among them hasn't changed
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].assets[].name' > released.txt
           prop() { sed -n 's:.*<Version>\([0-9.]*\)</Version>.*:\1:p' "$1" | head -n 1; }
