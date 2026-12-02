@@ -2,9 +2,9 @@ name: CI Code Quality Check
 
 on:
   pull_request:
-    branches: [ master ]
+    branches: [ master, asf-v6 ]
   push:
-    branches: [ master ]
+    branches: [ master, asf-v6 ]
 
 permissions:
   contents: read
