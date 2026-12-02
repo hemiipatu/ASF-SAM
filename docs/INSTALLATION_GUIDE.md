@@ -154,28 +154,40 @@ the bot's Steam profile.
 ASF updates the plugin from the [GitHub releases](https://github.com/hemiipatu/ASF-SAM/releases), then restarts.
 Your `schedules\` folder is kept.
 
-- **Automatically**, together with ASF's own update checks: add the plugin to `ASF.json` (custom plugins are not
-  updated unless listed):
+- **Automatically**, together with ASF's own update checks: ASF only updates custom plugins that are listed. In
+  ASF-ui, open **ASF Config**, add `ASFSamPlugin` to **PluginsUpdateList** in the **Plugins** section (leave
+  **PluginsUpdateMode** on **Whitelist**) and save. Or add it to `config\ASF.json`:
   ```json
   "PluginsUpdateList": ["ASFSamPlugin"]
   ```
-- **On demand**, with the ASF command:
+  ASF restarts by itself when its config changes (unless `AutoRestart` is off, when it exits and you start it again).
+- **On demand**, with the ASF command (on ASF-ui's **Commands** page, ASF's console, or `!updateplugins ...` in a bot
+  chat; add `!` to the channel, `stable!`, to reinstall the current version):
   ```
   updateplugins stable ASFSamPlugin
   ```
 
 After an update, press **Ctrl+F5** in the browser and check the version in the SAM page footer.
 
-To update by hand instead: stop ASF, extract the new zip over `plugins\ASFSamPlugin\` and start ASF again.
+To update by hand instead:
 
-> ℹ️ A release is built for one ASF version (see [ASF Updates](#asf-updates)), and its zip name says which. The plugin
-> only installs a release built for the ASF version you run (or that ASF is updating to), and logs a warning if there
-> is none yet. After an ASF update with no matching release the plugin stays on its old version and won't load until
-> one is published.
+1. Stop ASF
+2. Extract the new zip over `plugins\ASFSamPlugin\`, replacing the files
+3. **Keep** the `schedules\` folder (the zip doesn't contain it, so extracting over the old copy keeps it)
+4. Start ASF again
+
+> ⚠️ **Coming from 0.7.x or 0.8.0.0:** those versions look only for a zip named after the release number, so
+> `updateplugins` finds nothing. Update by hand once with the zip for your ASF; later updates then work from ASF.
+
+> ℹ️ Each release has a zip for each supported ASF version, and the zip name says which. The plugin only installs a zip
+> built for the ASF version you run (or that ASF is updating to), and it skips one whose version you already have. If
+> there is none, it logs a warning: after an ASF update with no matching zip the plugin stays on its old version and
+> won't load until one is published (see [ASF Updates](#asf-updates)).
 
 ### ASF Updates
 
-The plugin is built for one ASF version, because ASF's Windows build is trimmed. After updating ASF:
+Each zip is built for one ASF version, because ASF's Windows build is trimmed. After ASF updates, wait for a release
+with a zip for the new ASF version (the plugin updater then installs it), or build one yourself:
 
 1. Check out the matching tag in the ASF submodule and set its `TargetFramework`:
    ```bash

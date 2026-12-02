@@ -27,7 +27,12 @@ Types:
 
 Scopes in use: `web` (the SAM page in `www/`), `asf-ui` (integration into ASF's web UI), `schedule`,
 `build`. Keep the subject lowercase, under ~72 characters, without a trailing full stop; put the plugin
-version in brackets when the change ships in a new package, e.g. `fix(web): ... (0.6.4.0)`.
+version in brackets when the change ships in a new package, e.g. `fix(web): ... (7.1.0.1)`.
+
+## Pull requests
+
+Open a pull request against `master` (or `asf-v6` for an ASF 6 backport, see [Branches](#branches)) and fill in the
+template: summary, changed files, why, impact and testing. Tick only the checks you actually ran.
 
 ## Before committing
 
@@ -65,5 +70,5 @@ changes on either of them:
 - **Trying it:** run the workflow by hand with **dry run** ticked (and the branches to build) to get both zips and the
   notes as a workflow artifact without publishing.
 
-The first release with the new per-ASF versions also carries copies of the zips named after the release number, so
-installs from before (0.7.x, 0.8.0.0), whose updater only looks for that name, can update themselves onto them.
+Installs from before the per-ASF versions (0.7.x, 0.8.0.0) look only for a zip named after the release number, which
+releases no longer carry, so they need one manual update; after that, ASF's plugin updater finds new zips by itself.
