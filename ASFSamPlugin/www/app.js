@@ -193,6 +193,87 @@
 		img.src = urls[0];
 	}
 
+	// ---------- game art with a letter tile ----------
+	// Every game picture (grid cards, the game page's logo, schedule rows) sits on a tile with the game's initial.
+	// The tile shows at once; the art fades in over it when it arrives (at once if the browser has it cached).
+	// If Steam has no art, the tile simply stays. Games whose art failed are remembered, here and between visits,
+	// so their tile shows without trying Steam again; they get a quiet re-check now and then, and if the art
+	// loads then, it fades in and the game is forgotten.
+	const STORE_ART_MISSING = "sam-art-missing"; // { AppID: time its art last failed }
+	const ART_RETRY_AFTER = 60000; // failed on this visit: try again when the art is next shown, this long after
+	const ART_RECHECK_AFTER = 24 * 60 * 60 * 1000; // failed on an earlier visit: try again after a day
+	const ART_FORGET_AFTER = 30 * 24 * 60 * 60 * 1000; // not re-checked for this long (game gone): drop the entry
+	const ART_INSTANT_MS = 80; // art that arrives this quickly came from the cache: no fade
+	const artMissing = new Map(); // AppID -> { at, earlier }; earlier: from an earlier visit
+	let artSaveTimer = 0;
+
+	{
+		let saved = null;
+		try { saved = JSON.parse(load(STORE_ART_MISSING) || "null"); } catch { /* unreadable: start over */ }
+		const now = Date.now();
+		if (saved && typeof saved === "object") {
+			for (const [appID, at] of Object.entries(saved)) {
+				if (typeof at === "number" && now - at < ART_FORGET_AFTER) artMissing.set(Number(appID), { at, earlier: true });
+			}
+		}
+	}
+
+	// Batched: a grid full of failures writes once
+	function saveArtMissing() {
+		clearTimeout(artSaveTimer);
+		artSaveTimer = setTimeout(() => {
+			const rows = {};
+			for (const [appID, { at }] of artMissing) rows[appID] = at;
+			save(STORE_ART_MISSING, artMissing.size ? JSON.stringify(rows) : null);
+		}, 1000);
+	}
+
+	function artDue(appID) {
+		const missing = artMissing.get(appID);
+		return !missing || Date.now() - missing.at > (missing.earlier ? ART_RECHECK_AFTER : ART_RETRY_AFTER);
+	}
+
+	const initial = (name) => ((name || "").match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase();
+
+	// size: "card", "logo" or "row"
+	function gameArt(appID, name, size, lazy = false) {
+		const img = el("img", { alt: "", loading: lazy ? "lazy" : null });
+		const art = el("span", { class: `sam-art sam-art--${size}`, "data-appid": appID },
+			el("i", { class: "sam-art__letter", "aria-hidden": "true" }, initial(name)), img);
+		showArt(art);
+		return art;
+	}
+
+	// Ask Steam for the art, unless it's known to be missing and not due for a re-check.
+	// art.dataset.art: "loading", "loaded" or "missing" (the tile stays)
+	function showArt(art) {
+		const appID = Number(art.dataset.appid);
+		if (!artDue(appID)) {
+			art.dataset.art = "missing";
+			return;
+		}
+		art.dataset.art = "loading";
+		const img = art.querySelector("img");
+		let started = performance.now();
+		img.onload = () => {
+			art.classList.toggle("sam-art--instant", performance.now() - started < ART_INSTANT_MS);
+			art.dataset.art = "loaded";
+			if (artMissing.delete(appID)) saveArtMissing();
+		};
+		// Art that only came on a later attempt wasn't the cache answering
+		img.addEventListener("error", () => { started = -Infinity; }, { once: true });
+		loadArt(img, appID, () => {
+			art.dataset.art = "missing";
+			artMissing.set(appID, { at: Date.now(), earlier: false });
+			saveArtMissing();
+		});
+	}
+
+	// Reused art (a card kept between renders): re-check it if it's missing and due
+	function refreshArt(art) {
+		if (art.dataset.art === "missing") showArt(art);
+	}
+
 	const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 	// Steam can take a moment before a read reflects a write we just made
@@ -388,23 +469,11 @@
 	// Cards are built once per library load and reused, so the hide animation can move the same elements
 	const cardCache = new Map(); // AppID -> card
 
-	// A card whose art failed gets another go when it's reused this long after (a re-render, the saved list's refresh)
-	const ART_RETRY_AFTER = 60000;
-
-	function cardArt(card, appID) {
-		const img = card.querySelector("img");
-		card.classList.remove("sam-no-art");
-		img.onload = () => card.classList.remove("sam-no-art");
-		loadArt(img, appID, () => {
-			card.classList.add("sam-no-art");
-			card.dataset.artFailedAt = String(Date.now());
-		});
-	}
-
 	function gameCard(game) {
 		let card = cardCache.get(game.AppID);
 		if (card) {
-			if (card.classList.contains("sam-no-art") && Date.now() - Number(card.dataset.artFailedAt) > ART_RETRY_AFTER) cardArt(card, game.AppID);
+			// Missing art gets another go when the card is reused a while later (a re-render, the saved list's refresh)
+			refreshArt(card.querySelector(".sam-art"));
 			return card;
 		}
 		const known = typeof game.Percentage === "number";
@@ -412,12 +481,9 @@
 		const detail = known ? `AppID ${game.AppID} · ${game.Unlocked} of ${game.Total} achievements`
 			: hasNoAchievements(game) ? `AppID ${game.AppID} · No achievements` : `AppID ${game.AppID}`;
 		card = el("button", { class: "card", type: "button", "data-appid": game.AppID, onclick: () => openGame(game.AppID, game.Name) },
-			el("img", { alt: "", loading: "lazy" }),
-			// Shown instead of the art when Steam has none for this game
-			el("i", { class: "sam-art-fallback", "aria-hidden": "true" }, (game.Name.match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase()),
-			known ? el("b", { class: percent >= 100 ? "sam-progress complete" : "sam-progress", title: `${game.Unlocked} of ${game.Total} achievements` }, `${percent}%`) : null,
+			gameArt(game.AppID, game.Name, "card", true),
+			known ?el("b", { class: percent >= 100 ? "sam-progress complete" : "sam-progress", title: `${game.Unlocked} of ${game.Total} achievements` }, `${percent}%`) : null,
 			el("span", {}, game.Name, el("small", {}, detail)));
-		cardArt(card, game.AppID);
 		cardCache.set(game.AppID, card);
 		return card;
 	}
@@ -675,7 +741,13 @@
 	}, { passive: true });
 
 	// ---------- one game ----------
-	async function openGame(appID, name) {
+	// fromHistory: Back or Forward landed on this game's entry, which is already in place
+	async function openGame(appID, name, fromHistory = false) {
+		if (!fromHistory) {
+			const entry = { view: "game", bot: state.bot, appID, name: name || null, tab: "achievements" };
+			if (nav.view === "game") replaceNav({ ...entry, parent: nav.parent });
+			else pushNav({ ...entry, parent: state.view });
+		}
 		state.achChanges.clear();
 		state.statChanges.clear();
 		state.game = { appID, name: name || `App ${appID}`, achievements: [], stats: [] };
@@ -688,8 +760,7 @@
 		showView("game");
 		selectTab("achievements");
 		$("game-name").textContent = state.game.name;
-		$("game-logo").style.visibility = "";
-		loadArt($("game-logo"), appID, () => { $("game-logo").style.visibility = "hidden"; });
+		$("game-logo").replaceChildren(gameArt(appID, name, "logo"));
 		const early = takePrefetch(appID);
 		if (early && early.data) {
 			// Already loaded while the pointer rested on the card: it renders before the next paint, so no placeholders
@@ -978,12 +1049,107 @@
 		}
 	}
 
-	function leaveGame() {
+	// True when there's nothing to lose, or the user agreed to drop the game's pending changes (then they're gone,
+	// so a second check on the way out doesn't ask again)
+	function confirmDiscard() {
 		const count = state.achChanges.size + state.statChanges.size;
 		if (count && !confirm(`Discard ${count} pending change${count === 1 ? "" : "s"}?`)) return false;
-		showView("games");
+		state.achChanges.clear();
+		state.statChanges.clear();
 		return true;
 	}
+
+	function leaveGame() {
+		if (!confirmDiscard()) return false;
+		goHome();
+		return true;
+	}
+
+	// ---------- history ----------
+	// Opening a game or the schedules overview adds a browser history entry, so Back (the mouse's back button,
+	// Alt+Left, a swipe, or the page's own back button) steps back through SAM's views before it leaves SAM.
+	// Inside ASF-ui these are this frame's entries: ASF-ui's #sam entry stays underneath, and its router never sees them.
+	// An entry: { view, depth, page, parent, bot, appID, name, tab }. depth counts SAM's entries above the games list.
+	// page is the page load that made the chain: only this load's entries are known to sit on its own games list,
+	// so only they are stepped back through; older ones (after a reload) are just shown as they say.
+	const PAGE_LOAD = `${Date.now()}-${Math.random()}`;
+	let nav = { view: "games", depth: 0, page: PAGE_LOAD }; // the entry for what's on screen
+
+	const historyEntry = () => (history.state && history.state.sam) || null;
+	const canGoBack = () => nav.page === PAGE_LOAD && nav.depth > 0;
+
+	function writeNav(entry, push) {
+		nav = entry;
+		try {
+			const data = { ...(history.state || {}), sam: entry };
+			if (push) history.pushState(data, ""); else history.replaceState(data, "");
+		} catch { /* no history: the views still work, Back just leaves SAM */ }
+	}
+
+	const pushNav = (entry) => writeNav({ ...entry, depth: nav.depth + 1, page: nav.page }, true);
+	const replaceNav = (entry) => writeNav({ ...entry, depth: nav.depth, page: nav.page }, false);
+
+	// Back to the games list, rewinding SAM's entries (the caller has already dealt with pending changes)
+	function goHome() {
+		const steps = nav.page === PAGE_LOAD ? nav.depth : 0;
+		showView("games");
+		if (steps > 0) {
+			nav = { view: "games", depth: 0, page: PAGE_LOAD };
+			history.go(-steps);
+		} else if (nav.view !== "games") {
+			replaceNav({ view: "games" });
+		}
+	}
+
+	// Switch to another bot's library; false if it isn't connected
+	function switchBot(name) {
+		const bot = state.bots.find((candidate) => candidate.Name === name);
+		if (!bot || !bot.Connected) return false;
+		if (name === state.bot) return true;
+		state.bot = name;
+		$("bot").value = name;
+		save(STORE_BOT, name);
+		$("game-search").value = "";
+		loadGames();
+		return true;
+	}
+
+	// Back or Forward: show the view the entry describes
+	async function applyNav(entry) {
+		const sameGame = entry.view === "game" && state.view === "game" && state.game
+			&& state.game.appID === entry.appID && state.bot === entry.bot;
+		if (state.view === "game" && !sameGame && !confirmDiscard()) {
+			// Stay on the game with its changes: put its entry back on top
+			writeNav({ ...nav, depth: entry.depth + 1, page: entry.page }, true);
+			return;
+		}
+		nav = entry;
+		if (entry.view === "game") {
+			if (!sameGame) {
+				if (!switchBot(entry.bot)) {
+					toast(`${entry.bot} isn't connected, so its game can't be opened right now.`, true);
+					if (state.view !== "games") showView("games");
+					return;
+				}
+				await openGame(entry.appID, entry.name, true);
+			}
+			if (entry.tab && entry.tab !== state.tab && state.view === "game") selectTab(entry.tab, true);
+		} else if (entry.view === "schedules") {
+			if (state.view !== "schedules") {
+				showView("schedules");
+				await schedule.loadOverview();
+			}
+		} else if (state.view !== "games") {
+			showView("games");
+		}
+	}
+
+	// A reload starts on the games list, whatever entry it lands on: that entry becomes this load's games list
+	writeNav(nav, false);
+	window.addEventListener("popstate", () => {
+		const entry = historyEntry();
+		applyNav(entry && typeof entry.view === "string" ? entry : { view: "games", depth: 0, page: null });
+	});
 
 	// animate: a tab the user clicked (opening a game picks its first tab without a second, nested animation)
 	function selectTab(tab, animate = false) {
@@ -995,6 +1161,7 @@
 		$("tab-schedule").hidden = tab !== "schedule";
 		$("actions").hidden = state.view !== "game" || tab === "schedule";
 		if (tab === "schedule") schedule.load(); else schedule.stop();
+		if (state.view === "game" && nav.view === "game" && nav.tab !== tab) replaceNav({ ...nav, tab });
 		if (animate && tab !== previous && state.view === "game") enter($(`tab-${tab}`), TAB_ORDER.indexOf(tab) > TAB_ORDER.indexOf(previous) ? 1 : -1);
 	}
 
@@ -1024,13 +1191,27 @@
 		}
 	});
 
+	// The same as the browser's Back: popstate shows the view below (and asks about pending changes)
 	$("back").addEventListener("click", () => {
-		if (state.view === "schedules") showView("games"); else leaveGame();
+		if (canGoBack()) history.back();
+		else if (state.view === "schedules") goHome();
+		else leaveGame();
 	});
 
 	$("open-schedules").addEventListener("click", async () => {
-		if (state.view === "game" && !leaveGame()) return;
-		showView("schedules");
+		if (state.view === "game") {
+			if (!confirmDiscard()) return;
+			// Came here from the overview: going back to it is a step back, not a new entry
+			if (nav.parent === "schedules" && canGoBack()) {
+				history.back();
+				return;
+			}
+			showView("schedules");
+			replaceNav({ view: "schedules", parent: nav.parent });
+		} else if (state.view !== "schedules") {
+			showView("schedules");
+			pushNav({ view: "schedules", parent: "games" });
+		}
 		await schedule.loadOverview();
 	});
 	$("game-search").addEventListener("input", () => renderGames());
@@ -1315,11 +1496,7 @@
 					const status = stateOf(view);
 					const next = view.Position < view.Count ? ` · next ${view.NextName} in ${fmtDuration(view.RemainingSeconds)}` : "";
 					return el("li", { class: "row", tabindex: "0", onclick: () => this.openFromOverview(view) },
-						(() => {
-							const img = el("img", { alt: "", style: "width:92px;height:43px;object-fit:cover" });
-							loadArt(img, view.AppID, () => { img.style.visibility = "hidden"; });
-							return img;
-						})(),
+						gameArt(view.AppID, view.GameName, "row"),
 						el("div", { class: "text" },
 							el("div", { class: "name" }, view.GameName || `App ${view.AppID}`),
 							el("div", { class: "meta" }, `${view.BotName} · ${view.Position}/${view.Count}${next}`),
@@ -1332,16 +1509,9 @@
 		},
 
 		async openFromOverview(view) {
-			if (state.bot !== view.BotName) {
-				const bot = state.bots.find((candidate) => candidate.Name === view.BotName);
-				if (!bot || !bot.Connected) {
-					toast(`${view.BotName} isn't connected, so its game can't be opened right now.`, true);
-					return;
-				}
-				state.bot = view.BotName;
-				$("bot").value = view.BotName;
-				save(STORE_BOT, state.bot);
-				loadGames();
+			if (!switchBot(view.BotName)) {
+				toast(`${view.BotName} isn't connected, so its game can't be opened right now.`, true);
+				return;
 			}
 			await openGame(view.AppID, view.GameName || null);
 			selectTab("schedule");
@@ -1422,13 +1592,8 @@
 				if (!state.bots.some((bot) => bot.Name === name && bot.Connected)) return false;
 				if (name === state.bot) return true;
 				if (state.game && !leaveGame()) return true; // kept the pending changes, stays on the game
-				if (state.view !== "games") showView("games");
-				state.bot = name;
-				$("bot").value = name;
-				save(STORE_BOT, name);
-				$("game-search").value = "";
-				loadGames();
-				return true;
+				if (state.view !== "games") goHome();
+				return switchBot(name);
 			}
 		};
 	}

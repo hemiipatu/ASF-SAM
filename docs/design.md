@@ -51,6 +51,14 @@ offline `#898989`.
   if ASF-ui's `.app .content` disappears, or reloaded if `openBot` can't switch (the bot isn't connected).
 - Each bot's last games list is saved in `localStorage` as `sam-games:<bot>` and shown at once on the next visit,
   while a fresh one loads.
+- Game art (grid cards, the game page's logo, schedule rows) sits on a tile with the game's initial, which shows at
+  once; the art fades in over it when it loads (no fade if it came from the cache). Games whose art failed are saved
+  in `localStorage` as `sam-art-missing` (AppID → time), so their tile shows without asking Steam again. They are
+  re-checked after 60 s within a visit and after a day on later visits, and dropped after 30 days without a re-check.
+- Opening a game or the schedules overview adds a browser history entry (`history.state.sam`), so Back (the mouse's
+  back button, Alt+Left, or the page's back button) returns through SAM's views before leaving SAM. Inside ASF-ui
+  these are the frame's entries, under ASF-ui's own `#sam` entry, so ASF-ui's router never sees them. The game's
+  tab is kept in its entry rather than getting one of its own. A reload starts on the games list.
 - Resting the pointer on a game card (150 ms), focusing it or pressing it prefetches that game's achievements. At most
   one prefetch runs at a time, and the last 5 results are kept for 60 s and used once, when the game opens.
 - Motion: grid changes (hide completed, sorting) slide cards with FLIP; a new view or clicked tab fades and slides in
