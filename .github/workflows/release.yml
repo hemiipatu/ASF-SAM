@@ -93,11 +93,8 @@ jobs:
             if [ -z "$VERSION" ] || [ -z "$ASF" ]; then echo "::error::$LINE: no <Version> or ASF version"; exit 1; fi
             ZIP="ASFSamPlugin-$VERSION-ASF-$ASF.zip"
             if grep -qxF "$ZIP" released.txt; then CHANGED=false; else CHANGED=true; ANY=true; fi
-            # Installs from before per-line versions (0.7.x, 0.8.0.0) only take a zip named after the release number. The
-            # first release of a line's new numbering also carries such a copy, so they can update themselves onto it.
-            if [ "$CHANGED" = true ] && ! grep -qE "^ASFSamPlugin-([6-9]|[1-9][0-9])\.[0-9.]+-ASF-${ASF//./\\.}\.zip$" released.txt; then BRIDGE=true; else BRIDGE=false; fi
-            echo "$LINE: $ZIP (changed: $CHANGED, bridge: $BRIDGE)"
-            { echo "${LINE}_version=$VERSION"; echo "${LINE}_asf=$ASF"; echo "${LINE}_zip=$ZIP"; echo "${LINE}_changed=$CHANGED"; echo "${LINE}_bridge=$BRIDGE"; } >> "$GITHUB_OUTPUT"
+            echo "$LINE: $ZIP (changed: $CHANGED)"
+            { echo "${LINE}_version=$VERSION"; echo "${LINE}_asf=$ASF"; echo "${LINE}_zip=$ZIP"; echo "${LINE}_changed=$CHANGED"; } >> "$GITHUB_OUTPUT"
           done
           if [ "$ANY" = false ]; then
             echo "Both zips are already released; nothing to do. Bump <Version> on the branch that changed to release it."
@@ -126,21 +123,11 @@ jobs:
           ASF7_ASF: ${{ steps.plan.outputs.asf7_asf }}
           ASF7_ZIP: ${{ steps.plan.outputs.asf7_zip }}
           ASF7_CHANGED: ${{ steps.plan.outputs.asf7_changed }}
-          ASF7_BRIDGE: ${{ steps.plan.outputs.asf7_bridge }}
           ASF6_VERSION: ${{ steps.plan.outputs.asf6_version }}
           ASF6_ASF: ${{ steps.plan.outputs.asf6_asf }}
           ASF6_ZIP: ${{ steps.plan.outputs.asf6_zip }}
           ASF6_CHANGED: ${{ steps.plan.outputs.asf6_changed }}
-          ASF6_BRIDGE: ${{ steps.plan.outputs.asf6_bridge }}
         run: |
-          BRIDGES=""
-          for LINE in ASF7 ASF6; do
-            ZIP_VAR="${LINE}_ZIP"; ASF_VAR="${LINE}_ASF"; BRIDGE_VAR="${LINE}_BRIDGE"
-            if [ "${!BRIDGE_VAR}" = true ]; then
-              cp "out/${!ZIP_VAR}" "out/ASFSamPlugin-$NUMBER-ASF-${!ASF_VAR}.zip"
-              BRIDGES="$BRIDGES \`ASFSamPlugin-$NUMBER-ASF-${!ASF_VAR}.zip\`"
-            fi
-          done
           (cd out && sha256sum *.zip > sha256sums.txt)
           hash() { grep -F "  $1" out/sha256sums.txt | cut -d' ' -f1; }
 
@@ -171,17 +158,13 @@ jobs:
           }
 
           {
-            echo "Pick the zip for your ASF version (its name ends in \`-ASF-<ASF version>.zip\`). Extract it into \`plugins/ASFSamPlugin\` in ASF's folder (or update an installed copy with \`updateplugins stable ASFSamPlugin\`), restart ASF and open **SAM** in ASF's web interface. See the [installation guide](https://github.com/${{ github.repository }}/blob/master/docs/INSTALLATION_GUIDE.md)."
+            echo "Pick the zip for your ASF version (its name ends in \`-ASF-<ASF version>.zip\`). Extract it into \`plugins/ASFSamPlugin\` in ASF's folder and restart ASF (or update an installed copy with \`updateplugins stable ASFSamPlugin\`, which restarts it), then open **SAM** in ASF's web interface. See the [installation guide](https://github.com/${{ github.repository }}/blob/master/docs/INSTALLATION_GUIDE.md)."
             echo
             echo "| Zip | For | SHA-256 |"
             echo "| :--- | :--- | :--- |"
             echo "| \`$ASF7_ZIP\` | ASF $ASF7_ASF | \`$(hash "$ASF7_ZIP")\` |"
             echo "| \`$ASF6_ZIP\` | ASF $ASF6_ASF | \`$(hash "$ASF6_ZIP")\` |"
             echo
-            if [ -n "$BRIDGES" ]; then
-              echo "Also attached:$BRIDGES. These are the same builds under the release number, so installs from before per-ASF versions (0.7.x, 0.8.0.0) can update themselves. Use the zips above for a new install."
-              echo
-            fi
             line_notes asf7 "ASF 7" "$ASF7_VERSION" "$ASF7_ASF" "$ASF7_CHANGED"
             line_notes asf6 "ASF 6" "$ASF6_VERSION" "$ASF6_ASF" "$ASF6_CHANGED"
           } > out/release_notes.md
