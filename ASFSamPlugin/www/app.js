@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "0.7.2.1";
+	const PAGE_VERSION = "6.1.0.0";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -570,13 +570,22 @@
 		}
 	}
 
+	// A list rebuilt from new elements (the schedules list) gives them a data-key: a new element takes the place of the
+	// old one with the same key, so it slides instead of one fading out and another fading in
 	function playLayoutChange(grid, before) {
 		const box = grid.getBoundingClientRect();
+		const byKey = new Map();
+		for (const [card, rect] of before) if (card.dataset.key) byKey.set(card.dataset.key, rect);
+		const kept = new Set();
 
 		// Cards that stay or come back: slide from where they were, or fade in if they weren't on screen
 		for (const card of grid.children) {
 			const now = card.getBoundingClientRect();
-			const was = before.get(card);
+			let was = before.get(card);
+			if (!was && card.dataset.key && byKey.has(card.dataset.key)) {
+				was = byKey.get(card.dataset.key);
+				kept.add(card.dataset.key);
+			}
 			if (was) {
 				const dx = was.left - now.left, dy = was.top - now.top;
 				if (dx || dy) track(card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], MOTION));
@@ -587,7 +596,7 @@
 
 		// Cards that left: put them back where they were, on top of the grid, and fade them out
 		for (const [card, was] of before) {
-			if (card.parentNode === grid) continue;
+			if (card.parentNode === grid || kept.has(card.dataset.key)) continue;
 			card.classList.add("sam-leaving");
 			card.setAttribute("aria-hidden", "true");
 			card.tabIndex = -1;
@@ -1344,6 +1353,9 @@
 
 	const reasonText = { "already-unlocked": "already unlocked", "protected": "protected", "missing-time": "no unlock time" };
 
+	// Only the latest request may fill the schedules list (a quick second Show change)
+	let overviewRequest = 0;
+
 	const schedule = {
 		view: null,
 		preview: null,
@@ -1556,17 +1568,31 @@
 			select.value = this.showing();
 		},
 
-		async loadOverview() {
+		// animate: a Show change keeps the rows on screen until the new ones arrive, then slides them into place like the
+		// games grid (rows that stay move, the others fade); otherwise placeholders show while it loads
+		async loadOverview(animate = false) {
 			const list = $("schedules");
+			const request = ++overviewRequest;
 			this.renderShow();
 			const only = this.showing();
-			showSkeleton(list, "wideRow", 3);
+			// Placeholders only when there are no real rows to keep (the first load, or after an error)
+			const smooth = animate && list.querySelector(":scope > li:not(.sam-skeleton)") !== null;
+			if (smooth) list.setAttribute("aria-busy", "true");
+			else showSkeleton(list, "wideRow", 3);
+			const show = (...rows) => {
+				const before = smooth && !reducedMotion() ? captureLayout(list) : null;
+				settleAnimations();
+				fill(list, ...rows);
+				if (before) playLayoutChange(list, before);
+			};
 			try {
 				const json = await api(only ? `/Schedules?bot=${encodeURIComponent(only)}` : "/Schedules");
+				// A quicker second Show change wins
+				if (request !== overviewRequest) return;
 				const views = (json.Result || []).filter((view) => !only || view.BotName === only);
 				if (views.length === 0) {
 					// One bot: keep its heading, so its setting can still be changed
-					fill(list, ...(only ? [this.groupHeading(only)] : []), el("li", { class: "muted" }, `No schedules${only ? ` for ${only}` : ""} yet. Open a game and use its Schedule tab.`));
+					show(...(only ? [this.groupHeading(only)] : []), el("li", { class: "muted", "data-key": "empty" }, `No schedules${only ? ` for ${only}` : ""} yet. Open a game and use its Schedule tab.`));
 					return;
 				}
 				// The server lists them by bot: the running schedule first, then the bot's queue in order
@@ -1581,8 +1607,9 @@
 					}
 					rows.push(this.overviewRow(view, queueLength[view.BotName] || 0));
 				}
-				fill(list, ...rows);
+				show(...rows);
 			} catch (error) {
+				if (request !== overviewRequest) return;
 				fill(list, el("li", { class: "error-text" }, error.message));
 			}
 		},
@@ -1604,7 +1631,7 @@
 				}
 				await this.loadOverview();
 			});
-			return el("li", { class: "sam-group" }, el("span", {}, botName), select);
+			return el("li", { class: "sam-group", "data-key": `bot:${botName}` }, el("span", {}, botName), select);
 		},
 
 		overviewRow(view, queueLength) {
@@ -1627,7 +1654,7 @@
 				button.addEventListener("keydown", (event) => event.stopPropagation());
 				return button;
 			};
-			return el("li", { class: "row", tabindex: "0", onclick: () => this.openFromOverview(view), onkeydown: (event) => { if (event.key === "Enter" && event.target === event.currentTarget) this.openFromOverview(view); } },
+			return el("li", { class: "row", "data-key": `game:${view.BotName}:${view.AppID}`, tabindex: "0", onclick: () => this.openFromOverview(view), onkeydown: (event) => { if (event.key === "Enter" && event.target === event.currentTarget) this.openFromOverview(view); } },
 				gameArt(view.AppID, view.GameName, "row"),
 				el("div", { class: "text" },
 					el("div", { class: "name" }, view.GameName || `App ${view.AppID}`),
@@ -1659,7 +1686,7 @@
 	$("sched-pause").addEventListener("click", () => schedule.action("pause"));
 	$("schedules-show").addEventListener("change", () => {
 		save(STORE_SCHEDULES_SHOW, $("schedules-show").value);
-		schedule.loadOverview();
+		schedule.loadOverview(true);
 	});
 	$("sched-run-now").addEventListener("click", () => schedule.action("runnow"));
 	$("sched-run-alongside").addEventListener("click", () => schedule.action("runalongside"));

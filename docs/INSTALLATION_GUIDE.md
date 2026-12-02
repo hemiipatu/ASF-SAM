@@ -122,7 +122,7 @@ The output must end with `OK: every referenced type and member exists.`
 ASF's log at start shows:
 
 ```
-SamPlugin 0.7.2.1 loaded. Commands: samhelp, samlist, samunlock, samlock, samschedule. Web page: /SAM
+SamPlugin 6.1.0.0 loaded. Commands: samhelp, samlist, samunlock, samlock, samschedule. Web page: /SAM
 SamPlugin: schedules are stored in ...\plugins\ASFSamPlugin\schedules
 SamPlugin: added a SAM link to ASF-ui's menu (...\plugins\ASFSamPlugin\asf-ui\index.html).
 ```

@@ -30,12 +30,17 @@ looks and behaves like the rest of ASF-ui.
 
 ### Which version do I need?
 
-Each release is built for one exact ASF version, named in the zip (`ASFSamPlugin-<version>-ASF-<ASF version>.zip`). ASF's plugin updater picks the right one by itself, including when ASF updates from 6 to 7.
+Each release has one zip per ASF version: `ASFSamPlugin-<version>-ASF-<ASF version>.zip`. Take the one whose name ends
+in your ASF version. The first number of the zip's version is the ASF major version it's built for (7.x.x.x for ASF 7,
+6.x.x.x for ASF 6), and it only goes up when that zip changes; the release's own number goes up on every release. ASF's
+plugin updater picks the right zip by itself, including when ASF updates from 6 to 7.
 
-| Your ASF | ASF-SAM | Branch |
+| Your ASF | Zip | Built from |
 | :--- | :--- | :--- |
-| 7.x | 0.8 and later ([latest release](https://github.com/hemiipatu/ASF-SAM/releases/latest)) | `master` |
-| 6.3.11.7 | 0.7.x ([releases](https://github.com/hemiipatu/ASF-SAM/releases?q=v0.7&expanded=true)) | `asf-v6` (fixes only) |
+| 7.x | `ASFSamPlugin-7.x.x.x-ASF-<your ASF>.zip` (0.8.0.0 before) | `master` |
+| 6.3.11.7 | `ASFSamPlugin-6.x.x.x-ASF-6.3.11.7.zip` (0.7.x before) | `asf-v6` (fixes only) |
+
+Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/latest).
 
 ### ArchiSteamFarm
 
@@ -71,7 +76,7 @@ Each release is built for one exact ASF version, named in the zip (`ASFSamPlugin
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 0.7.2.1 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 6.1.0.0 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -324,7 +329,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 - CI checks the JavaScript syntax, builds the plugin from clean, runs the trim check against ASF's `win-x64` release, checks the package holds exactly the expected files, and uploads it.
 - CodeQL scans the C# code, the JavaScript and the GitHub Actions workflows on pushes, pull requests, and weekly. Alerts appear in the repository's Security tab; code scanning must be enabled for the repository, and CodeQL default setup disabled when using this advanced workflow.
 - A weekly health check confirms the services the plugin uses (Steam Community, Steam Hunters, Steam's CDN, Google Fonts, ASF's releases) are reachable, and opens an issue when one fails.
-- Each push to `master` that changes the plugin with a new `<Version>` builds a versioned release with the plugin zip and its SHA-256 checksum.
+- Each push to `master` or `asf-v6` that changes the plugin with a new `<Version>` builds one release with a zip for each ASF version (both branches) and their SHA-256 checksums.
 - Dependabot keeps the GitHub Actions up to date.
 
 ## 🛠️ Building

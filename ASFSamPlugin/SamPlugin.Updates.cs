@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using ArchiSteamFarm.Core;
 using ArchiSteamFarm.Plugins.Interfaces;
@@ -24,9 +23,11 @@ internal sealed partial class SamPlugin {
 	public string RepositoryName => "hemiipatu/ASF-SAM";
 
 	/// <summary>
-	///     Releases are tagged v&lt;version&gt; (older ones also had a "latest" alias, which is skipped), while ASF's default
-	///     implementation expects the tag to be a bare version. So pick the release ourselves: the newest v&lt;version&gt; release that has a zip built
-	///     for the ASF version being run (or being updated to), since ASF's trimmed build only loads a plugin built for it.
+	///     Each release holds one zip per ASF line, named ASFSamPlugin-&lt;plugin version&gt;-ASF-&lt;ASF version&gt;.zip by
+	///     tools/package.sh, where the plugin version is that of the DLL inside (6.x for ASF 6, 7.x for ASF 7). The release's own
+	///     number goes up on every release, while a line's version only goes up when that line changes. So the update is the
+	///     highest plugin version among the zips built for the ASF version being run (or being updated to), since ASF's trimmed
+	///     build only loads a plugin built for it. A line that didn't change has the installed version, so it isn't fetched again.
 	/// </summary>
 	async Task<Uri?> IPluginUpdates.GetTargetReleaseURL(Version asfVersion, string asfVariant, bool asfUpdate, GlobalConfig.EUpdateChannel updateChannel, bool forced) {
 		ArgumentNullException.ThrowIfNull(asfVersion);
@@ -42,56 +43,40 @@ internal sealed partial class SamPlugin {
 			return null;
 		}
 
-		List<(ReleaseResponse Release, Version Version)> candidates = [];
+		List<(string Name, Uri Url)> zips = [];
 
 		foreach (ReleaseResponse release in releases) {
-			if ((stable && release.IsPreRelease) || !TryParseReleaseTag(release.Tag, out Version? releaseVersion)) {
+			if (stable && release.IsPreRelease) {
 				continue;
 			}
 
-			candidates.Add((release, releaseVersion));
+			foreach (ReleaseAsset asset in release.Assets) {
+				zips.Add((asset.Name, asset.DownloadURL));
+			}
 		}
 
-		if (candidates.Count == 0) {
-			ASF.ArchiLogger.LogGenericWarning($"{Name}: no v<version> release found in {RepositoryName}");
+		(Uri Url, Version Version)? best = PickZip(zips, asfVersion);
+
+		if (best == null) {
+			// Nothing to install for this ASF version; during an ASF update this means the plugin won't load after it
+			ASF.ArchiLogger.LogGenericWarning(
+				asfUpdate
+					? $"{Name}: no release is built for ASF {asfVersion} yet, so {Name} {Version} stays installed and won't load until a matching release is out"
+					: $"{Name}: no release is built for ASF {asfVersion}, keeping {Version}"
+			);
 
 			return null;
 		}
 
-		candidates.Sort(static (left, right) => right.Version.CompareTo(left.Version));
+		if (!forced && (Version >= best.Value.Version)) {
+			ASF.ArchiLogger.LogGenericInfo($"{Name}: {Version} is up to date for ASF {asfVersion}");
 
-		Version newest = candidates[0].Version;
-
-		foreach ((ReleaseResponse release, Version releaseVersion) in candidates) {
-			ReleaseAsset? asset = FindReleaseAsset(releaseVersion, asfVersion, release.Assets);
-
-			if (asset == null) {
-				continue;
-			}
-
-			if (releaseVersion < newest) {
-				ASF.ArchiLogger.LogGenericWarning($"{Name}: release {newest} isn't built for ASF {asfVersion}, using {releaseVersion} instead");
-			}
-
-			if (!forced && (Version >= releaseVersion)) {
-				ASF.ArchiLogger.LogGenericInfo($"{Name}: {Version} is up to date for ASF {asfVersion}");
-
-				return null;
-			}
-
-			ASF.ArchiLogger.LogGenericInfo($"{Name}: updating from {Version} to {releaseVersion} (built for ASF {asfVersion})");
-
-			return asset.DownloadURL;
+			return null;
 		}
 
-		// Nothing to install for this ASF version; during an ASF update this means the plugin won't load after it
-		ASF.ArchiLogger.LogGenericWarning(
-			asfUpdate
-				? $"{Name}: no release is built for ASF {asfVersion} yet, so {Name} {Version} stays installed and won't load until a matching release is out"
-				: $"{Name}: no release is built for ASF {asfVersion}, keeping {Version}"
-		);
+		ASF.ArchiLogger.LogGenericInfo($"{Name}: updating from {Version} to {best.Value.Version} (built for ASF {asfVersion})");
 
-		return null;
+		return best.Value.Url;
 	}
 
 	/// <summary>
@@ -131,21 +116,36 @@ internal sealed partial class SamPlugin {
 		return Task.CompletedTask;
 	}
 
-	// Release zips are named ASFSamPlugin-<version>-ASF-<asfVersion>.zip by tools/package.sh; older ones without the ASF
-	// version can't be checked, so they are never picked
-	private static ReleaseAsset? FindReleaseAsset(Version releaseVersion, Version asfVersion, IReadOnlyCollection<ReleaseAsset> assets) {
-		string expected = $"{nameof(ASFSamPlugin)}-{releaseVersion}-ASF-{asfVersion}.zip";
+	/// <summary>The zip with the highest plugin version among those built for <paramref name="asfVersion" />, or null if there's none.</summary>
+	internal static (Uri Url, Version Version)? PickZip(IEnumerable<(string Name, Uri Url)> zips, Version asfVersion) {
+		ArgumentNullException.ThrowIfNull(zips);
+		ArgumentNullException.ThrowIfNull(asfVersion);
 
-		return assets.FirstOrDefault(asset => asset.Name.Equals(expected, StringComparison.OrdinalIgnoreCase));
+		(Uri Url, Version Version)? best = null;
+
+		foreach ((string name, Uri url) in zips) {
+			if (TryParseZipName(name, asfVersion, out Version? version) && ((best == null) || (version > best.Value.Version))) {
+				best = (url, version);
+			}
+		}
+
+		return best;
 	}
 
-	private static bool TryParseReleaseTag(string tag, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Version? version) {
+	// ASFSamPlugin-<plugin version>-ASF-<ASF version>.zip. Zips for other ASF versions, the checksums file and anything else don't
+	// match. The bridge zips named after a release number (0.8.0.x, for installs from before per-line versions) match with that
+	// lower number, so the real zip of the same release wins.
+	private static bool TryParseZipName(string name, Version asfVersion, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Version? version) {
 		version = null;
 
-		if (string.IsNullOrEmpty(tag) || ((tag[0] != 'v') && (tag[0] != 'V'))) {
+		string prefix = $"{nameof(ASFSamPlugin)}-";
+		string suffix = $"-ASF-{asfVersion}.zip";
+
+		if (string.IsNullOrEmpty(name) || (name.Length <= prefix.Length + suffix.Length) || !name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) {
 			return false;
 		}
 
-		return Version.TryParse(tag.AsSpan(1), out version);
+		// The string overload: ASF's trimmed build drops the span one
+		return Version.TryParse(name.Substring(prefix.Length, name.Length - prefix.Length - suffix.Length), out version);
 	}
 }
