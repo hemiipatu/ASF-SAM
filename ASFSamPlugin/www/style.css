@@ -343,6 +343,14 @@ li.muted, li.error-text { padding: .5em .75em; }
 .state-pill { font-size: .8em; padding: .1em .6em; border-radius: 2px; background: var(--color-status-offline); color: #fff; white-space: nowrap; }
 .state-pill.running { background: var(--color-status-farming); }
 .state-pill.error { background: var(--color-button-cancel); }
+.state-pill.queued { background: var(--color-theme); }
+/* Schedules page: one group per bot (its running schedule, then its queue), with queue buttons on queued rows */
+#schedules .sam-group { padding: .9em .75em .3em; font-weight: 600; color: var(--color-text-dark); cursor: default; }
+#schedules .sam-group:first-child { padding-top: .2em; }
+.sam-queue-buttons { display: inline-flex; gap: .3em; flex: none; }
+.sam-queue-button { justify-content: center; width: 2.2em; padding: 0; }
+.sam-queue-button > .icon { margin-right: 0; }
+.sam-flip svg { transform: rotate(180deg); }
 
 .sam-warn { display: flex; gap: .5em; align-items: flex-start; padding: .75em; border-left: 3px solid var(--color-button-cancel); background: var(--color-background); }
 .sam-check { display: flex; gap: .5em; align-items: center; margin: .5em 0; }

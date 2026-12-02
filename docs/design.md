@@ -49,6 +49,10 @@ offline `#898989`.
   `window.samEmbed` (`hidden()`, `shown()`, `openBot(name)`): `asf-ui-menu.js` calls it to pause and resume the
   schedule polling and to switch bot in place from a bot card. The frame is only removed (and reloaded next time)
   if ASF-ui's `.app .content` disappears, or reloaded if `openBot` can't switch (the bot isn't connected).
+- Schedule queues: `AchievementSchedule.QueueOrder` (0 = not queued) orders each bot's queue. `ScheduleManager` starts or
+  queues on Save & start and Resume, advances the queue when the running schedule completes or is deleted (under
+  `Sync`, in the same step), and holds it while the running schedule is paused or stopped by an error. Run now and
+  Move up/down renumber the queue 1, 2, 3...; the API's `QueuePosition` is the 1-based place.
 - Each bot's last games list is saved in `localStorage` as `sam-games:<bot>` and shown at once on the next visit,
   while a fresh one loads.
 - Game art (grid cards, the game page's logo, schedule rows) sits on a tile with the game's initial, which shows at

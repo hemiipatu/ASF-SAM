@@ -272,12 +272,47 @@ public sealed class SamController : ArchiController {
 		return Ok(new GenericResponse(failure == null, failure ?? "Paused."));
 	}
 
+	/// <summary>Runs the schedule, or queues it when the bot is already running another.</summary>
 	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/Resume")]
 	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
 	public ActionResult<GenericResponse> ScheduleResumePost(string botName, uint appID) {
 		string? failure = ScheduleManager.SetActive(botName, appID, true);
 
-		return Ok(new GenericResponse(failure == null, failure ?? "Running."));
+		return Ok(new GenericResponse(failure == null, failure ?? StartedMessage(botName, appID)));
+	}
+
+	/// <summary>Runs the schedule now; the bot's running schedule goes back to the front of its queue.</summary>
+	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/RunNow")]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
+	public ActionResult<GenericResponse> ScheduleRunNowPost(string botName, uint appID) {
+		string? failure = ScheduleManager.RunNow(botName, appID);
+
+		return Ok(new GenericResponse(failure == null, failure ?? "Running now. The schedule it replaced is first in the queue."));
+	}
+
+	/// <summary>Moves a queued schedule one place earlier in its bot's queue.</summary>
+	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/MoveUp")]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
+	public ActionResult<GenericResponse> ScheduleMoveUpPost(string botName, uint appID) {
+		string? failure = ScheduleManager.Move(botName, appID, true);
+
+		return Ok(new GenericResponse(failure == null, failure ?? "Moved up."));
+	}
+
+	/// <summary>Moves a queued schedule one place later in its bot's queue.</summary>
+	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/MoveDown")]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
+	public ActionResult<GenericResponse> ScheduleMoveDownPost(string botName, uint appID) {
+		string? failure = ScheduleManager.Move(botName, appID, false);
+
+		return Ok(new GenericResponse(failure == null, failure ?? "Moved down."));
+	}
+
+	private static string StartedMessage(string botName, uint appID) {
+		AchievementSchedule? schedule = ScheduleManager.Get(botName, appID);
+		int place = schedule != null ? ScheduleManager.QueuePlace(schedule) : 0;
+
+		return place > 0 ? $"Queued: {botName} is running another schedule, this one is number {place.ToString(CultureInfo.InvariantCulture)} in its queue." : "Running.";
 	}
 
 	[HttpDelete("{botName:required}/Games/{appID:required}/Schedule")]
@@ -580,6 +615,10 @@ public sealed class SamScheduleView {
 	[JsonInclude]
 	public int Position { get; init; }
 
+	/// <summary>1-based place in the bot's queue, or 0 when the schedule isn't queued.</summary>
+	[JsonInclude]
+	public int QueuePosition { get; init; }
+
 	/// <summary>Seconds of running time left before the next unlock (time only passes while Active and the bot is online).</summary>
 	[JsonInclude]
 	public long RemainingSeconds { get; init; }
@@ -640,6 +679,7 @@ public sealed class SamScheduleView {
 			LastError = schedule.LastError,
 			NextName = schedule.IsComplete ? null : schedule.Items[schedule.Position].Name,
 			Position = schedule.Position,
+			QueuePosition = ScheduleManager.QueuePlace(schedule),
 			RemainingSeconds = schedule.RemainingTicks / TimeSpan.TicksPerSecond,
 			SourceID = schedule.SourceID,
 			SourceName = schedule.SourceName,

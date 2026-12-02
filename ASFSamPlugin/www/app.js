@@ -1292,6 +1292,7 @@
 	function stateOf(view) {
 		if (view.Position >= view.Count) return { text: "Complete", cls: "" };
 		if (view.LastError) return { text: "Paused by an error", cls: "error" };
+		if (view.QueuePosition > 0) return { text: `Queued, number ${view.QueuePosition}`, cls: "queued" };
 		if (!view.Active) return { text: "Paused", cls: "" };
 		if (!view.BotOnline) return { text: "Waiting for the bot to come online", cls: "" };
 		return { text: "Running", cls: "running" };
@@ -1308,6 +1309,8 @@
 				index === 0 ? "first" : `+${fmtDuration(item.WaitSeconds)}`,
 				item.WaitSeconds !== item.SourceWaitSeconds ? el("div", { class: "muted" }, `was ${fmtDuration(item.SourceWaitSeconds)}`) : null)));
 	}
+
+	const SCHEDULE_ACTIONS = { pause: "Pause", resume: "Resume", runnow: "RunNow", moveup: "MoveUp", movedown: "MoveDown" };
 
 	const reasonText = { "already-unlocked": "already unlocked", "protected": "protected", "missing-time": "no unlock time" };
 
@@ -1392,8 +1395,11 @@
 			$("sched-error").hidden = !view.LastError;
 			$("sched-error").textContent = view.LastError ? `Last error: ${view.LastError}` : "";
 			const complete = view.Position >= view.Count;
-			$("sched-resume").hidden = view.Active || complete;
+			const queued = view.QueuePosition > 0;
+			$("sched-resume").hidden = view.Active || complete || queued;
 			$("sched-pause").hidden = !view.Active;
+			$("sched-run-now").hidden = !queued;
+			$("sched-unqueue").hidden = !queued;
 			this.renderNext();
 			$("sched-items").replaceChildren(...itemRows(view.Items || []));
 			const excluded = view.Excluded || [];
@@ -1411,6 +1417,11 @@
 			}
 			const wait = fmtDuration(view.RemainingSeconds);
 			const total = fmtDuration(view.TotalRemainingSeconds);
+			if (view.QueuePosition > 0) {
+				const ahead = view.QueuePosition === 1 ? "the schedule running now finishes" : `the ${view.QueuePosition - 1} queued ahead of it and the one running now finish`;
+				$("sched-next").textContent = `Queued for ${view.BotName}: starts when ${ahead}. Next: ${view.NextName} · about ${total} of running time once it starts.`;
+				return;
+			}
 			$("sched-next").textContent = view.Active
 				? `Next: ${view.NextName} in ${wait}${view.BotOnline ? "" : " (clock stopped while the bot is offline)"} · all done in about ${total} of running time.`
 				: `Next: ${view.NextName}, ${wait} of waiting left when resumed · about ${total} in total.`;
@@ -1458,12 +1469,14 @@
 		},
 
 		async save(start) {
-			if (start && !confirm("Start this schedule? Achievements will be unlocked on this bot's account. The first one unlocks right away. It keeps running inside ASF, also after restarts, until you pause or delete it. Automated unlocks may break leaderboard rules.")) return;
+			if (start && !confirm("Start this schedule? Achievements will be unlocked on this bot's account. The first one unlocks right away, or, if this bot is already running a schedule, as soon as its turn in the bot's queue comes. It keeps running inside ASF, also after restarts, until you pause or delete it. Automated unlocks may break leaderboard rules.")) return;
 			if (this.view && !confirm("This replaces the current schedule for this game. Continue?")) return;
 			try {
 				const json = await api(this.path(), { method: "POST", body: this.request(start) });
-				toast(start ? "Schedule started." : "Schedule saved (paused).");
 				this.view = json.Result;
+				toast(!start ? "Schedule saved (paused)."
+					: this.view && this.view.QueuePosition > 0 ? `Schedule queued: ${state.bot} is running another schedule, this one is number ${this.view.QueuePosition} in its queue.`
+					: "Schedule started.");
 				this.render();
 				if (start) setTimeout(() => this.refresh(), 3000);
 			} catch (error) {
@@ -1471,14 +1484,19 @@
 			}
 		},
 
-		async action(kind) {
-			if (kind === "delete" && !confirm("Delete this schedule? Achievements it already unlocked stay unlocked.")) return;
+		// kind: pause, resume, runnow, moveup, movedown or delete. path: the schedule's API path (this game's by default).
+		async send(kind, path = this.path()) {
+			if (kind === "delete" && !confirm("Delete this schedule? Achievements it already unlocked stay unlocked. If it's running, the next in the bot's queue starts.")) return;
 			try {
-				const json = await api(kind === "delete" ? this.path() : `${this.path()}/${kind === "pause" ? "Pause" : "Resume"}`, { method: kind === "delete" ? "DELETE" : "POST" });
+				const json = await api(kind === "delete" ? path : `${path}/${SCHEDULE_ACTIONS[kind]}`, { method: kind === "delete" ? "DELETE" : "POST" });
 				toast(json.Message);
 			} catch (error) {
 				toast(error.message, true);
 			}
+		},
+
+		async action(kind) {
+			await this.send(kind);
 			await this.load();
 		},
 
@@ -1492,20 +1510,55 @@
 					fill(list, el("li", { class: "muted" }, "No schedules yet. Open a game and use its Schedule tab."));
 					return;
 				}
-				fill(list, ...views.map((view) => {
-					const status = stateOf(view);
-					const next = view.Position < view.Count ? ` · next ${view.NextName} in ${fmtDuration(view.RemainingSeconds)}` : "";
-					return el("li", { class: "row", tabindex: "0", onclick: () => this.openFromOverview(view) },
-						gameArt(view.AppID, view.GameName, "row"),
-						el("div", { class: "text" },
-							el("div", { class: "name" }, view.GameName || `App ${view.AppID}`),
-							el("div", { class: "meta" }, `${view.BotName} · ${view.Position}/${view.Count}${next}`),
-							view.LastError ? el("div", { class: "meta error-text" }, view.LastError) : null),
-						el("span", { class: `state-pill ${status.cls}` }, status.text));
-				}));
+				// The server lists them by bot: the running schedule first, then the bot's queue in order
+				const queueLength = {};
+				for (const view of views) if (view.QueuePosition > 0) queueLength[view.BotName] = (queueLength[view.BotName] || 0) + 1;
+				const rows = [];
+				let group = null;
+				for (const view of views) {
+					if (view.BotName !== group) {
+						group = view.BotName;
+						rows.push(el("li", { class: "sam-group" }, group));
+					}
+					rows.push(this.overviewRow(view, queueLength[view.BotName] || 0));
+				}
+				fill(list, ...rows);
 			} catch (error) {
 				fill(list, el("li", { class: "error-text" }, error.message));
 			}
+		},
+
+		overviewRow(view, queueLength) {
+			const status = stateOf(view);
+			const queued = view.QueuePosition > 0;
+			const next = view.Position >= view.Count ? ""
+				: queued ? ` · next ${view.NextName} when its turn comes`
+				: ` · next ${view.NextName} in ${fmtDuration(view.RemainingSeconds)}`;
+			const path = `/${encodeURIComponent(view.BotName)}/Games/${view.AppID}/Schedule`;
+			// Buttons in the row act on the queue; the rest of the row opens the game
+			const queueButton = (kind, label, iconName, disabled, cls = "") => {
+				const button = el("button", {
+					type: "button", class: `sam-ghost sam-queue-button ${cls}`.trim(), title: label, "aria-label": `${label}: ${view.GameName || `App ${view.AppID}`}`, disabled,
+					onclick: async (event) => {
+						event.stopPropagation();
+						await this.send(kind, path);
+						await this.loadOverview();
+					}
+				}, icon(iconName));
+				button.addEventListener("keydown", (event) => event.stopPropagation());
+				return button;
+			};
+			return el("li", { class: "row", tabindex: "0", onclick: () => this.openFromOverview(view), onkeydown: (event) => { if (event.key === "Enter" && event.target === event.currentTarget) this.openFromOverview(view); } },
+				gameArt(view.AppID, view.GameName, "row"),
+				el("div", { class: "text" },
+					el("div", { class: "name" }, view.GameName || `App ${view.AppID}`),
+					el("div", { class: "meta" }, `${view.Position}/${view.Count}${next}`),
+					view.LastError ? el("div", { class: "meta error-text" }, view.LastError) : null),
+				queued ? el("span", { class: "sam-queue-buttons" },
+					queueButton("moveup", "Move up in the queue", "angle-down", view.QueuePosition === 1, "sam-flip"),
+					queueButton("movedown", "Move down in the queue", "angle-down", view.QueuePosition === queueLength),
+					queueButton("runnow", "Run now", "play", false, "sam-ghost--confirm")) : null,
+				el("span", { class: `state-pill ${status.cls}` }, status.text));
 		},
 
 		async openFromOverview(view) {
@@ -1524,6 +1577,8 @@
 	$("sched-save").addEventListener("click", () => schedule.save(false));
 	$("sched-resume").addEventListener("click", () => schedule.action("resume"));
 	$("sched-pause").addEventListener("click", () => schedule.action("pause"));
+	$("sched-run-now").addEventListener("click", () => schedule.action("runnow"));
+	$("sched-unqueue").addEventListener("click", () => schedule.action("pause"));
 	$("sched-delete").addEventListener("click", () => schedule.action("delete"));
 	$("sched-new").addEventListener("click", () => {
 		$("sched-current").hidden = true;

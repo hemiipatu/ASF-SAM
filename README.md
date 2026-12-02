@@ -97,7 +97,7 @@ All commands need **Master** access. Without `[bots]` the command acts on the bo
 | `samlist [bots] <appID>` | Lists achievements: `[x]` unlocked, unlock time, `[protected]` |
 | `samunlock [bots] <appID> <apiName[,apiName...]\|all>` | Unlocks achievements |
 | `samlock [bots] <appID> <apiName[,apiName...]\|all>` | Locks achievements |
-| `samschedule [bots]` | Shows the status of schedules |
+| `samschedule [bots]` | Shows the status of schedules: each bot's running schedule, then its queue |
 
 ### Scheduling Achievements
 
@@ -122,6 +122,15 @@ A started schedule runs inside ASF until it is paused, deleted, completed, or st
 - Schedules are saved after every unlock (and every 30 seconds) and resume automatically after ASF restarts.
 - A Steam error pauses the schedule and shows the error; **Start / resume** clears it.
 - Before each unlock the bot's state is re-read; an achievement that is already unlocked is simply skipped.
+
+#### Queue
+
+Each bot runs one schedule at a time, so its unlocks follow one game like a single player.
+
+- Starting a schedule while the bot is already running one puts it in that bot's **queue**. When the running schedule completes, or is deleted, the first queued one starts by itself, and its first achievement unlocks right away.
+- **Pausing** the running schedule, or a Steam error, holds the queue until it's resumed. **Pausing** a queued schedule takes it out of the queue.
+- The **Schedules** page lists schedules by bot: the running one first, then the queue in order. Queued rows have **Move up**, **Move down** and **Run now**; **Run now** puts the running schedule back at the front of the queue, where it left off.
+- Different bots run their schedules side by side. Schedules that were already running together before the queue existed keep running; only schedules started afterwards are queued.
 
 ## 🏗️ Architecture Diagram
 

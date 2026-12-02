@@ -96,7 +96,18 @@ public sealed class AchievementSchedule {
 	[JsonInclude]
 	public List<ExcludedAchievement> Excluded { get; set; } = new();
 
+	/// <summary>
+	///     Place in its bot's queue: 0 = not queued; otherwise queued schedules start in ascending order, one at a time,
+	///     when the bot's running schedule completes or is deleted. Files from before queues load as 0.
+	/// </summary>
+	[JsonInclude]
+	public long QueueOrder { get; set; }
+
 	internal bool IsComplete => Position >= Items.Count;
+
+	internal bool IsRunning => Active && !IsComplete;
+
+	internal bool IsQueued => (QueueOrder > 0) && !Active && !IsComplete;
 
 	internal long EffectiveWaitTicks(int index) {
 		long gap = Items[index].WaitTicks;
