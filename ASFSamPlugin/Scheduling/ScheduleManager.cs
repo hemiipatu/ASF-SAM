@@ -87,10 +87,8 @@ internal static class ScheduleManager {
 				BotScheduleSettings? settings = File.ReadAllText(settingsPath).ToJsonObject<BotScheduleSettings>();
 
 				lock (Sync) {
-					foreach (BotScheduleSetting setting in settings?.Bots ?? []) {
-						if (!string.IsNullOrEmpty(setting.BotName) && IsMode(setting.Mode)) {
-							Modes[setting.BotName] = setting.Mode;
-						}
+					foreach (BotScheduleSetting setting in (settings?.Bots ?? []).Where(static setting => !string.IsNullOrEmpty(setting.BotName) && IsMode(setting.Mode))) {
+						Modes[setting.BotName] = setting.Mode;
 					}
 				}
 			}
@@ -397,10 +395,8 @@ internal static class ScheduleManager {
 				// A plain loop: Enumerable.Max over long and DefaultIfEmpty are trimmed out of ASF's builds
 				long last = 0;
 
-				foreach (AchievementSchedule other in BotSchedules(schedule.BotName)) {
-					if (other.IsQueued && (other.QueueOrder > last)) {
-						last = other.QueueOrder;
-					}
+				foreach (AchievementSchedule other in BotSchedules(schedule.BotName).Where(static other => other.IsQueued)) {
+					last = Math.Max(last, other.QueueOrder);
 				}
 
 				schedule.Active = false;
