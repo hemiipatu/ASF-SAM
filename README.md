@@ -291,6 +291,8 @@ must print `OK`.
 - **Network use:** Steam (through the bot's connection), Steam's CDNs for images, Steam Community for schedule profiles, and Google Fonts for ASF-ui's font.
 - **Leaderboard rules:** Automated or edited unlocks may violate Steam Hunters or other leaderboard rules, and can break game progress.
 
+To report a vulnerability privately, see the [Security Policy](SECURITY.md).
+
 ### Automated Checks
 
 - CI checks the JavaScript syntax, builds the plugin from clean, runs the trim check against ASF's `win-x64` release, checks the package holds exactly the expected files, and uploads it.
@@ -341,6 +343,8 @@ tools/package.sh
 | `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
 | `dist/` | Package output (not in git) | All |
 | `CONTRIBUTING.md` | Commit message format and build steps | All |
+| `SECURITY.md` | How to report a vulnerability privately | All |
+| `.editorconfig` | Line endings, indentation and encoding for editors | All |
 | `LICENSE.txt` | zlib License | All |
 | `THIRD-PARTY-NOTICES.md` | Credits and licenses for SAM, ASF-ui and Font Awesome | All |
 | `LICENSES/Apache-2.0.txt` | Apache License 2.0 text (ASF-ui) | All |
@@ -390,4 +394,4 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ---
 
-**Last Updated:** November 2026
+**Last Updated:** December 2026

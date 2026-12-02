@@ -4,15 +4,15 @@ A step-by-step guide to install, verify, update and troubleshoot the ASF-SAM plu
 
 ## 📋 Table of Contents
 
-1. [Requirements](#requirements)
-2. [Installation](#installation)
-3. [Building from Source](#building-from-source)
-4. [Verification Steps](#verification-steps)
-5. [Updating](#updating)
-6. [Troubleshooting](#troubleshooting)
-7. [Uninstallation](#uninstallation)
-8. [Security Notes](#security-notes)
-9. [Support and Related Resources](#support-and-related-resources)
+1. [Requirements](#️-requirements)
+2. [Installation](#-installation)
+3. [Building from Source](#️-building-from-source)
+4. [Verification Steps](#-verification-steps)
+5. [Updating](#-updating)
+6. [Troubleshooting](#-troubleshooting)
+7. [Uninstallation](#️-uninstallation)
+8. [Security Notes](#-security-notes)
+9. [Support and Related Resources](#-support-and-related-resources)
 
 ---
 
@@ -43,7 +43,7 @@ This installation will:
 
 ### Step 1: Get the Plugin Package
 
-Use a release zip (`ASFSamPlugin-<version>-ASF-<ASF version>.zip`, built for that ASF version) or build it yourself (see [Building from Source](#building-from-source)).
+Use a release zip (`ASFSamPlugin-<version>-ASF-<ASF version>.zip`, built for that ASF version) or build it yourself (see [Building from Source](#️-building-from-source)).
 The zip holds the plugin's files at its root (`dist\ASFSamPlugin\` holds the same files):
 
 ```
@@ -138,7 +138,7 @@ Send `samhelp` to a bot, or enter it on ASF-ui's **Commands** page. It lists the
 ### Check 4: Version
 
 The footer of the SAM page shows `SAM for ASF <version>` and where schedules are stored. A red warning means the
-DLL and `www\` come from different packages (see [Troubleshooting](#troubleshooting)).
+DLL and `www\` come from different packages (see [Troubleshooting](#-troubleshooting)).
 
 ### Check 5: Live Test
 
@@ -287,4 +287,4 @@ If you encounter issues not covered here:
 
 ---
 
-**Last Updated:** November 2026
+**Last Updated:** December 2026
