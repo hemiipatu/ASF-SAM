@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Clean Release build + trim check, then a ready-to-copy dist/ASFSamPlugin folder and
 # dist/ASFSamPlugin-<version>-ASF-<asfVersion>.zip
-# Usage: tools/package.sh [asfVersion] [variant]   (defaults: the ASF submodule's tag; win-x64)
+# Usage: tools/package.sh [asfVersion] [variant]   (defaults: the ASF submodule's version; win-x64)
 # The zip holds the folder's contents at its root: ASF extracts a plugin update straight into the plugin's own folder.
 # Its name carries the ASF version it was built for: the plugin only updates itself to a release built for the running ASF.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-ASF_VERSION="${1:-$(git -C ArchiSteamFarm describe --tags --exact-match 2>/dev/null || true)}"
+# The submodule's tag, or (in a shallow checkout without tags, as in CI) the <Version> in ASF's own Directory.Build.props
+ASF_VERSION="${1:-$(git -C ArchiSteamFarm describe --tags --exact-match 2>/dev/null || sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' ArchiSteamFarm/Directory.Build.props | head -n 1)}"
 if ! [[ "$ASF_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 	echo "Need an ASF release version (A.B.C.D), got '$ASF_VERSION': check out a release tag in ArchiSteamFarm/ or pass one" >&2
 	exit 1
