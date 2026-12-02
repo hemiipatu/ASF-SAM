@@ -1,7 +1,7 @@
 # SAM page design: ASF-ui reference
 
 The SAM page (`ASFSamPlugin/www`) is styled as an ASF-ui page. It was built against the ASF-ui bundled with
-**ASF 6.3.11.7** (`www/scripts/main.1b07088.bundle.js`). ASF-ui ships its CSS inside its JavaScript bundle,
+**ASF 7.0.0.11** (`www/scripts/main.519d66c.bundle.js`; its colour tokens and the component rules copied here are unchanged from ASF 6.3.11.7). ASF-ui ships its CSS inside its JavaScript bundle,
 so there is no stylesheet to link. Instead, `style.css` part 1 holds a verbatim copy of the ASF-ui rules
 listed below, and `icons.js` holds the Font Awesome icons ASF-ui bundles. After an ASF update, compare these
 with the new bundle (`grep -o '\.container{[^}]*}' main.*.bundle.js` etc.).

@@ -26,7 +26,7 @@ namespace ASFSamPlugin;
 ///     samlock [bots] &lt;appID&gt; &lt;apiName[,apiName...]|all&gt;
 /// </summary>
 [Export(typeof(IPlugin))]
-internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, IGitHubPluginUpdates, IWebInterface {
+internal sealed partial class SamPlugin : IBot, IBotCommand, IBotSteamClient, IGitHubPluginUpdates, IWebInterface {
 	private static readonly ConcurrentDictionary<Bot, UserStatsHandler> Handlers = new();
 
 	[JsonInclude]
@@ -42,7 +42,7 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 	[JsonInclude]
 	public Version Version => typeof(SamPlugin).Assembly.GetName().Version ?? throw new InvalidOperationException(nameof(Version));
 
-	public Task OnLoaded() {
+	public Task OnLoaded(CancellationToken cancellationToken = default) {
 		string? pluginDirectory = Path.GetDirectoryName(typeof(SamPlugin).Assembly.Location);
 
 		if (!string.IsNullOrEmpty(pluginDirectory)) {
@@ -59,11 +59,11 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotInit(Bot bot) => Task.CompletedTask;
+	public Task OnBotInit(Bot bot, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
 	internal static bool TryGetHandler(Bot bot, [NotNullWhen(true)] out UserStatsHandler? handler) => Handlers.TryGetValue(bot, out handler);
 
-	public Task OnBotDestroy(Bot bot) {
+	public Task OnBotDestroy(Bot bot, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		Handlers.TryRemove(bot, out _);
@@ -71,9 +71,9 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotSteamCallbacksInit(Bot bot, CallbackManager callbackManager) => Task.CompletedTask;
+	public Task OnBotSteamCallbacksInit(Bot bot, CallbackManager callbackManager, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-	public Task<IReadOnlyCollection<ClientMsgHandler>?> OnBotSteamHandlersInit(Bot bot) {
+	public Task<IReadOnlyCollection<ClientMsgHandler>?> OnBotSteamHandlersInit(Bot bot, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		UserStatsHandler handler = new();
@@ -82,7 +82,7 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 		return Task.FromResult<IReadOnlyCollection<ClientMsgHandler>?>([handler]);
 	}
 
-	public async Task<string?> OnBotCommand(Bot bot, EAccess access, string message, string[] args, ulong steamID = 0) {
+	public async Task<string?> OnBotCommand(Bot bot, EBotUserAccess access, string message, string[] args, ulong steamID = 0, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 		ArgumentNullException.ThrowIfNull(args);
 
@@ -96,7 +96,7 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 		}
 	}
 
-	private async Task<string?> HandleCommand(Bot bot, EAccess access, string[] args, ulong steamID) {
+	private async Task<string?> HandleCommand(Bot bot, EBotUserAccess access, string[] args, ulong steamID) {
 
 		if (args.Length == 0) {
 			return null;
@@ -116,7 +116,7 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 		}
 
 		if (command == "SAMSCHEDULE") {
-			if (access < EAccess.Master) {
+			if (access < EBotUserAccess.Master) {
 				return null;
 			}
 
@@ -186,7 +186,7 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 		HashSet<Bot>? bots = Bot.GetBots(botNames);
 
 		if ((bots == null) || (bots.Count == 0)) {
-			return access >= EAccess.Owner ? Commands.FormatStaticResponse($"Couldn't find any bot named {botNames}.") : null;
+			return access >= EBotUserAccess.Owner ? Commands.FormatStaticResponse($"Couldn't find any bot named {botNames}.") : null;
 		}
 
 		IList<string?> results = await Utilities.InParallel(bots.Select(target => Execute(target, Commands.GetProxyAccess(target, access, steamID), appID, command, selection))).ConfigureAwait(false);
@@ -214,9 +214,9 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 		return result;
 	}
 
-	private static async Task<string?> Execute(Bot bot, EAccess access, uint appID, string command, string? selection) {
+	private static async Task<string?> Execute(Bot bot, EBotUserAccess access, uint appID, string command, string? selection) {
 		// Changing account data is a Master-level action, same as ASF's own account-modifying commands
-		if (access < EAccess.Master) {
+		if (access < EBotUserAccess.Master) {
 			bot.ArchiLogger.LogGenericDebug($"SamPlugin: {command} ignored, access {access} is below Master");
 
 			return null;

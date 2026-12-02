@@ -1,8 +1,8 @@
 <Project>
 	<PropertyGroup>
-		<Version>0.7.2.1</Version>
-		<!-- Must match the ASF release the plugin is loaded into (ASF 6.3.11.7 runs on .NET 10) -->
-		<TargetFramework>net10.0</TargetFramework>
+		<Version>0.8.0.0</Version>
+		<!-- Must match the ASF release the plugin is loaded into (ASF 7.0.0.11 runs on .NET 11; the asf-v6 branch builds for ASF 6 on .NET 10) -->
+		<TargetFramework>net11.0</TargetFramework>
 		<LangVersion>preview</LangVersion>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>disable</ImplicitUsings>

@@ -77,7 +77,7 @@ internal static class StatsSchema {
 				}
 			}
 
-			int statPermission = stat["permission"].AsInteger();
+			int statPermission = ReadInt(stat["permission"]);
 
 			if (type is (int) StatKind.Integer or (int) StatKind.Float or (int) StatKind.AverageRate) {
 				string name = stat["name"].AsString() ?? "";
@@ -94,10 +94,10 @@ internal static class StatsSchema {
 						GetLocalized(stat["display"]["name"], name),
 						statID,
 						(StatKind) type,
-						isInteger ? stat["min"].AsInteger(int.MinValue) : stat["min"].AsFloat(float.MinValue),
-						isInteger ? stat["max"].AsInteger(int.MaxValue) : stat["max"].AsFloat(float.MaxValue),
-						isInteger ? stat["default"].AsInteger() : stat["default"].AsFloat(),
-						isInteger ? stat["maxchange"].AsInteger() : stat["maxchange"].AsFloat(),
+						isInteger ? ReadInt(stat["min"], int.MinValue) : ReadFloat(stat["min"], float.MinValue),
+						isInteger ? ReadInt(stat["max"], int.MaxValue) : ReadFloat(stat["max"], float.MaxValue),
+						isInteger ? ReadInt(stat["default"]) : ReadFloat(stat["default"]),
+						isInteger ? ReadInt(stat["maxchange"]) : ReadFloat(stat["maxchange"]),
 						stat["incrementonly"].AsBoolean(),
 						statPermission
 					)
@@ -117,7 +117,7 @@ internal static class StatsSchema {
 
 				foreach (KeyValue bit in bits.Children) {
 					if (!int.TryParse(bit.Name, NumberStyles.None, CultureInfo.InvariantCulture, out int bitIndex)) {
-						bitIndex = bit["bit"].AsInteger(-1);
+						bitIndex = ReadInt(bit["bit"], -1);
 					}
 
 					if (bitIndex is < 0 or > 31) {
@@ -141,7 +141,7 @@ internal static class StatsSchema {
 							display["icon_gray"].AsString() ?? "",
 							statID,
 							bitIndex,
-							bit["permission"].AsInteger() | statPermission,
+							ReadInt(bit["permission"]) | statPermission,
 							display["hidden"].AsBoolean()
 						)
 					);
@@ -191,8 +191,13 @@ internal static class StatsSchema {
 			}
 		}
 
-		return stat["type_int"].AsInteger();
+		return ReadInt(stat["type_int"]);
 	}
+
+	// KeyValue.AsInteger and AsFloat are dropped from ASF 7's trimmed SteamKit2, so parse the value the same way here.
+	private static int ReadInt(KeyValue node, int fallback = 0) => int.TryParse(node.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : fallback;
+
+	private static float ReadFloat(KeyValue node, float fallback = 0) => float.TryParse(node.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) ? value : fallback;
 
 	private static string GetLocalized(KeyValue node, string fallback) {
 		if (node == KeyValue.Invalid) {
