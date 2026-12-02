@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 using ArchiSteamFarm.Core;
 using ArchiSteamFarm.Plugins.Interfaces;
@@ -39,7 +40,7 @@ internal sealed class AsfUiMenu : IWebInterface {
 
 	private static string PluginDirectory => Path.GetDirectoryName(typeof(AsfUiMenu).Assembly.Location) ?? "";
 
-	public Task OnLoaded() {
+	public Task OnLoaded(CancellationToken cancellationToken = default) {
 		try {
 			Generate();
 		} catch (Exception e) {

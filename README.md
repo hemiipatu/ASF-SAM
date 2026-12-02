@@ -6,8 +6,8 @@
 ![GitHub closed issues](https://img.shields.io/github/issues-closed/hemiipatu/asf-sam?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/hemiipatu/asf-sam/ci.yml?branch=master&label=ci&style=for-the-badge)](https://github.com/hemiipatu/ASF-SAM/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/hemiipatu/asf-sam?style=for-the-badge)](https://github.com/hemiipatu/ASF-SAM/releases/latest)
-![ASF 6.3.11.7](https://img.shields.io/badge/asf-6.3.11.7-367fa9.svg?style=for-the-badge)
-![.NET 10](https://img.shields.io/badge/.net-10-512bd4.svg?style=for-the-badge)
+![ASF 7.0.0.11](https://img.shields.io/badge/asf-7.0.0.11-367fa9.svg?style=for-the-badge)
+![.NET 11](https://img.shields.io/badge/.net-11-512bd4.svg?style=for-the-badge)
 [![License: zlib](https://img.shields.io/badge/license-zlib-blue.svg?style=for-the-badge)](LICENSE.txt)
 [![Maintenance](https://img.shields.io/badge/maintained%3f-yes-green.svg?style=for-the-badge)](https://github.com/hemiipatu/ASF-SAM/graphs/commit-activity)
 
@@ -28,16 +28,25 @@ looks and behaves like the rest of ASF-ui.
 
 ## ⚙️ Requirements
 
+### Which version do I need?
+
+Each release is built for one exact ASF version, named in the zip (`ASFSamPlugin-<version>-ASF-<ASF version>.zip`). ASF's plugin updater picks the right one by itself, including when ASF updates from 6 to 7.
+
+| Your ASF | ASF-SAM | Branch |
+| :--- | :--- | :--- |
+| 7.x | 0.8 and later ([latest release](https://github.com/hemiipatu/ASF-SAM/releases/latest)) | `master` |
+| 6.3.11.7 | 0.7.x ([releases](https://github.com/hemiipatu/ASF-SAM/releases?q=v0.7&expanded=true)) | `asf-v6` (fixes only) |
+
 ### ArchiSteamFarm
 
-- **ASF 6.3.11.7**, the Windows build (`ASF-win-x64`) or the generic build. The plugin is built for this exact version
+- **ASF 7.0.0.11**, the Windows build (`ASF-win-x64`) or the generic build. The plugin is built for this exact version (for ASF 6.3.11.7, use 0.7.x: see [Which version do I need?](#which-version-do-i-need))
 - **ASF's IPC enabled** (the default, on port 1242) for the web page
 - **Bots logged in to Steam** that own the games you want to change
 - **A writable plugin folder** for schedules and the menu link (or `%LOCALAPPDATA%` is used instead)
 
 ### Building from source
 
-- **.NET SDK 11** (builds the .NET 10 plugin) on Windows, Linux or WSL
+- **.NET SDK 11** on Windows, Linux or WSL
 - **git** (ASF is a submodule), **python3** and **curl** (trim check and packaging)
 - On WSL/Linux: **ICU** (`sudo apt install libicu78` on Ubuntu 26.04), otherwise `dotnet` exits at start
 
@@ -62,7 +71,7 @@ looks and behaves like the rest of ASF-ui.
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 0.7.2.1 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 0.8.0.0 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -315,7 +324,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 - CI checks the JavaScript syntax, builds the plugin from clean, runs the trim check against ASF's `win-x64` release, checks the package holds exactly the expected files, and uploads it.
 - CodeQL scans the C# code, the JavaScript and the GitHub Actions workflows on pushes, pull requests, and weekly. Alerts appear in the repository's Security tab; code scanning must be enabled for the repository, and CodeQL default setup disabled when using this advanced workflow.
 - A weekly health check confirms the services the plugin uses (Steam Community, Steam Hunters, Steam's CDN, Google Fonts, ASF's releases) are reachable, and opens an issue when one fails.
-- Each push to `master` that changes the plugin with a new `<Version>` builds a versioned release with the plugin zip and its SHA-256 checksum.
+- Each push to `master` (or the `asf-v6` maintenance branch) that changes the plugin with a new `<Version>` builds a versioned release with the plugin zip and its SHA-256 checksum. Only `master` releases are marked as latest.
 - Dependabot keeps the GitHub Actions up to date.
 
 ## 🛠️ Building
@@ -325,22 +334,22 @@ git submodule update --init
 tools/package.sh
 ```
 
-`tools/package.sh` does a clean Release build, runs the trim check against ASF's `win-x64` release and writes `dist\ASFSamPlugin\` plus `dist\ASFSamPlugin-<version>-ASF-<ASF version>.zip`. The ASF submodule is pinned to the `6.3.11.7` tag; to target another ASF release, check out its tag in `ArchiSteamFarm\`, match its `TargetFramework` and run the script again.
+`tools/package.sh` does a clean Release build, runs the trim check against ASF's `win-x64` release and writes `dist\ASFSamPlugin\` plus `dist\ASFSamPlugin-<version>-ASF-<ASF version>.zip`. The ASF submodule is pinned to the `7.0.0.11` tag (the `asf-v6` branch pins `6.3.11.7`); to target another ASF release, check out its tag in `ArchiSteamFarm\`, match its `TargetFramework` and run the script again.
 
 ## 📚 File Reference
 
 | File | Purpose | Platform |
 |------|---------|----------|
-| `ASFSamPlugin/ASFSamPlugin.csproj` | Plugin project | .NET 10 |
-| `ASFSamPlugin/SamPlugin.cs` | Plugin entry, commands, handler registration | .NET 10 |
-| `ASFSamPlugin/UserStatsHandler.cs` | Steam stats read/write | .NET 10 |
-| `ASFSamPlugin/StatsSchema.cs` | Schema parser | .NET 10 |
-| `ASFSamPlugin/Api/SamController.cs` | `/Api/SAM` endpoints | .NET 10 |
-| `ASFSamPlugin/SteamTimings.cs` | Timings of the Steam calls behind a request | .NET 10 |
-| `ASFSamPlugin/Scheduling/` | Schedule model, builder and runner | .NET 10 |
-| `ASFSamPlugin/AsfUiMenu.cs` | SAM entry in ASF-ui's menu | .NET 10 |
+| `ASFSamPlugin/ASFSamPlugin.csproj` | Plugin project | .NET 11 |
+| `ASFSamPlugin/SamPlugin.cs` | Plugin entry, commands, handler registration | .NET 11 |
+| `ASFSamPlugin/UserStatsHandler.cs` | Steam stats read/write | .NET 11 |
+| `ASFSamPlugin/StatsSchema.cs` | Schema parser | .NET 11 |
+| `ASFSamPlugin/Api/SamController.cs` | `/Api/SAM` endpoints | .NET 11 |
+| `ASFSamPlugin/SteamTimings.cs` | Timings of the Steam calls behind a request | .NET 11 |
+| `ASFSamPlugin/Scheduling/` | Schedule model, builder and runner | .NET 11 |
+| `ASFSamPlugin/AsfUiMenu.cs` | SAM entry in ASF-ui's menu | .NET 11 |
 | `ASFSamPlugin/www/` | The SAM page and ASF-ui integration scripts | Browser |
-| `ArchiSteamFarm/` | ASF source (submodule, tag 6.3.11.7) | .NET 10 |
+| `ArchiSteamFarm/` | ASF source (submodule, tag 7.0.0.11) | .NET 11 |
 | `Directory.Build.props` | Version and shared build settings | All |
 | `Directory.Packages.props` | Package versions (from ASF) | All |
 | `tools/package.sh` | Build, trim check and package | Linux / WSL |

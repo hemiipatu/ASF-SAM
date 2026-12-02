@@ -1,6 +1,6 @@
 /*
  * SAM for ASF: styled as an ASF-ui page.
- * Part 1 is copied from ASF-ui's compiled CSS (ASF 6.3.11.7, main bundle) so the page looks the same both
+ * Part 1 is copied from ASF-ui's compiled CSS (ASF 7.0.0.11, main bundle) so the page looks the same both
  * inside ASF-ui and on its own. Part 2 is SAM's own layout, built only from ASF-ui's tokens.
  * See docs/design.md for the list of ASF-ui classes and tokens this relies on.
  *

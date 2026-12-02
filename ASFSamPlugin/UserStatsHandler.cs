@@ -42,13 +42,13 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 		switch (packetMsg.MsgType) {
 			case EMsg.ClientGetUserStatsResponse: {
-				ClientMsgProtobuf<CMsgClientGetUserStatsResponse> response = new(packetMsg);
+				ClientMsgProtobuf<CMsgClientGetUserStatsResponse> response = new(packetMsg, SteamKitProtobuf.Model);
 				Complete(PendingGets, packetMsg.TargetJobID, response.Body.game_id, response.Body);
 
 				break;
 			}
 			case EMsg.ClientStoreUserStatsResponse: {
-				ClientMsgProtobuf<CMsgClientStoreUserStatsResponse> response = new(packetMsg);
+				ClientMsgProtobuf<CMsgClientStoreUserStatsResponse> response = new(packetMsg, SteamKitProtobuf.Model);
 				Complete(PendingStores, packetMsg.TargetJobID, response.Body.game_id, response.Body);
 
 				break;
@@ -82,11 +82,11 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		uint[][] batches = appIDs.Chunk(ProgressBatchSize).ToArray();
 		Stopwatch allTime = Stopwatch.StartNew();
 
-		List<GameProgress>?[] results = await LimitedParallel.RunAsync(batches, ProgressParallelism, batch => GetProgressBatch(player, steamID, batch, timings)).ConfigureAwait(false);
+		List<GameProgress>?[] results = await LimitedParallel.RunAsync(batches, ProgressParallelism, batch => GetProgressBatch(unified, player, steamID, batch, timings)).ConfigureAwait(false);
 
 		// A batch that failed in the burst (Steam can throttle) gets one more try on its own
 		for (int i = 0; i < batches.Length; i++) {
-			results[i] ??= await GetProgressBatch(player, steamID, batches[i], timings).ConfigureAwait(false);
+			results[i] ??= await GetProgressBatch(unified, player, steamID, batches[i], timings).ConfigureAwait(false);
 		}
 
 		timings?.Add("progress", allTime.Elapsed, $"{batches.Length.ToString(CultureInfo.InvariantCulture)} batches, up to {ProgressParallelism.ToString(CultureInfo.InvariantCulture)} at a time");
@@ -108,7 +108,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 	}
 
 	/// <summary>One Player.GetAchievementsProgress call. Null when Steam didn't answer or refused.</summary>
-	private static async Task<List<GameProgress>?> GetProgressBatch(Player player, ulong steamID, uint[] batch, SteamTimings? timings) {
+	private static async Task<List<GameProgress>?> GetProgressBatch(SteamUnifiedMessages unified, Player player, ulong steamID, uint[] batch, SteamTimings? timings) {
 		CPlayer_GetAchievementsProgress_Request request = new() { steamid = steamID, language = "english" };
 		request.appids.AddRange(batch);
 
@@ -116,7 +116,9 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		Stopwatch batchTime = Stopwatch.StartNew();
 
 		try {
-			response = await player.GetAchievementsProgress(request).ToLongRunningTask().ConfigureAwait(false);
+			// Through SendMessage: ASF's trimmed build drops the generated Player.GetAchievementsProgress, but keeps this and
+			// the response dispatch of the Player service created above, which has to stay registered
+			response = await unified.SendMessage<CPlayer_GetAchievementsProgress_Request, CPlayer_GetAchievementsProgress_Response>("Player.GetAchievementsProgress#1", request, player.Model).ToLongRunningTask().ConfigureAwait(false);
 		} catch (Exception e) {
 			ASF.ArchiLogger.LogGenericWarningException(e);
 
@@ -161,7 +163,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 			return (null, "bot is not connected");
 		}
 
-		ClientMsgProtobuf<CMsgClientGetUserStats> request = new(EMsg.ClientGetUserStats) {
+		ClientMsgProtobuf<CMsgClientGetUserStats> request = new(EMsg.ClientGetUserStats, SteamKitProtobuf.Model) {
 			SourceJobID = Client.GetNextJobID(),
 			Body = {
 				game_id = appID,
@@ -463,7 +465,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 		ulong botSteamID = Client.SteamID.ConvertToUInt64();
 
-		ClientMsgProtobuf<CMsgClientStoreUserStats2> request = new(EMsg.ClientStoreUserStats2) {
+		ClientMsgProtobuf<CMsgClientStoreUserStats2> request = new(EMsg.ClientStoreUserStats2, SteamKitProtobuf.Model) {
 			SourceJobID = Client.GetNextJobID(),
 			Body = {
 				game_id = stats.AppID,

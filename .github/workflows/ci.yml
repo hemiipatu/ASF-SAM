@@ -2,9 +2,9 @@ name: CI Code Quality Check
 
 on:
   pull_request:
-    branches: [ master ]
+    branches: [ master, asf-v6 ]
   push:
-    branches: [ master ]
+    branches: [ master, asf-v6 ]
 
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
-          # SDK 11 builds the net10.0 plugin and runs tools/TrimCheck (net11.0)
+          # SDK 11 builds the plugin (net11.0 on master, net10.0 on asf-v6) and runs tools/TrimCheck (net11.0)
           dotnet-version: '11.0.x'
 
       - name: Check JavaScript Syntax

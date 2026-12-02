@@ -33,7 +33,7 @@ jobs:
               ('Game header images', 'https://cdn.cloudflare.steamstatic.com/steam/apps/440/header.jpg', None),
               ('Achievement icons', 'https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/', None),
               ('Web font (Google Fonts)', 'https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600', 'Source Sans Pro'),
-              ('ASF release for the trim check', 'https://github.com/JustArchiNET/ArchiSteamFarm/releases/download/6.3.11.7/ASF-win-x64.zip', None),
+              ('ASF release for the trim check', 'https://github.com/JustArchiNET/ArchiSteamFarm/releases/download/7.0.0.11/ASF-win-x64.zip', None),
           ]
 
           headers = {'User-Agent': 'Mozilla/5.0 (ASFSAMHealthCheck/1.0)'}

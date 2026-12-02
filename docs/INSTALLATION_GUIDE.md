@@ -20,7 +20,7 @@ A step-by-step guide to install, verify, update and troubleshoot the ASF-SAM plu
 
 ### Prerequisites Checklist
 
-- [ ] **ArchiSteamFarm 6.3.11.7**: the Windows build (`ASF-win-x64`) or the generic build. The plugin must match this exact version
+- [ ] **ArchiSteamFarm 7.0.0.11**: the Windows build (`ASF-win-x64`) or the generic build. The plugin must match this exact version (ASF 6.3.11.7 needs ASF-SAM 0.7.x)
 - [ ] **ASF's IPC enabled** (on by default, port `1242`) to use the web page
 - [ ] **An IPC password** (optional): if one is set, the SAM page uses the one ASF-ui already saved in your browser
 - [ ] **At least one bot** logged in to Steam that owns the games you want to change
@@ -91,7 +91,7 @@ Start ASF as usual, for example:
 
 ### Requirements
 
-- **.NET SDK 11** (builds the .NET 10 plugin), on Windows, Linux or WSL
+- **.NET SDK 11**, on Windows, Linux or WSL
 - **git**, **python3** and **curl**
 - **ICU** on Linux/WSL, for example on Ubuntu 26.04:
   ```bash
@@ -122,7 +122,7 @@ The output must end with `OK: every referenced type and member exists.`
 ASF's log at start shows:
 
 ```
-SamPlugin 0.7.2.1 loaded. Commands: samhelp, samlist, samunlock, samlock, samschedule. Web page: /SAM
+SamPlugin 0.8.0.0 loaded. Commands: samhelp, samlist, samunlock, samlock, samschedule. Web page: /SAM
 SamPlugin: schedules are stored in ...\plugins\ASFSamPlugin\schedules
 SamPlugin: added a SAM link to ASF-ui's menu (...\plugins\ASFSamPlugin\asf-ui\index.html).
 ```

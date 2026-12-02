@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using ArchiSteamFarm.Core;
 using ArchiSteamFarm.Plugins.Interfaces;
@@ -28,13 +29,13 @@ internal sealed partial class SamPlugin {
 	///     implementation expects the tag to be a bare version. So pick the release ourselves: the newest v&lt;version&gt; release that has a zip built
 	///     for the ASF version being run (or being updated to), since ASF's trimmed build only loads a plugin built for it.
 	/// </summary>
-	async Task<Uri?> IPluginUpdates.GetTargetReleaseURL(Version asfVersion, string asfVariant, bool asfUpdate, GlobalConfig.EUpdateChannel updateChannel, bool forced) {
+	async Task<Uri?> IPluginUpdates.GetTargetReleaseURL(Version asfVersion, string asfVariant, bool asfUpdate, EUpdateChannel updateChannel, bool forced, CancellationToken cancellationToken) {
 		ArgumentNullException.ThrowIfNull(asfVersion);
 		ArgumentException.ThrowIfNullOrEmpty(asfVariant);
 
-		bool stable = updateChannel != GlobalConfig.EUpdateChannel.PreRelease;
+		bool stable = updateChannel != EUpdateChannel.PreRelease;
 
-		ImmutableList<ReleaseResponse>? releases = await GitHubService.GetReleases(RepositoryName, 20).ConfigureAwait(false);
+		ImmutableList<ReleaseResponse>? releases = await GitHubService.GetReleases(RepositoryName, 20, cancellationToken).ConfigureAwait(false);
 
 		if (releases == null) {
 			ASF.ArchiLogger.LogGenericWarning($"{Name}: couldn't read the releases of {RepositoryName}");
@@ -98,7 +99,7 @@ internal sealed partial class SamPlugin {
 	///     ASF moves everything in the plugin folder to "_old" before copying the new files in, and deletes "_old" at the next
 	///     start. Schedules live in the plugin folder, so copy them back before ASF restarts.
 	/// </summary>
-	public Task OnPluginUpdateFinished() {
+	public Task OnPluginUpdateFinished(CancellationToken cancellationToken = default) {
 		string? pluginDirectory = Path.GetDirectoryName(typeof(SamPlugin).Assembly.Location);
 
 		if (string.IsNullOrEmpty(pluginDirectory)) {
@@ -146,6 +147,7 @@ internal sealed partial class SamPlugin {
 			return false;
 		}
 
-		return Version.TryParse(tag.AsSpan(1), out version);
+		// The string overload: ASF's trimmed build drops the span one
+		return Version.TryParse(tag[1..], out version);
 	}
 }
