@@ -32,12 +32,13 @@ looks and behaves like the rest of ASF-ui.
 
 Each release has one zip per ASF version: `ASFSamPlugin-<version>-ASF-<ASF version>.zip`. Take the one whose name ends
 in your ASF version. The first number of the zip's version is the ASF major version it's built for (7.x.x.x for ASF 7,
-6.x.x.x for ASF 6), and it only goes up when that zip changes; the release's own number goes up on every release. ASF's
-plugin updater picks the right zip by itself, including when ASF updates from 6 to 7.
+6.x.x.x for ASF 6), and it only goes up when that zip changes; the release's own number (`v0.8.0.<n>`) goes up on every
+release. ASF's plugin updater picks the right zip by itself, including when ASF updates from 6 to 7, and skips a zip
+whose version you already have.
 
 | Your ASF | Zip | Built from |
 | :--- | :--- | :--- |
-| 7.x | `ASFSamPlugin-7.x.x.x-ASF-<your ASF>.zip` (0.8.0.0 before) | `master` |
+| 7.0.0.11 | `ASFSamPlugin-7.x.x.x-ASF-7.0.0.11.zip` (0.8.0.0 before) | `master` |
 | 6.3.11.7 | `ASFSamPlugin-6.x.x.x-ASF-6.3.11.7.zip` (0.7.x before) | `asf-v6` (fixes only) |
 
 Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/latest).
@@ -80,9 +81,10 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
-> 🔄 **Updates:** ASF can now update the plugin from this repository's releases. Run `updateplugins stable ASFSamPlugin`,
-> or add `"PluginsUpdateList": ["ASFSamPlugin"]` to `ASF.json` to update it automatically with ASF. Your schedules are kept,
-> and it only installs a release built for the ASF version you run.
+> 🔄 **Updates:** ASF updates the plugin from this repository's releases. Run `updateplugins stable ASFSamPlugin`, or add
+> `ASFSamPlugin` to **PluginsUpdateList** (ASF-ui's **ASF Config**, **Plugins** section, or `ASF.json`) to update it
+> automatically with ASF. Your schedules are kept, and it only installs a zip built for the ASF version you run. Coming
+> from 0.7.x or 0.8.0.0? Update by hand once (see the [Installation Guide](docs/INSTALLATION_GUIDE.md#-updating)).
 
 ### Usage
 
@@ -329,7 +331,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 - CI checks the JavaScript syntax, builds the plugin from clean, runs the trim check against ASF's `win-x64` release, checks the package holds exactly the expected files, and uploads it.
 - CodeQL scans the C# code, the JavaScript and the GitHub Actions workflows on pushes, pull requests, and weekly. Alerts appear in the repository's Security tab; code scanning must be enabled for the repository, and CodeQL default setup disabled when using this advanced workflow.
 - A weekly health check confirms the services the plugin uses (Steam Community, Steam Hunters, Steam's CDN, Google Fonts, ASF's releases) are reachable, and opens an issue when one fails.
-- Each push to `master` or `asf-v6` that changes the plugin with a new `<Version>` builds one release with a zip for each ASF version (both branches) and their SHA-256 checksums.
+- Each push to `master` or `asf-v6` that changes the plugin with a new `<Version>` builds one release with a zip for each ASF version (both branches) and their SHA-256 checksums; a line of its own reading `[skip release]` in the commit message holds it (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Dependabot keeps the GitHub Actions up to date.
 
 ## 🛠️ Building
@@ -366,14 +368,15 @@ tools/package.sh
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | Form for reporting bugs | All |
 | `.github/ISSUE_TEMPLATE/feature_request.yml` | Form for feature requests and build issues | All |
+| `.github/pull_request_template.md` | Pull request checklist | All |
 | `.github/workflows/ci.yml` | Build, trim check, JavaScript check and package check | Linux |
 | `.github/workflows/codeql.yml` | CodeQL security analysis (C#, JavaScript, Actions) | Linux |
-| `.github/workflows/release.yml` | Versioned releases with the plugin zip | Linux |
+| `.github/workflows/release.yml` | One release per build, with a zip for each ASF version | Linux |
 | `.github/workflows/issue_triage.yml` | Labels and acknowledges new bug reports | All |
 | `.github/workflows/source_health.yml` | Weekly check of the services ASF-SAM depends on | All |
 | `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
 | `dist/` | Package output (not in git) | All |
-| `CONTRIBUTING.md` | Commit message format and build steps | All |
+| `CONTRIBUTING.md` | Commit message, branch and release conventions | All |
 | `SECURITY.md` | How to report a vulnerability privately | All |
 | `.editorconfig` | Line endings, indentation and encoding for editors | All |
 | `LICENSE.txt` | zlib License | All |
