@@ -59,8 +59,9 @@ changes on either of them:
   both zips are already in a release.
 - **Notes:** one section per ASF line, from these commit types since that line's previous release (the
   `asf7-<version>` and `asf6-<version>` tags the workflow adds).
-- **Holding a release:** put `[skip release]` in the merge commit's message (for example in the squash body) to wait
-  until the other branch's change is merged too; that merge then releases both.
+- **Holding a release:** put `[skip release]` on a line of its own in the merge commit's message (for example in the
+  squash body) to wait until the other branch's change is merged too; that merge then releases both. A message that
+  only mentions it within a sentence doesn't hold anything. If a release was held by mistake, run the workflow by hand.
 - **Trying it:** run the workflow by hand with **dry run** ticked (and the branches to build) to get both zips and the
   notes as a workflow artifact without publishing.
 
