@@ -266,6 +266,12 @@ body {
 .app--dark-mode .sam-ghost { border-color: var(--color-text-dark); }
 .app--dark-mode .sam-ghost--confirm { border-color: var(--color-theme-light); color: var(--color-theme-light); }
 .sam-segmented .chip:focus-visible, .sam-ghost:focus-visible { outline: 2px solid var(--color-theme); outline-offset: -2px; }
+/* Back: a square outlined button that fills with the theme colour, like Unlock, when pointed at, pressed or
+   reached with the keyboard (a white ring then marks keyboard focus on the fill) */
+.sam-back { justify-content: center; width: 2.2em; padding: 0; flex: none; }
+.sam-back:focus-visible, .sam-back:active { background: var(--color-theme); border-color: var(--color-theme); color: #fff; }
+.sam-back:focus-visible { outline-color: #fff; }
+@media (prefers-reduced-motion: reduce) { .sam-back { transition: none; } }
 
 /* On/off toolbar button (Hide completed): outlined when off, filled with the theme colour when on.
    Same height as the search box and sort dropdown next to it. */
