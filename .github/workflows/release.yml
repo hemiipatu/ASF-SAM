@@ -2,8 +2,10 @@ name: Build and Create Release
 
 on:
   push:
+    # master builds for the current ASF major version; asf-v6 is the maintenance branch for ASF 6 (0.7.x)
     branches:
       - master
+      - asf-v6
     paths:
       - 'ASFSamPlugin/**'
       - 'Directory.Build.props'
@@ -67,8 +69,9 @@ jobs:
           HASH=$(sha256sum "$ZIP" | cut -d' ' -f1)
           echo "$HASH  $ZIP_NAME" > dist/sha256sums.txt
 
-          # Changes since the previous release tag, grouped by Conventional Commit type
-          PREVIOUS=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+          # Changes since the previous release tag on this branch, grouped by Conventional Commit type. Taken from the
+          # branch's own history, so a release on asf-v6 doesn't count from a newer master tag (or the other way round).
+          PREVIOUS=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)
           RANGE=${PREVIOUS:+$PREVIOUS..}HEAD
           section() {
             local title="$1" pattern="$2" lines
@@ -110,7 +113,9 @@ jobs:
           # with immutable releases (a published immutable release can't take files). Each version
           # is released once, so there's never an existing release to update.
           immutableCreate: true
-          # Marked as GitHub's latest release, so /releases/latest always leads here. There is no
-          # separate "latest" tag release: the plugin's updater only reads v<version> releases.
-          makeLatest: true
+          # Releases from master are marked as GitHub's latest release, so /releases/latest always leads to
+          # the current ASF line; asf-v6 maintenance releases are not. There is no separate "latest" tag
+          # release: the plugin's updater reads every v<version> release and picks the zip built for the
+          # ASF version it runs on.
+          makeLatest: ${{ github.ref_name == 'master' }}
           token: ${{ secrets.GITHUB_TOKEN }}

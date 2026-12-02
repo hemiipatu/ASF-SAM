@@ -35,9 +35,19 @@ Run `tools/package.sh`: it does a clean Release build, the trim check against AS
 produces `dist/`. Bump `<Version>` in `Directory.Build.props` together with `PAGE_VERSION` in `www/app.js` and
 the `?v=` asset versions in `www/index.html` (the build fails if they disagree).
 
+## Branches
+
+| Branch | Builds for | Versions | Use |
+| :--- | :--- | :--- | :--- |
+| `master` | The current ASF major version (ASF 7) | 0.8 and later | All new work |
+| `asf-v6` | ASF 6.3.11.7 | 0.7.x | Fixes ASF 6 users need, nothing else |
+
+Make every change on `master` first. If ASF 6 users need it too, cherry-pick the squash commit onto a branch from
+`asf-v6` and open a pull request against `asf-v6`. Each branch keeps its own ASF submodule, target framework and
+version series, so never merge one branch into the other.
+
 ## Releases
 
-Releases are made by `.github/workflows/release.yml` when the plugin changes on `master` and `<Version>` has no
-`v<version>` tag yet; the release notes are grouped from these commit types since the previous tag.
-
-The repository is local only for now; there is no remote.
+Releases are made by `.github/workflows/release.yml` when the plugin changes on `master` or `asf-v6` and `<Version>`
+has no `v<version>` tag yet; the release notes are grouped from these commit types since the branch's previous tag.
+Only releases from `master` are marked as GitHub's latest release.

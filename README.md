@@ -28,6 +28,15 @@ looks and behaves like the rest of ASF-ui.
 
 ## ⚙️ Requirements
 
+### Which version do I need?
+
+Each release is built for one exact ASF version, named in the zip (`ASFSamPlugin-<version>-ASF-<ASF version>.zip`). ASF's plugin updater picks the right one by itself, including when ASF updates from 6 to 7.
+
+| Your ASF | ASF-SAM | Branch |
+| :--- | :--- | :--- |
+| 7.x | 0.8 and later ([latest release](https://github.com/hemiipatu/ASF-SAM/releases/latest)) | `master` |
+| 6.3.11.7 | 0.7.x ([releases](https://github.com/hemiipatu/ASF-SAM/releases?q=v0.7&expanded=true)) | `asf-v6` (fixes only) |
+
 ### ArchiSteamFarm
 
 - **ASF 6.3.11.7**, the Windows build (`ASF-win-x64`) or the generic build. The plugin is built for this exact version
