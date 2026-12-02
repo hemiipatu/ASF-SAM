@@ -127,6 +127,21 @@ public sealed class AchievementSchedule {
 	internal long RemainingTicks => IsComplete ? 0 : Math.Max(0, EffectiveWaitTicks(Position) - ElapsedTicks);
 }
 
+/// <summary>How one bot runs its schedules; stored in schedules/bots.settings.</summary>
+public sealed class BotScheduleSetting {
+	[JsonInclude]
+	public string BotName { get; set; } = "";
+
+	/// <summary>queue (one at a time), parallel (several at once) or ask (the page asks on each start).</summary>
+	[JsonInclude]
+	public string Mode { get; set; } = "";
+}
+
+public sealed class BotScheduleSettings {
+	[JsonInclude]
+	public List<BotScheduleSetting> Bots { get; set; } = new();
+}
+
 internal static class ScheduleTiming {
 	/// <summary>Sorts by source unlock time (then id) and stores each gap to the previous entry; the first entry waits 0.</summary>
 	internal static List<ScheduledAchievement> Order(List<ScheduledAchievement> entries) {

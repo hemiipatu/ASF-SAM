@@ -15,10 +15,11 @@ namespace ASFSamPlugin.Scheduling;
 ///     Runs schedules in the background. Like SAM, the wait only counts while a schedule is active and its bot is
 ///     online, so ASF restarts and disconnects pause the clock instead of firing a burst of catch-up unlocks.
 ///     State lives in plugins/ASFSamPlugin/schedules/&lt;bot&gt;_&lt;appid&gt;.json.
-///     Each bot runs one schedule at a time: starting another while one runs puts it in the bot's queue
+///     By default each bot runs one schedule at a time: starting another while one runs puts it in the bot's queue
 ///     (<see cref="AchievementSchedule.QueueOrder" />), and the queue moves on when the running schedule completes or is
 ///     deleted. Pausing the running schedule, or a Steam error, holds the queue. Schedules that were already running
-///     side by side before queues existed keep running.
+///     side by side before queues existed keep running. A bot can instead run several at once, or have the page ask on
+///     each start (<see cref="ModeQueue" />, <see cref="ModeParallel" />, <see cref="ModeAsk" />, in bots.settings).
 /// </summary>
 internal static class ScheduleManager {
 	private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
@@ -28,6 +29,20 @@ internal static class ScheduleManager {
 	private static readonly object Sync = new();
 	private static readonly Dictionary<string, AchievementSchedule> Schedules = new(StringComparer.OrdinalIgnoreCase);
 	private static readonly HashSet<string> Busy = new(StringComparer.OrdinalIgnoreCase);
+
+	/// <summary>One schedule at a time; others wait in the bot's queue (the default).</summary>
+	internal const string ModeQueue = "queue";
+
+	/// <summary>Every started schedule runs at once.</summary>
+	internal const string ModeParallel = "parallel";
+
+	/// <summary>The page asks on each start whether to queue or run alongside; without an answer it queues.</summary>
+	internal const string ModeAsk = "ask";
+
+	// Not *.json, so the schedule loader doesn't take it for a schedule
+	private const string SettingsFileName = "bots.settings";
+
+	private static readonly Dictionary<string, string> Modes = new(StringComparer.OrdinalIgnoreCase);
 
 	private static string? Directory;
 	private static Timer? TickTimer;
@@ -62,6 +77,24 @@ internal static class ScheduleManager {
 		}
 
 		ASF.ArchiLogger.LogGenericInfo($"SamPlugin: schedules are stored in {Directory}");
+
+		try {
+			string settingsPath = Path.Join(Directory, SettingsFileName);
+
+			if (File.Exists(settingsPath)) {
+				BotScheduleSettings? settings = File.ReadAllText(settingsPath).ToJsonObject<BotScheduleSettings>();
+
+				lock (Sync) {
+					foreach (BotScheduleSetting setting in settings?.Bots ?? []) {
+						if (!string.IsNullOrEmpty(setting.BotName) && IsMode(setting.Mode)) {
+							Modes[setting.BotName] = setting.Mode;
+						}
+					}
+				}
+			}
+		} catch (Exception e) {
+			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't load {SettingsFileName}, every bot runs one schedule at a time: {e.Message}");
+		}
 
 		foreach (string file in System.IO.Directory.GetFiles(Directory, "*.json")) {
 			try {
@@ -134,8 +167,52 @@ internal static class ScheduleManager {
 		}
 	}
 
-	/// <summary>Saves a new schedule, replacing any existing one for the same bot and game. start: run it, or queue it if the bot is busy.</summary>
-	internal static void Add(AchievementSchedule schedule, bool start) {
+	internal static bool IsMode(string? mode) => mode is ModeQueue or ModeParallel or ModeAsk;
+
+	/// <summary>How the bot runs its schedules: <see cref="ModeQueue" /> unless set otherwise.</summary>
+	internal static string GetMode(string botName) {
+		lock (Sync) {
+			return ModeOf(botName);
+		}
+	}
+
+	/// <summary>Sets how the bot runs its schedules. Switching to several at once starts its whole queue.</summary>
+	internal static string? SetMode(string botName, string mode) {
+		if (!IsMode(mode)) {
+			return "The mode must be queue, parallel or ask.";
+		}
+
+		if (Directory == null) {
+			return "Scheduling is disabled: " + StartError;
+		}
+
+		lock (Sync) {
+			if (mode == ModeQueue) {
+				Modes.Remove(botName);
+			} else {
+				Modes[botName] = mode;
+			}
+
+			SaveSettings();
+
+			if (mode == ModeParallel) {
+				foreach (AchievementSchedule schedule in BotSchedules(botName).Where(static schedule => schedule.IsQueued).ToList()) {
+					schedule.Active = true;
+					schedule.QueueOrder = 0;
+					schedule.LastError = null;
+					Save(schedule);
+				}
+			}
+
+			return null;
+		}
+	}
+
+	/// <summary>
+	///     Saves a new schedule, replacing any existing one for the same bot and game. start: run it, or queue it if the
+	///     bot is busy. alongside: true runs it next to the bot's running schedule, false queues it, null follows the bot's mode.
+	/// </summary>
+	internal static void Add(AchievementSchedule schedule, bool start, bool? alongside = null) {
 		schedule.Active = false;
 		schedule.QueueOrder = 0;
 
@@ -143,15 +220,15 @@ internal static class ScheduleManager {
 			Schedules[Key(schedule.BotName, schedule.AppID)] = schedule;
 
 			if (start && !schedule.IsComplete) {
-				StartOrQueue(schedule);
+				StartOrQueue(schedule, alongside);
 			}
 
 			Save(schedule);
 		}
 	}
 
-	/// <summary>Resume (run it, or queue it if the bot is busy) or pause. Pausing a queued schedule takes it out of the queue.</summary>
-	internal static string? SetActive(string botName, uint appID, bool active) {
+	/// <summary>Resume (run it, or queue it if the bot is busy; see <see cref="Add" /> for alongside) or pause. Pausing a queued schedule takes it out of the queue.</summary>
+	internal static string? SetActive(string botName, uint appID, bool active, bool? alongside = null) {
 		lock (Sync) {
 			if (!Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
 				return "There's no schedule for this game.";
@@ -162,7 +239,7 @@ internal static class ScheduleManager {
 			}
 
 			if (active) {
-				StartOrQueue(schedule);
+				StartOrQueue(schedule, alongside);
 			} else {
 				schedule.Active = false;
 				schedule.QueueOrder = 0;
@@ -263,11 +340,15 @@ internal static class ScheduleManager {
 
 	private static int Rank(AchievementSchedule schedule) => schedule.IsRunning ? 0 : schedule.IsQueued ? 1 : schedule.IsComplete ? 3 : 2;
 
-	// Runs it, unless another schedule of the same bot is running: then it joins the end of the bot's queue
-	private static void StartOrQueue(AchievementSchedule schedule) {
-		schedule.LastError = null;
+	private static string ModeOf(string botName) => Modes.TryGetValue(botName, out string? mode) ? mode : ModeQueue;
 
-		if (BotSchedules(schedule.BotName).Any(other => !ReferenceEquals(other, schedule) && other.IsRunning)) {
+	// Runs it, unless another schedule of the same bot is running and it isn't to run alongside: then it joins the end
+	// of the bot's queue. alongside null follows the bot's mode (ask without an answer queues).
+	private static void StartOrQueue(AchievementSchedule schedule, bool? alongside) {
+		schedule.LastError = null;
+		bool runAlongside = alongside ?? (ModeOf(schedule.BotName) == ModeParallel);
+
+		if (!runAlongside && BotSchedules(schedule.BotName).Any(other => !ReferenceEquals(other, schedule) && other.IsRunning)) {
 			if (!schedule.IsQueued) {
 				// A plain loop: Enumerable.Max over long and DefaultIfEmpty are trimmed out of ASF's builds
 				long last = 0;
@@ -452,12 +533,30 @@ internal static class ScheduleManager {
 			return;
 		}
 
-		string path = PathOf(schedule.BotName, schedule.AppID);
+		Write(PathOf(schedule.BotName, schedule.AppID), schedule.ToJsonText(true), "schedule");
+	}
+
+	// Callers hold Sync
+	private static void SaveSettings() {
+		if (Directory == null) {
+			return;
+		}
+
+		BotScheduleSettings settings = new();
+
+		foreach (KeyValuePair<string, string> entry in Modes) {
+			settings.Bots.Add(new BotScheduleSetting { BotName = entry.Key, Mode = entry.Value });
+		}
+
+		Write(Path.Join(Directory, SettingsFileName), settings.ToJsonText(true), "schedule settings");
+	}
+
+	private static void Write(string path, string text, string what) {
 		string temp = path + ".tmp";
 
 		try {
 			// File.WriteAllText is trimmed out of ASF's OS builds, so write through a FileStream
-			byte[] bytes = Encoding.UTF8.GetBytes(schedule.ToJsonText(true));
+			byte[] bytes = Encoding.UTF8.GetBytes(text);
 
 			using (FileStream stream = new(temp, FileMode.Create, FileAccess.Write, FileShare.None)) {
 				stream.Write(bytes, 0, bytes.Length);
@@ -466,7 +565,7 @@ internal static class ScheduleManager {
 
 			File.Move(temp, path, true);
 		} catch (Exception e) {
-			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't save schedule {path}: {e.Message}");
+			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't save {what} {path}: {e.Message}");
 		}
 	}
 

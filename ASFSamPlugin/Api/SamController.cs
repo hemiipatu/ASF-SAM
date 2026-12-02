@@ -44,7 +44,7 @@ public sealed class SamController : ArchiController {
 
 		if (Bot.BotsReadOnly != null) {
 			foreach (Bot bot in Bot.BotsReadOnly.Values) {
-				result.Add(new SamBot { Name = bot.BotName, SteamID = bot.SteamID, Connected = bot.IsConnectedAndLoggedOn });
+				result.Add(new SamBot { Name = bot.BotName, SteamID = bot.SteamID, Connected = bot.IsConnectedAndLoggedOn, ScheduleMode = ScheduleManager.GetMode(bot.BotName) });
 			}
 		}
 
@@ -259,7 +259,7 @@ public sealed class SamController : ArchiController {
 			return BadRequest(new GenericResponse(false, "Nothing to schedule: the player has no eligible achievements you're missing."));
 		}
 
-		ScheduleManager.Add(schedule, request.Start);
+		ScheduleManager.Add(schedule, request.Start, request.Alongside);
 
 		return Ok(new GenericResponse<SamScheduleView>(SamScheduleView.From(schedule, true)));
 	}
@@ -275,8 +275,8 @@ public sealed class SamController : ArchiController {
 	/// <summary>Runs the schedule, or queues it when the bot is already running another.</summary>
 	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/Resume")]
 	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
-	public ActionResult<GenericResponse> ScheduleResumePost(string botName, uint appID) {
-		string? failure = ScheduleManager.SetActive(botName, appID, true);
+	public ActionResult<GenericResponse> ScheduleResumePost(string botName, uint appID, [FromQuery] bool? alongside = null) {
+		string? failure = ScheduleManager.SetActive(botName, appID, true, alongside);
 
 		return Ok(new GenericResponse(failure == null, failure ?? StartedMessage(botName, appID)));
 	}
@@ -306,6 +306,30 @@ public sealed class SamController : ArchiController {
 		string? failure = ScheduleManager.Move(botName, appID, false);
 
 		return Ok(new GenericResponse(failure == null, failure ?? "Moved down."));
+	}
+
+	/// <summary>Sets how the bot runs its schedules: queue (one at a time), parallel (several at once; starts its queue) or ask.</summary>
+	[HttpPost("{botName:required}/ScheduleMode")]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.BadRequest)]
+	public ActionResult<GenericResponse> ScheduleModePost(string botName, [FromBody] SamScheduleModeRequest request) {
+		ArgumentNullException.ThrowIfNull(request);
+
+		if ((Bot.BotsReadOnly == null) || !Bot.BotsReadOnly.ContainsKey(botName)) {
+			return BadRequest(new GenericResponse(false, $"There's no bot named {botName}."));
+		}
+
+		string? failure = ScheduleManager.SetMode(botName, request.Mode);
+
+		if (failure != null) {
+			return BadRequest(new GenericResponse(false, failure));
+		}
+
+		return Ok(new GenericResponse(true, request.Mode switch {
+			ScheduleManager.ModeParallel => $"{botName} now runs its schedules at once; any queued ones have started.",
+			ScheduleManager.ModeAsk => $"{botName} now asks on each start whether to queue or run alongside.",
+			_ => $"{botName} now runs one schedule at a time; schedules started from now on are queued."
+		}));
 	}
 
 	private static string StartedMessage(string botName, uint appID) {
@@ -417,6 +441,10 @@ public sealed class SamBot {
 
 	[JsonInclude]
 	public string Name { get; init; } = "";
+
+	/// <summary>How the bot runs its schedules: queue (one at a time), parallel (several at once) or ask (on each start).</summary>
+	[JsonInclude]
+	public string ScheduleMode { get; init; } = ScheduleManager.ModeQueue;
 
 	[JsonInclude]
 	public ulong SteamID { get; init; }
@@ -548,6 +576,16 @@ public sealed class SamScheduleRequest {
 	/// <summary>Start right away (otherwise saved paused).</summary>
 	[JsonInclude]
 	public bool Start { get; init; }
+
+	/// <summary>When the bot is running another schedule: true runs this one alongside it, false queues it, null follows the bot's mode.</summary>
+	[JsonInclude]
+	public bool? Alongside { get; init; }
+}
+
+public sealed class SamScheduleModeRequest {
+	/// <summary>queue, parallel or ask.</summary>
+	[JsonInclude]
+	public string Mode { get; init; } = "";
 }
 
 public sealed class SamScheduleItemView {

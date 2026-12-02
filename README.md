@@ -123,14 +123,21 @@ A started schedule runs inside ASF until it is paused, deleted, completed, or st
 - A Steam error pauses the schedule and shows the error; **Start / resume** clears it.
 - Before each unlock the bot's state is re-read; an achievement that is already unlocked is simply skipped.
 
-#### Queue
+#### Queue or run several at once
 
-Each bot runs one schedule at a time, so its unlocks follow one game like a single player.
+Each bot has a setting, at the top of its group on the **Schedules** page, for what happens when you start a schedule while it's already running one:
 
-- Starting a schedule while the bot is already running one puts it in that bot's **queue**. When the running schedule completes, or is deleted, the first queued one starts by itself, and its first achievement unlocks right away.
+| Setting | Starting another schedule |
+| :--- | :--- |
+| **One at a time** (default) | Puts it in the bot's **queue**, so unlocks follow one game like a single player |
+| **Several at once** | Runs it alongside the others |
+| **Ask each time** | Asks whether to **Queue it** or **Run alongside** |
+
+- A queue moves on when nothing on its bot is running: when the running schedule (or the last of several) completes or is deleted, the first queued one starts by itself, and its first achievement unlocks right away.
 - **Pausing** the running schedule, or a Steam error, holds the queue until it's resumed. **Pausing** a queued schedule takes it out of the queue.
-- The **Schedules** page lists schedules by bot: the running one first, then the queue in order. Queued rows have **Move up**, **Move down** and **Run now**; **Run now** puts the running schedule back at the front of the queue, where it left off.
-- Different bots run their schedules side by side. Schedules that were already running together before the queue existed keep running; only schedules started afterwards are queued.
+- Queued rows on the **Schedules** page have **Move up**, **Move down** and **Run now**. **Run now** puts the running schedule back at the front of the queue, where it left off.
+- Switching a bot to **Several at once** starts its whole queue. Switching back to **One at a time** leaves running schedules running; only new starts are queued.
+- Different bots always run side by side. The setting is kept in `schedules\bots.settings`.
 
 ## 🏗️ Architecture Diagram
 
@@ -161,7 +168,7 @@ After installing and the first start, the plugin folder in ASF looks like this:
 ├── THIRD-PARTY-NOTICES.md  # credits for SAM, ASF-ui and Font Awesome
 ├── LICENSES\Apache-2.0.txt # license text for the ASF-ui parts
 ├── www\                    # the SAM page (index.html, app.js, style.css, theme.js, icons.js, tooltip.js, asf-ui-menu.js)
-├── schedules\              # one <bot>_<appID>.json per schedule (created on first start)
+├── schedules\              # one <bot>_<appID>.json per schedule (created on first start), and bots.settings
 └── asf-ui\index.html       # ASF-ui's page plus the SAM menu script (regenerated every start)
 ```
 

@@ -1312,6 +1312,34 @@
 
 	const SCHEDULE_ACTIONS = { pause: "Pause", resume: "Resume", runnow: "RunNow", moveup: "MoveUp", movedown: "MoveDown" };
 
+	// How a bot runs its schedules (stored in ASF, per bot): one at a time (the rest queue), several at once, or ask
+	const SCHEDULE_MODES = [["queue", "One at a time"], ["parallel", "Several at once"], ["ask", "Ask each time"]];
+	const botMode = (name) => (state.bots.find((bot) => bot.Name === name) || {}).ScheduleMode || "queue";
+
+	// Starting a schedule while its bot runs another: the bot's mode decides, or, set to ask, the user does.
+	// Returns undefined (follow the bot's mode), true (run alongside), false (queue) or null (cancelled).
+	async function chooseStart(appID) {
+		if (botMode(state.bot) !== "ask") return undefined;
+		let running = [];
+		try {
+			const json = await api("/Schedules");
+			running = (json.Result || []).filter((view) => view.BotName === state.bot && view.AppID !== appID && view.Active && view.Position < view.Count);
+		} catch {
+			return undefined; // couldn't check: the server queues if the bot is busy
+		}
+		if (running.length === 0) return undefined;
+		const names = running.map((view) => `"${view.GameName || `App ${view.AppID}`}"`).join(", ");
+		const dialog = $("start-dialog");
+		$("start-dialog-text").textContent = `${state.bot} is already running ${running.length === 1 ? "the schedule for" : "schedules for"} ${names}. `
+			+ "Queue this one to start when the bot's running schedules finish, or run it alongside them now?";
+		dialog.returnValue = "";
+		const answer = await new Promise((resolve) => {
+			dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true });
+			dialog.showModal();
+		});
+		return answer === "alongside" ? true : answer === "queue" ? false : null;
+	}
+
 	const reasonText = { "already-unlocked": "already unlocked", "protected": "protected", "missing-time": "no unlock time" };
 
 	const schedule = {
@@ -1427,8 +1455,9 @@
 				: `Next: ${view.NextName}, ${wait} of waiting left when resumed · about ${total} in total.`;
 		},
 
-		request(start) {
+		request(start, alongside) {
 			return {
+				Alongside: alongside === undefined ? null : alongside,
 				ProfileUrl: $("sched-url").value.trim(),
 				GameName: state.game.name,
 				BreakEnabled: $("sched-break").checked,
@@ -1471,8 +1500,13 @@
 		async save(start) {
 			if (start && !confirm("Start this schedule? Achievements will be unlocked on this bot's account. The first one unlocks right away, or, if this bot is already running a schedule, as soon as its turn in the bot's queue comes. It keeps running inside ASF, also after restarts, until you pause or delete it. Automated unlocks may break leaderboard rules.")) return;
 			if (this.view && !confirm("This replaces the current schedule for this game. Continue?")) return;
+			let alongside;
+			if (start) {
+				alongside = await chooseStart(state.game.appID);
+				if (alongside === null) return;
+			}
 			try {
-				const json = await api(this.path(), { method: "POST", body: this.request(start) });
+				const json = await api(this.path(), { method: "POST", body: this.request(start, alongside) });
 				this.view = json.Result;
 				toast(!start ? "Schedule saved (paused)."
 					: this.view && this.view.QueuePosition > 0 ? `Schedule queued: ${state.bot} is running another schedule, this one is number ${this.view.QueuePosition} in its queue.`
@@ -1485,10 +1519,12 @@
 		},
 
 		// kind: pause, resume, runnow, moveup, movedown or delete. path: the schedule's API path (this game's by default).
-		async send(kind, path = this.path()) {
+		// alongside: for resume, true or false to run alongside or queue (undefined follows the bot's mode).
+		async send(kind, path = this.path(), alongside = undefined) {
 			if (kind === "delete" && !confirm("Delete this schedule? Achievements it already unlocked stay unlocked. If it's running, the next in the bot's queue starts.")) return;
+			const query = kind === "resume" && alongside !== undefined ? `?alongside=${alongside}` : "";
 			try {
-				const json = await api(kind === "delete" ? path : `${path}/${SCHEDULE_ACTIONS[kind]}`, { method: kind === "delete" ? "DELETE" : "POST" });
+				const json = await api(kind === "delete" ? path : `${path}/${SCHEDULE_ACTIONS[kind]}${query}`, { method: kind === "delete" ? "DELETE" : "POST" });
 				toast(json.Message);
 			} catch (error) {
 				toast(error.message, true);
@@ -1496,7 +1532,12 @@
 		},
 
 		async action(kind) {
-			await this.send(kind);
+			let alongside;
+			if (kind === "resume") {
+				alongside = await chooseStart(state.game.appID);
+				if (alongside === null) return;
+			}
+			await this.send(kind, this.path(), alongside);
 			await this.load();
 		},
 
@@ -1518,7 +1559,7 @@
 				for (const view of views) {
 					if (view.BotName !== group) {
 						group = view.BotName;
-						rows.push(el("li", { class: "sam-group" }, group));
+						rows.push(this.groupHeading(group));
 					}
 					rows.push(this.overviewRow(view, queueLength[view.BotName] || 0));
 				}
@@ -1526,6 +1567,26 @@
 			} catch (error) {
 				fill(list, el("li", { class: "error-text" }, error.message));
 			}
+		},
+
+		// A bot's heading, with how it runs its schedules
+		groupHeading(botName) {
+			const select = el("select", { class: "form-item__input sam-select sam-mode", "aria-label": `How ${botName} runs its schedules`, title: "One at a time: schedules started while one runs wait in the bot's queue. Several at once: they all run. Ask each time: you choose when you start one." },
+				...SCHEDULE_MODES.map(([value, label]) => el("option", { value }, label)));
+			select.value = botMode(botName);
+			select.addEventListener("change", async () => {
+				try {
+					const json = await api(`/${encodeURIComponent(botName)}/ScheduleMode`, { method: "POST", body: { Mode: select.value } });
+					const bot = state.bots.find((candidate) => candidate.Name === botName);
+					if (bot) bot.ScheduleMode = select.value;
+					toast(json.Message);
+				} catch (error) {
+					toast(error.message, true);
+					select.value = botMode(botName);
+				}
+				await this.loadOverview();
+			});
+			return el("li", { class: "sam-group" }, el("span", {}, botName), select);
 		},
 
 		overviewRow(view, queueLength) {

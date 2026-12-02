@@ -53,6 +53,10 @@ offline `#898989`.
   queues on Save & start and Resume, advances the queue when the running schedule completes or is deleted (under
   `Sync`, in the same step), and holds it while the running schedule is paused or stopped by an error. Run now and
   Move up/down renumber the queue 1, 2, 3...; the API's `QueuePosition` is the 1-based place.
+- Each bot's schedule mode (`queue`, the default; `parallel`; `ask`) is stored in ASF in `schedules/bots.settings`
+  (not `.json`, so the schedule loader skips it) and sent as `ScheduleMode` in the bots list. Starts and resumes take
+  an optional `Alongside`; with `ask` the page shows the Queue it / Run alongside dialog only when the bot is running
+  another schedule, and sends nothing (so the server queues) if it can't check.
 - Each bot's last games list is saved in `localStorage` as `sam-games:<bot>` and shown at once on the next visit,
   while a fresh one loads.
 - Game art (grid cards, the game page's logo, schedule rows) sits on a tile with the game's initial, which shows at
