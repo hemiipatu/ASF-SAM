@@ -143,8 +143,8 @@ body {
 
 
 .sam-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5em; }
-/* A card fading out of the grid after the layout changed (positioned where it was) */
-.card.sam-leaving { position: absolute; margin: 0; pointer-events: none; z-index: 1; }
+/* A card or schedule row fading out after the layout changed, placed where it was (see playLayoutChange in app.js) */
+.sam-grid > .sam-leaving, #schedules > .sam-leaving { position: absolute; margin: 0; pointer-events: none; z-index: 1; }
 
 .card {
 	contain: layout paint;
@@ -326,6 +326,7 @@ body {
 .muted { color: var(--color-text-dark); }
 li.muted, li.error-text { padding: .5em .75em; }
 .row .wait { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; font-size: .85em; }
+#schedules { position: relative; }
 #schedules .row { cursor: pointer; }
 
 .badge {
