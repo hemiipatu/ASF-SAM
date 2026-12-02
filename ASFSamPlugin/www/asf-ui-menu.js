@@ -29,14 +29,29 @@
 		return null;
 	}
 
+	// Set while leaving SAM for another ASF-ui page: SAM hides at once, before ASF-ui's router changes the URL
+	let leavingFrom = null;
+	const showingSam = () => (leavingFrom !== null && leavingFrom === location.href ? null : samTarget());
+
 	function openSam(bot) {
+		leavingFrom = null;
 		const hash = bot ? `#sam=${encodeURIComponent(bot)}` : "#sam";
-		if (location.hash !== hash) history.pushState(history.state, "", location.pathname + location.search + hash);
+		if (location.hash !== hash) {
+			history.pushState(history.state, "", location.pathname + location.search + hash);
+			// Tell ASF-ui's router about the new URL, as the browser does on Back: it then knows SAM's URL, and picking
+			// the page SAM is open over is a navigation for it (its own entry), not a rewrite of SAM's entry
+			window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+		}
 		sync();
 	}
 
+	// Another ASF-ui page was picked while SAM shows: hide SAM at once and let ASF-ui's router add its entry.
+	// SAM's history entries are left as they are, so Back returns to SAM as it was (on a game, say). Never rewrite
+	// the current entry: while a game is open SAM's frame has entries of its own that share this page's URL, so
+	// replacing it would drop #sam from all of them.
 	function closeSam() {
-		if (samTarget()) history.replaceState(history.state, "", location.pathname + location.search);
+		if (!samTarget()) return;
+		leavingFrom = location.href;
 		sync();
 	}
 
@@ -128,7 +143,7 @@
 	}
 
 	function sync() {
-		const target = samTarget();
+		const target = showingSam();
 		const link = document.getElementById(LINK_ID);
 		let embed = document.getElementById(EMBED_ID);
 
@@ -244,15 +259,20 @@
 		if (other && other.id !== LINK_ID && samTarget()) closeSam();
 	}, true);
 
-	window.addEventListener("popstate", sync);
-	window.addEventListener("hashchange", sync);
+	// A new URL (Back, Forward, ASF-ui's router) says again whether SAM shows
+	const urlChanged = () => {
+		leavingFrom = null;
+		sync();
+	};
+	window.addEventListener("popstate", urlChanged);
+	window.addEventListener("hashchange", urlChanged);
 
 	// ASF-ui's router changes the URL without events we can hook, and re-renders the menu and cards; keep up with both
 	let lastUrl = location.href;
 	setInterval(() => {
 		if (location.href !== lastUrl) {
 			lastUrl = location.href;
-			sync();
+			urlChanged();
 		}
 	}, 250);
 

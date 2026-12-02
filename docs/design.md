@@ -72,6 +72,10 @@ offline `#898989`.
   back button, Alt+Left, or the page's back button) returns through SAM's views before leaving SAM. Inside ASF-ui
   these are the frame's entries, under ASF-ui's own `#sam` entry, so ASF-ui's router never sees them. The game's
   tab is kept in its entry rather than getting one of its own. A reload starts on the games list.
+- Opening SAM pushes `#sam` and then fires a `popstate`, so ASF-ui's router (Vue Router, history mode) knows the URL.
+  Picking another ASF-ui page then is a navigation for the router, with an entry of its own, and SAM only hides; it
+  never rewrites the current entry. The frame's entries share the top page's URL, so replacing it would drop `#sam`
+  from all of them and Back could no longer return to SAM.
 - Resting the pointer on a game card (150 ms), focusing it or pressing it prefetches that game's achievements. At most
   one prefetch runs at a time, and the last 5 results are kept for 60 s and used once, when the game opens.
 - Motion: grid changes (hide completed, sorting) slide cards with FLIP; a new view or clicked tab fades and slides in
