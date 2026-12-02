@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using System.Net;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -206,11 +207,9 @@ public sealed class SamController : ArchiController {
 	public ActionResult<GenericResponse> SchedulesGet([FromQuery] string? bot = null) {
 		List<SamScheduleView> result = new();
 
-		foreach (AchievementSchedule schedule in ScheduleManager.List()) {
-			// bot: only that bot's schedules, so a long list isn't sent for one bot
-			if (string.IsNullOrEmpty(bot) || string.Equals(schedule.BotName, bot, StringComparison.OrdinalIgnoreCase)) {
-				result.Add(SamScheduleView.From(schedule, false));
-			}
+		// bot: only that bot's schedules, so a long list isn't sent for one bot
+		foreach (AchievementSchedule schedule in ScheduleManager.List().Where(schedule => string.IsNullOrEmpty(bot) || string.Equals(schedule.BotName, bot, StringComparison.OrdinalIgnoreCase))) {
+			result.Add(SamScheduleView.From(schedule, false));
 		}
 
 		return Ok(new GenericResponse<List<SamScheduleView>>(result));
