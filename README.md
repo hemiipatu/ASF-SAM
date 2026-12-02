@@ -84,7 +84,7 @@ looks and behaves like the rest of ASF-ui.
 | Reset a game | **Reset…**: unprotected stats go back to their defaults, optionally also locking unprotected achievements |
 | Reload from Steam | Refresh button (↻) |
 | Schedule unlocks | **Schedule** tab (see [Scheduling Achievements](#scheduling-achievements)) |
-| See all schedules | **Schedules** button at the top of the SAM page |
+| See all schedules | **Schedules** button at the top of the SAM page; **Show** picks all bots or one bot |
 | Use commands | Send `samhelp` to a bot or in ASF's console/Commands page |
 
 #### Commands
@@ -97,7 +97,7 @@ All commands need **Master** access. Without `[bots]` the command acts on the bo
 | `samlist [bots] <appID>` | Lists achievements: `[x]` unlocked, unlock time, `[protected]` |
 | `samunlock [bots] <appID> <apiName[,apiName...]\|all>` | Unlocks achievements |
 | `samlock [bots] <appID> <apiName[,apiName...]\|all>` | Locks achievements |
-| `samschedule [bots]` | Shows the status of schedules |
+| `samschedule [bots]` | Shows the status of schedules: each bot's running schedule, then its queue |
 
 ### Scheduling Achievements
 
@@ -122,6 +122,23 @@ A started schedule runs inside ASF until it is paused, deleted, completed, or st
 - Schedules are saved after every unlock (and every 30 seconds) and resume automatically after ASF restarts.
 - A Steam error pauses the schedule and shows the error; **Start / resume** clears it.
 - Before each unlock the bot's state is re-read; an achievement that is already unlocked is simply skipped.
+
+#### Queue or run several at once
+
+Each bot has a setting, at the top of its group on the **Schedules** page, for what happens when you start a schedule while it's already running one:
+
+| Setting | Starting another schedule |
+| :--- | :--- |
+| **One at a time** (default) | Puts it in the bot's **queue**, so unlocks follow one game like a single player |
+| **Several at once** | Runs it alongside the queue |
+| **Ask each time** | Asks whether to **Queue it** or **Run alongside** |
+
+- The queue runs one schedule at a time. When it completes or is deleted, the first queued one starts by itself, and its first achievement unlocks right away.
+- Schedules run **alongside** sit outside the queue: they don't hold it up, and finishing them doesn't move it on. So a bot can work through its queue while one or more other games run next to it.
+- **Pausing** the running schedule, or a Steam error, holds the queue until it's resumed. **Pausing** a queued schedule takes it out of the queue.
+- Queued games have **Move up**, **Move down** (on the **Schedules** page), **Run alongside** and **Run now**. **Run alongside** starts it next to the queue; **Run now** takes the queue's place and puts the queue's running schedule back at the front, where it left off.
+- Switching a bot to **Several at once** starts its whole queue alongside. Switching back to **One at a time** leaves running schedules running; only new starts are queued.
+- Different bots always run side by side. The setting is kept in `schedules\bots.settings`.
 
 ## 🏗️ Architecture Diagram
 
@@ -152,7 +169,7 @@ After installing and the first start, the plugin folder in ASF looks like this:
 ├── THIRD-PARTY-NOTICES.md  # credits for SAM, ASF-ui and Font Awesome
 ├── LICENSES\Apache-2.0.txt # license text for the ASF-ui parts
 ├── www\                    # the SAM page (index.html, app.js, style.css, theme.js, icons.js, tooltip.js, asf-ui-menu.js)
-├── schedules\              # one <bot>_<appID>.json per schedule (created on first start)
+├── schedules\              # one <bot>_<appID>.json per schedule (created on first start), and bots.settings
 └── asf-ui\index.html       # ASF-ui's page plus the SAM menu script (regenerated every start)
 ```
 

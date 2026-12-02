@@ -49,6 +49,19 @@ offline `#898989`.
   `window.samEmbed` (`hidden()`, `shown()`, `openBot(name)`): `asf-ui-menu.js` calls it to pause and resume the
   schedule polling and to switch bot in place from a bot card. The frame is only removed (and reloaded next time)
   if ASF-ui's `.app .content` disappears, or reloaded if `openBot` can't switch (the bot isn't connected).
+- Schedule queues: `AchievementSchedule.QueueOrder` (0 = not queued) orders each bot's queue. `ScheduleManager` starts or
+  queues on Save & start and Resume, advances the queue when the running schedule completes or is deleted (under
+  `Sync`, in the same step), and holds it while the running schedule is paused or stopped by an error. Run now and
+  Move up/down renumber the queue 1, 2, 3...; the API's `QueuePosition` is the 1-based place.
+- Each bot's schedule mode (`queue`, the default; `parallel`; `ask`) is stored in ASF in `schedules/bots.settings`
+  (not `.json`, so the schedule loader skips it) and sent as `ScheduleMode` in the bots list. Starts and resumes take
+  an optional `Alongside`; with `ask` the page shows the Queue it / Run alongside dialog only when the bot is running
+  another schedule, and sends nothing (so the server queues) if it can't check.
+- The queue is a lane: `AchievementSchedule.Alongside` marks schedules started alongside (Run alongside, Several at
+  once). Only running schedules without it (`IsInLane`) hold the queue, and only completing or deleting one of them
+  (`Complete()`, `Delete()`) moves it on; Run now swaps only the lane. Files from before load as in the lane.
+- The Schedules page's **Show** (`sam-schedules-show` in `localStorage`: empty for all bots, or a bot's name) asks for
+  `Schedules?bot=<name>`, so a long list isn't loaded for one bot.
 - Each bot's last games list is saved in `localStorage` as `sam-games:<bot>` and shown at once on the next visit,
   while a fresh one loads.
 - Game art (grid cards, the game page's logo, schedule rows) sits on a tile with the game's initial, which shows at

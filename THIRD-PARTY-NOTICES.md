@@ -72,11 +72,12 @@ freely, subject to the following restrictions:
 - **License:** icons under Creative Commons Attribution 4.0 International (CC BY 4.0),
   https://creativecommons.org/licenses/by/4.0/ ; see https://fontawesome.com/license/free
 - **Used in this project:** `ASFSamPlugin/www/icons.js` contains the SVG path data of these solid icons, taken from
-  the copy bundled in ASF-ui: `chevron-left`, `circle-check`, `circle-xmark`, `clock`, `eye`, `eye-slash`,
+  the copy bundled in ASF-ui: `angle-down`, `chevron-left`, `circle-check`, `circle-xmark`, `clock`, `eye`, `eye-slash`,
   `gamepad`, `hourglass-half`, `key`, `lock`, `pause`, `play`, `plus`, `rotate-left`, `rotate-right`, `spinner`,
   `square`, `trash`, `users`, `xmark`. `ASFSamPlugin/www/asf-ui-menu.js` contains the `trophy` icon path
   (Font Awesome 5 Free, solid).
-- **Modifications:** none to the icon shapes; they are embedded as inline SVG.
+- **Modifications:** none to the icon shapes; they are embedded as inline SVG. `angle-down` is also shown rotated
+  by CSS as an up arrow.
 - **Not used:** no Font Awesome fonts (SIL OFL 1.1) or code (MIT) are included.
 
 > Icons: Font Awesome Free by Fonticons, Inc. (https://fontawesome.com), licensed under CC BY 4.0.

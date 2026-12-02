@@ -110,7 +110,7 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 				"samlist [bots] <appID> - list achievements ([x] = unlocked)" + Environment.NewLine +
 				"samunlock [bots] <appID> <apiName[,apiName...]|all> - unlock" + Environment.NewLine +
 				"samlock [bots] <appID> <apiName[,apiName...]|all> - lock" + Environment.NewLine +
-				"samschedule [bots] - status of achievement schedules (manage them on the /SAM web page)" + Environment.NewLine +
+				"samschedule [bots] - status of achievement schedules, each bot's running one first, then its queue and any running alongside it (manage them on the /SAM web page)" + Environment.NewLine +
 				"Protected achievements are never changed."
 			);
 		}
@@ -129,7 +129,10 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 					continue;
 				}
 
-				string state = schedule.IsComplete ? "complete" : schedule.Active ? "running" : schedule.LastError != null ? "paused (error: " + schedule.LastError + ")" : "paused";
+				string state = schedule.IsComplete ? "complete"
+					: schedule.Active ? (schedule.Alongside ? "running alongside the queue" : "running")
+					: schedule.IsQueued ? "queued #" + Scheduling.ScheduleManager.QueuePlace(schedule).ToString(CultureInfo.InvariantCulture)
+					: schedule.LastError != null ? "paused (error: " + schedule.LastError + ")" : "paused";
 				status.AppendLine();
 				status.Append(schedule.BotName).Append(" app ").Append(schedule.AppID.ToString(CultureInfo.InvariantCulture));
 
@@ -139,7 +142,9 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 
 				status.Append(": ").Append(schedule.Position.ToString(CultureInfo.InvariantCulture)).Append('/').Append(schedule.Items.Count.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(state);
 
-				if (!schedule.IsComplete) {
+				if (schedule.IsQueued) {
+					status.Append(", next ").Append(schedule.Items[schedule.Position].Name).Append(" when its turn comes");
+				} else if (!schedule.IsComplete) {
 					status.Append(", next ").Append(schedule.Items[schedule.Position].Name).Append(" in ").Append(TimeSpan.FromTicks(schedule.RemainingTicks).ToString(@"d\.hh\:mm\:ss", CultureInfo.InvariantCulture));
 				}
 			}

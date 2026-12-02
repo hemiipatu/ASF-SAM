@@ -15,6 +15,13 @@ namespace ASFSamPlugin.Scheduling;
 ///     Runs schedules in the background. Like SAM, the wait only counts while a schedule is active and its bot is
 ///     online, so ASF restarts and disconnects pause the clock instead of firing a burst of catch-up unlocks.
 ///     State lives in plugins/ASFSamPlugin/schedules/&lt;bot&gt;_&lt;appid&gt;.json.
+///     By default each bot runs one schedule at a time: starting another while one runs puts it in the bot's queue
+///     (<see cref="AchievementSchedule.QueueOrder" />), and the queue moves on when the running schedule completes or is
+///     deleted. Pausing the running schedule, or a Steam error, holds the queue. Schedules that were already running
+///     side by side before queues existed keep running. A bot can instead run several at once, or have the page ask on
+///     each start (<see cref="ModeQueue" />, <see cref="ModeParallel" />, <see cref="ModeAsk" />, in bots.settings).
+///     Schedules run alongside (<see cref="AchievementSchedule.Alongside" />) sit outside the queue's lane: they don't
+///     hold it up, and finishing them doesn't move it on.
 /// </summary>
 internal static class ScheduleManager {
 	private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
@@ -24,6 +31,20 @@ internal static class ScheduleManager {
 	private static readonly object Sync = new();
 	private static readonly Dictionary<string, AchievementSchedule> Schedules = new(StringComparer.OrdinalIgnoreCase);
 	private static readonly HashSet<string> Busy = new(StringComparer.OrdinalIgnoreCase);
+
+	/// <summary>One schedule at a time; others wait in the bot's queue (the default).</summary>
+	internal const string ModeQueue = "queue";
+
+	/// <summary>Every started schedule runs at once.</summary>
+	internal const string ModeParallel = "parallel";
+
+	/// <summary>The page asks on each start whether to queue or run alongside; without an answer it queues.</summary>
+	internal const string ModeAsk = "ask";
+
+	// Not *.json, so the schedule loader doesn't take it for a schedule
+	private const string SettingsFileName = "bots.settings";
+
+	private static readonly Dictionary<string, string> Modes = new(StringComparer.OrdinalIgnoreCase);
 
 	private static string? Directory;
 	private static Timer? TickTimer;
@@ -59,6 +80,24 @@ internal static class ScheduleManager {
 
 		ASF.ArchiLogger.LogGenericInfo($"SamPlugin: schedules are stored in {Directory}");
 
+		try {
+			string settingsPath = Path.Join(Directory, SettingsFileName);
+
+			if (File.Exists(settingsPath)) {
+				BotScheduleSettings? settings = File.ReadAllText(settingsPath).ToJsonObject<BotScheduleSettings>();
+
+				lock (Sync) {
+					foreach (BotScheduleSetting setting in settings?.Bots ?? []) {
+						if (!string.IsNullOrEmpty(setting.BotName) && IsMode(setting.Mode)) {
+							Modes[setting.BotName] = setting.Mode;
+						}
+					}
+				}
+			}
+		} catch (Exception e) {
+			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't load {SettingsFileName}, every bot runs one schedule at a time: {e.Message}");
+		}
+
 		foreach (string file in System.IO.Directory.GetFiles(Directory, "*.json")) {
 			try {
 				AchievementSchedule? schedule = File.ReadAllText(file).ToJsonObject<AchievementSchedule>();
@@ -88,12 +127,39 @@ internal static class ScheduleManager {
 		}
 	}
 
+	/// <summary>Every schedule, by bot: the running ones first, then the queue in order, then paused, then complete.</summary>
 	internal static List<AchievementSchedule> List() {
 		lock (Sync) {
 			List<AchievementSchedule> result = new(Schedules.Values);
-			result.Sort(static (left, right) => string.Compare(left.BotName + "_" + left.AppID, right.BotName + "_" + right.AppID, StringComparison.OrdinalIgnoreCase));
+
+			result.Sort(
+				static (left, right) => {
+					int order = string.Compare(left.BotName, right.BotName, StringComparison.OrdinalIgnoreCase);
+
+					if (order == 0) {
+						order = Rank(left).CompareTo(Rank(right));
+					}
+
+					if ((order == 0) && left.IsQueued) {
+						order = left.QueueOrder.CompareTo(right.QueueOrder);
+					}
+
+					return order != 0 ? order : left.AppID.CompareTo(right.AppID);
+				}
+			);
 
 			return result;
+		}
+	}
+
+	/// <summary>1-based place in its bot's queue, or 0 when it isn't queued.</summary>
+	internal static int QueuePlace(AchievementSchedule schedule) {
+		lock (Sync) {
+			if (!schedule.IsQueued) {
+				return 0;
+			}
+
+			return 1 + BotSchedules(schedule.BotName).Count(other => other.IsQueued && ((other.QueueOrder < schedule.QueueOrder) || ((other.QueueOrder == schedule.QueueOrder) && (other.AppID < schedule.AppID))));
 		}
 	}
 
@@ -103,17 +169,66 @@ internal static class ScheduleManager {
 		}
 	}
 
-	/// <summary>Saves a new schedule, replacing any existing one for the same bot and game.</summary>
-	internal static void Add(AchievementSchedule schedule, bool start) {
-		schedule.Active = start && !schedule.IsComplete;
+	internal static bool IsMode(string? mode) => mode is ModeQueue or ModeParallel or ModeAsk;
+
+	/// <summary>How the bot runs its schedules: <see cref="ModeQueue" /> unless set otherwise.</summary>
+	internal static string GetMode(string botName) {
+		lock (Sync) {
+			return ModeOf(botName);
+		}
+	}
+
+	/// <summary>Sets how the bot runs its schedules. Switching to several at once starts its whole queue.</summary>
+	internal static string? SetMode(string botName, string mode) {
+		if (!IsMode(mode)) {
+			return "The mode must be queue, parallel or ask.";
+		}
+
+		if (Directory == null) {
+			return "Scheduling is disabled: " + StartError;
+		}
+
+		lock (Sync) {
+			if (mode == ModeQueue) {
+				Modes.Remove(botName);
+			} else {
+				Modes[botName] = mode;
+			}
+
+			SaveSettings();
+
+			if (mode == ModeParallel) {
+				foreach (AchievementSchedule schedule in BotSchedules(botName).Where(static schedule => schedule.IsQueued).ToList()) {
+					RunAlongside(schedule);
+					Save(schedule);
+				}
+			}
+
+			return null;
+		}
+	}
+
+	/// <summary>
+	///     Saves a new schedule, replacing any existing one for the same bot and game. start: run it, or queue it if the
+	///     bot is busy. alongside: true runs it next to the bot's running schedule, false queues it, null follows the bot's mode.
+	/// </summary>
+	internal static void Add(AchievementSchedule schedule, bool start, bool? alongside = null) {
+		schedule.Active = false;
+		schedule.QueueOrder = 0;
 
 		lock (Sync) {
 			Schedules[Key(schedule.BotName, schedule.AppID)] = schedule;
+
+			if (start && !schedule.IsComplete) {
+				StartOrQueue(schedule, alongside);
+			}
+
 			Save(schedule);
 		}
 	}
 
-	internal static string? SetActive(string botName, uint appID, bool active) {
+	/// <summary>Resume (run it, or queue it if the bot is busy; see <see cref="Add" /> for alongside) or pause. Pausing a queued schedule takes it out of the queue.</summary>
+	internal static string? SetActive(string botName, uint appID, bool active, bool? alongside = null) {
 		lock (Sync) {
 			if (!Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
 				return "There's no schedule for this game.";
@@ -123,13 +238,102 @@ internal static class ScheduleManager {
 				return "The schedule is already complete.";
 			}
 
-			schedule.Active = active;
-
 			if (active) {
-				schedule.LastError = null;
+				StartOrQueue(schedule, alongside);
+			} else {
+				schedule.Active = false;
+				schedule.QueueOrder = 0;
 			}
 
 			Save(schedule);
+
+			return null;
+		}
+	}
+
+	/// <summary>Starts a queued or paused schedule now, next to whatever the bot is running; the rest of the queue keeps its order.</summary>
+	internal static string? StartAlongside(string botName, uint appID) {
+		lock (Sync) {
+			if (!Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
+				return "There's no schedule for this game.";
+			}
+
+			if (schedule.IsComplete) {
+				return "The schedule is already complete.";
+			}
+
+			if (schedule.IsRunning) {
+				return null;
+			}
+
+			bool wasQueued = schedule.IsQueued;
+			RunAlongside(schedule);
+			Save(schedule);
+
+			if (wasQueued) {
+				Renumber(BotSchedules(schedule.BotName).Where(static other => other.IsQueued).OrderBy(static other => other.QueueOrder).ThenBy(static other => other.AppID).ToList());
+			}
+
+			return null;
+		}
+	}
+
+	/// <summary>Runs this schedule now in the queue's lane; the schedule running there goes back to the front of the queue, where it left off. Schedules running alongside carry on.</summary>
+	internal static string? RunNow(string botName, uint appID) {
+		lock (Sync) {
+			if (!Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
+				return "There's no schedule for this game.";
+			}
+
+			if (schedule.IsComplete) {
+				return "The schedule is already complete.";
+			}
+
+			if (schedule.IsRunning) {
+				return null;
+			}
+
+			List<AchievementSchedule> mine = BotSchedules(schedule.BotName).ToList();
+			List<AchievementSchedule> queue = mine.Where(other => !ReferenceEquals(other, schedule) && other.IsInLane).OrderBy(static other => other.AppID).ToList();
+			queue.AddRange(mine.Where(other => !ReferenceEquals(other, schedule) && other.IsQueued).OrderBy(static other => other.QueueOrder).ThenBy(static other => other.AppID));
+
+			foreach (AchievementSchedule other in queue) {
+				other.Active = false;
+			}
+
+			Renumber(queue);
+
+			schedule.Active = true;
+			schedule.Alongside = false;
+			schedule.QueueOrder = 0;
+			schedule.LastError = null;
+			Save(schedule);
+
+			return null;
+		}
+	}
+
+	/// <summary>Moves a queued schedule one place earlier (up) or later in its bot's queue.</summary>
+	internal static string? Move(string botName, uint appID, bool up) {
+		lock (Sync) {
+			if (!Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
+				return "There's no schedule for this game.";
+			}
+
+			if (!schedule.IsQueued) {
+				return "Only a queued schedule can be moved.";
+			}
+
+			List<AchievementSchedule> queue = BotSchedules(schedule.BotName).Where(static other => other.IsQueued).OrderBy(static other => other.QueueOrder).ThenBy(static other => other.AppID).ToList();
+			int index = queue.IndexOf(schedule);
+			int target = up ? index - 1 : index + 1;
+
+			if ((target < 0) || (target >= queue.Count)) {
+				return null; // already first or last
+			}
+
+			(queue[index], queue[target]) = (queue[target], queue[index]);
+			Renumber(queue);
 
 			return null;
 		}
@@ -150,7 +354,108 @@ internal static class ScheduleManager {
 				ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't delete schedule file: {e.Message}");
 			}
 
+			// Deleting the lane's running schedule moves the queue on, as completing it would
+			if (schedule.IsInLane) {
+				Advance(schedule.BotName);
+			}
+
 			return true;
+		}
+	}
+
+	// ---------- queues (callers hold Sync) ----------
+	private static IEnumerable<AchievementSchedule> BotSchedules(string botName) => Schedules.Values.Where(schedule => string.Equals(schedule.BotName, botName, StringComparison.OrdinalIgnoreCase));
+
+	// The lane's running schedule, then its queue, then schedules running alongside, paused, complete
+	private static int Rank(AchievementSchedule schedule) => schedule.IsInLane ? 0 : schedule.IsQueued ? 1 : schedule.IsRunning ? 2 : schedule.IsComplete ? 4 : 3;
+
+	private static void RunAlongside(AchievementSchedule schedule) {
+		schedule.Active = true;
+		schedule.Alongside = true;
+		schedule.QueueOrder = 0;
+		schedule.LastError = null;
+	}
+
+	private static string ModeOf(string botName) => Modes.TryGetValue(botName, out string? mode) ? mode : ModeQueue;
+
+	// Runs it alongside if asked to (alongside null follows the bot's mode; ask without an answer queues). Otherwise it
+	// runs in the queue's lane, or joins the end of the queue if another schedule of the bot is in the lane.
+	private static void StartOrQueue(AchievementSchedule schedule, bool? alongside) {
+		schedule.LastError = null;
+		bool runAlongside = alongside ?? (ModeOf(schedule.BotName) == ModeParallel);
+
+		if (runAlongside) {
+			RunAlongside(schedule);
+
+			return;
+		}
+
+		schedule.Alongside = false;
+
+		if (BotSchedules(schedule.BotName).Any(other => !ReferenceEquals(other, schedule) && other.IsInLane)) {
+			if (!schedule.IsQueued) {
+				// A plain loop: Enumerable.Max over long and DefaultIfEmpty are trimmed out of ASF's builds
+				long last = 0;
+
+				foreach (AchievementSchedule other in BotSchedules(schedule.BotName)) {
+					if (other.IsQueued && (other.QueueOrder > last)) {
+						last = other.QueueOrder;
+					}
+				}
+
+				schedule.Active = false;
+				schedule.QueueOrder = last + 1;
+			}
+
+			return;
+		}
+
+		schedule.Active = true;
+		schedule.QueueOrder = 0;
+	}
+
+	// The lane's running schedule completed or was deleted: start the first in the queue, if nothing else is in the lane
+	private static void Advance(string botName) {
+		List<AchievementSchedule> mine = BotSchedules(botName).ToList();
+
+		if (mine.Any(static schedule => schedule.IsInLane)) {
+			return;
+		}
+
+		AchievementSchedule? next = mine.Where(static schedule => schedule.IsQueued).OrderBy(static schedule => schedule.QueueOrder).ThenBy(static schedule => schedule.AppID).FirstOrDefault();
+
+		if (next == null) {
+			return;
+		}
+
+		next.Active = true;
+		next.Alongside = false;
+		next.QueueOrder = 0;
+		next.LastError = null;
+		Save(next);
+		ASF.ArchiLogger.LogGenericInfo($"SamPlugin: {next.BotName}'s queue started the schedule for app {next.AppID}");
+	}
+
+	// Its last achievement was unlocked: stop it, save it, and move the queue on if it ran in the lane (one running
+	// alongside just finishes). Callers hold Sync.
+	private static void Complete(AchievementSchedule schedule) {
+		bool wasInLane = schedule.Active && !schedule.Alongside;
+		schedule.Active = false;
+		schedule.CompletedUtc = DateTime.UtcNow;
+		Save(schedule);
+
+		if (wasInLane) {
+			Advance(schedule.BotName);
+		}
+	}
+
+	// Gives the queue the places 1, 2, 3... in this order, saving the ones that changed
+	private static void Renumber(List<AchievementSchedule> queue) {
+		for (int i = 0; i < queue.Count; i++) {
+			if (queue[i].QueueOrder != i + 1) {
+				queue[i].QueueOrder = i + 1;
+				Save(queue[i]);
+			}
 		}
 	}
 
@@ -251,11 +556,10 @@ internal static class ScheduleManager {
 				schedule.LastError = null;
 
 				if (schedule.IsComplete) {
-					schedule.Active = false;
-					schedule.CompletedUtc = DateTime.UtcNow;
+					Complete(schedule);
+				} else {
+					Save(schedule);
 				}
-
-				Save(schedule);
 			}
 
 			bot.ArchiLogger.LogGenericInfo($"SamPlugin: schedule for app {schedule.AppID} unlocked {entry.Id} ({schedule.Position}/{schedule.Items.Count})");
@@ -280,12 +584,30 @@ internal static class ScheduleManager {
 			return;
 		}
 
-		string path = PathOf(schedule.BotName, schedule.AppID);
+		Write(PathOf(schedule.BotName, schedule.AppID), schedule.ToJsonText(true), "schedule");
+	}
+
+	// Callers hold Sync
+	private static void SaveSettings() {
+		if (Directory == null) {
+			return;
+		}
+
+		BotScheduleSettings settings = new();
+
+		foreach (KeyValuePair<string, string> entry in Modes) {
+			settings.Bots.Add(new BotScheduleSetting { BotName = entry.Key, Mode = entry.Value });
+		}
+
+		Write(Path.Join(Directory, SettingsFileName), settings.ToJsonText(true), "schedule settings");
+	}
+
+	private static void Write(string path, string text, string what) {
 		string temp = path + ".tmp";
 
 		try {
 			// File.WriteAllText is trimmed out of ASF's OS builds, so write through a FileStream
-			byte[] bytes = Encoding.UTF8.GetBytes(schedule.ToJsonText(true));
+			byte[] bytes = Encoding.UTF8.GetBytes(text);
 
 			using (FileStream stream = new(temp, FileMode.Create, FileAccess.Write, FileShare.None)) {
 				stream.Write(bytes, 0, bytes.Length);
@@ -294,7 +616,7 @@ internal static class ScheduleManager {
 
 			File.Move(temp, path, true);
 		} catch (Exception e) {
-			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't save schedule {path}: {e.Message}");
+			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't save {what} {path}: {e.Message}");
 		}
 	}
 

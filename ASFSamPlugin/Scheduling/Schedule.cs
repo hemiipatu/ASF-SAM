@@ -96,7 +96,28 @@ public sealed class AchievementSchedule {
 	[JsonInclude]
 	public List<ExcludedAchievement> Excluded { get; set; } = new();
 
+	/// <summary>
+	///     Place in its bot's queue: 0 = not queued; otherwise queued schedules start in ascending order, one at a time,
+	///     when the bot's running schedule completes or is deleted. Files from before queues load as 0.
+	/// </summary>
+	[JsonInclude]
+	public long QueueOrder { get; set; }
+
+	/// <summary>
+	///     Started to run alongside the bot's queue (Run alongside, or several at once): it doesn't hold the queue up, and
+	///     finishing it doesn't move the queue on. Set again on every start.
+	/// </summary>
+	[JsonInclude]
+	public bool Alongside { get; set; }
+
 	internal bool IsComplete => Position >= Items.Count;
+
+	internal bool IsRunning => Active && !IsComplete;
+
+	/// <summary>Running in the bot's queue lane: the queue moves on when no schedule of the bot is in it.</summary>
+	internal bool IsInLane => IsRunning && !Alongside;
+
+	internal bool IsQueued => (QueueOrder > 0) && !Active && !IsComplete;
 
 	internal long EffectiveWaitTicks(int index) {
 		long gap = Items[index].WaitTicks;
@@ -114,6 +135,21 @@ public sealed class AchievementSchedule {
 		(SpeedFactor >= 1.0) && (SpeedFactor <= MaxSpeedFactor);
 
 	internal long RemainingTicks => IsComplete ? 0 : Math.Max(0, EffectiveWaitTicks(Position) - ElapsedTicks);
+}
+
+/// <summary>How one bot runs its schedules; stored in schedules/bots.settings.</summary>
+public sealed class BotScheduleSetting {
+	[JsonInclude]
+	public string BotName { get; set; } = "";
+
+	/// <summary>queue (one at a time), parallel (several at once) or ask (the page asks on each start).</summary>
+	[JsonInclude]
+	public string Mode { get; set; } = "";
+}
+
+public sealed class BotScheduleSettings {
+	[JsonInclude]
+	public List<BotScheduleSetting> Bots { get; set; } = new();
 }
 
 internal static class ScheduleTiming {
