@@ -203,11 +203,14 @@ public sealed class SamController : ArchiController {
 	/// <summary>All schedules (any bot).</summary>
 	[HttpGet("Schedules")]
 	[ProducesResponseType<GenericResponse<List<SamScheduleView>>>((int) HttpStatusCode.OK)]
-	public ActionResult<GenericResponse> SchedulesGet() {
+	public ActionResult<GenericResponse> SchedulesGet([FromQuery] string? bot = null) {
 		List<SamScheduleView> result = new();
 
 		foreach (AchievementSchedule schedule in ScheduleManager.List()) {
-			result.Add(SamScheduleView.From(schedule, false));
+			// bot: only that bot's schedules, so a long list isn't sent for one bot
+			if (string.IsNullOrEmpty(bot) || string.Equals(schedule.BotName, bot, StringComparison.OrdinalIgnoreCase)) {
+				result.Add(SamScheduleView.From(schedule, false));
+			}
 		}
 
 		return Ok(new GenericResponse<List<SamScheduleView>>(result));
@@ -288,6 +291,15 @@ public sealed class SamController : ArchiController {
 		string? failure = ScheduleManager.RunNow(botName, appID);
 
 		return Ok(new GenericResponse(failure == null, failure ?? "Running now. The schedule it replaced is first in the queue."));
+	}
+
+	/// <summary>Starts a queued or paused schedule now, alongside whatever the bot is running; the rest of the queue keeps its order.</summary>
+	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/RunAlongside")]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
+	public ActionResult<GenericResponse> ScheduleRunAlongsidePost(string botName, uint appID) {
+		string? failure = ScheduleManager.StartAlongside(botName, appID);
+
+		return Ok(new GenericResponse(failure == null, failure ?? "Running alongside the queue."));
 	}
 
 	/// <summary>Moves a queued schedule one place earlier in its bot's queue.</summary>
@@ -614,6 +626,10 @@ public sealed class SamScheduleView {
 	[JsonInclude]
 	public bool Active { get; init; }
 
+	/// <summary>Running alongside the bot's queue rather than in its lane.</summary>
+	[JsonInclude]
+	public bool Alongside { get; init; }
+
 	[JsonInclude]
 	public uint AppID { get; init; }
 
@@ -704,6 +720,7 @@ public sealed class SamScheduleView {
 
 		return new SamScheduleView {
 			Active = schedule.Active,
+			Alongside = schedule.IsRunning && schedule.Alongside,
 			AppID = schedule.AppID,
 			BotName = schedule.BotName,
 			BotOnline = online,

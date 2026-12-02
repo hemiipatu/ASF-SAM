@@ -57,6 +57,11 @@ offline `#898989`.
   (not `.json`, so the schedule loader skips it) and sent as `ScheduleMode` in the bots list. Starts and resumes take
   an optional `Alongside`; with `ask` the page shows the Queue it / Run alongside dialog only when the bot is running
   another schedule, and sends nothing (so the server queues) if it can't check.
+- The queue is a lane: `AchievementSchedule.Alongside` marks schedules started alongside (Run alongside, Several at
+  once). Only running schedules without it (`IsInLane`) hold the queue, and only completing or deleting one of them
+  (`Complete()`, `Delete()`) moves it on; Run now swaps only the lane. Files from before load as in the lane.
+- The Schedules page's **Show** (`sam-schedules-show` in `localStorage`: empty for all bots, or a bot's name) asks for
+  `Schedules?bot=<name>`, so a long list isn't loaded for one bot.
 - Each bot's last games list is saved in `localStorage` as `sam-games:<bot>` and shown at once on the next visit,
   while a fresh one loads.
 - Game art (grid cards, the game page's logo, schedule rows) sits on a tile with the game's initial, which shows at

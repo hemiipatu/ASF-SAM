@@ -103,7 +103,8 @@
 							</div>
 							<div class="form-item__buttons">
 								<button id="sched-resume" type="button" class="button button--confirm"><span class="icon" data-icon="play"></span>Start / resume</button>
-								<button id="sched-run-now" type="button" class="button button--confirm" title="Run this schedule now; the bot's running schedule goes back to the front of the queue"><span class="icon" data-icon="play"></span>Run now</button>
+								<button id="sched-run-now" type="button" class="button button--confirm" title="Run this schedule now in the queue's place; the queue's running schedule goes back to the front of the queue"><span class="icon" data-icon="play"></span>Run now</button>
+								<button id="sched-run-alongside" type="button" class="button" title="Start this schedule now, next to the queue's running schedule; the rest of the queue keeps its order"><span class="icon" data-icon="plus"></span>Run alongside</button>
 								<button id="sched-pause" type="button" class="button"><span class="icon" data-icon="pause"></span>Pause</button>
 								<button id="sched-unqueue" type="button" class="button" title="Take this schedule out of the queue; it stays paused until you start it"><span class="icon" data-icon="xmark"></span>Take out of queue</button>
 								<button id="sched-new" type="button" class="button"><span class="icon" data-icon="plus"></span>New schedule</button>
@@ -187,6 +188,10 @@
 		<section id="schedules-view" hidden>
 			<div class="container">
 				<h3 class="subtitle">Schedules run inside ASF. Time only counts while a schedule is running and its bot is online.</h3>
+				<div class="sam-schedules-show">
+					<label for="schedules-show" class="form-item__label">Show</label>
+					<select id="schedules-show" class="form-item__input sam-select" title="Show every bot's schedules on one page, or one bot's"></select>
+				</div>
 				<ul id="schedules" class="list"></ul>
 			</div>
 		</section>

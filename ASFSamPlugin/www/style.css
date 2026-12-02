@@ -346,6 +346,8 @@ li.muted, li.error-text { padding: .5em .75em; }
 .state-pill.queued { background: var(--color-theme); }
 /* Schedules page: one group per bot (its running schedule, then its queue), with queue buttons on queued rows */
 #schedules .sam-group { display: flex; align-items: center; justify-content: space-between; gap: .75em; padding: .9em .75em .3em; font-weight: 600; color: var(--color-text-dark); cursor: default; }
+.sam-schedules-show { display: flex; align-items: center; justify-content: flex-end; gap: .5em; margin-bottom: .25em; }
+.sam-schedules-show .form-item__label { margin: 0; }
 #schedules .sam-mode { width: auto; height: 2em; font-weight: 400; }
 #schedules .sam-group:first-child { padding-top: .2em; }
 .sam-queue-buttons { display: inline-flex; gap: .3em; flex: none; }

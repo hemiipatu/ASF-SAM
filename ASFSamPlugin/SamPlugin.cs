@@ -110,7 +110,7 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 				"samlist [bots] <appID> - list achievements ([x] = unlocked)" + Environment.NewLine +
 				"samunlock [bots] <appID> <apiName[,apiName...]|all> - unlock" + Environment.NewLine +
 				"samlock [bots] <appID> <apiName[,apiName...]|all> - lock" + Environment.NewLine +
-				"samschedule [bots] - status of achievement schedules, each bot's running one first, then its queue (manage them on the /SAM web page)" + Environment.NewLine +
+				"samschedule [bots] - status of achievement schedules, each bot's running one first, then its queue and any running alongside it (manage them on the /SAM web page)" + Environment.NewLine +
 				"Protected achievements are never changed."
 			);
 		}
@@ -130,7 +130,7 @@ internal sealed partial class SamPlugin : IBot, IBotCommand2, IBotSteamClient, I
 				}
 
 				string state = schedule.IsComplete ? "complete"
-					: schedule.Active ? "running"
+					: schedule.Active ? (schedule.Alongside ? "running alongside the queue" : "running")
 					: schedule.IsQueued ? "queued #" + Scheduling.ScheduleManager.QueuePlace(schedule).ToString(CultureInfo.InvariantCulture)
 					: schedule.LastError != null ? "paused (error: " + schedule.LastError + ")" : "paused";
 				status.AppendLine();

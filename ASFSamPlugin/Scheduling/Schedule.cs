@@ -103,9 +103,19 @@ public sealed class AchievementSchedule {
 	[JsonInclude]
 	public long QueueOrder { get; set; }
 
+	/// <summary>
+	///     Started to run alongside the bot's queue (Run alongside, or several at once): it doesn't hold the queue up, and
+	///     finishing it doesn't move the queue on. Set again on every start.
+	/// </summary>
+	[JsonInclude]
+	public bool Alongside { get; set; }
+
 	internal bool IsComplete => Position >= Items.Count;
 
 	internal bool IsRunning => Active && !IsComplete;
+
+	/// <summary>Running in the bot's queue lane: the queue moves on when no schedule of the bot is in it.</summary>
+	internal bool IsInLane => IsRunning && !Alongside;
 
 	internal bool IsQueued => (QueueOrder > 0) && !Active && !IsComplete;
 

@@ -84,7 +84,7 @@ looks and behaves like the rest of ASF-ui.
 | Reset a game | **Reset…**: unprotected stats go back to their defaults, optionally also locking unprotected achievements |
 | Reload from Steam | Refresh button (↻) |
 | Schedule unlocks | **Schedule** tab (see [Scheduling Achievements](#scheduling-achievements)) |
-| See all schedules | **Schedules** button at the top of the SAM page |
+| See all schedules | **Schedules** button at the top of the SAM page; **Show** picks all bots or one bot |
 | Use commands | Send `samhelp` to a bot or in ASF's console/Commands page |
 
 #### Commands
@@ -130,13 +130,14 @@ Each bot has a setting, at the top of its group on the **Schedules** page, for w
 | Setting | Starting another schedule |
 | :--- | :--- |
 | **One at a time** (default) | Puts it in the bot's **queue**, so unlocks follow one game like a single player |
-| **Several at once** | Runs it alongside the others |
+| **Several at once** | Runs it alongside the queue |
 | **Ask each time** | Asks whether to **Queue it** or **Run alongside** |
 
-- A queue moves on when nothing on its bot is running: when the running schedule (or the last of several) completes or is deleted, the first queued one starts by itself, and its first achievement unlocks right away.
+- The queue runs one schedule at a time. When it completes or is deleted, the first queued one starts by itself, and its first achievement unlocks right away.
+- Schedules run **alongside** sit outside the queue: they don't hold it up, and finishing them doesn't move it on. So a bot can work through its queue while one or more other games run next to it.
 - **Pausing** the running schedule, or a Steam error, holds the queue until it's resumed. **Pausing** a queued schedule takes it out of the queue.
-- Queued rows on the **Schedules** page have **Move up**, **Move down** and **Run now**. **Run now** puts the running schedule back at the front of the queue, where it left off.
-- Switching a bot to **Several at once** starts its whole queue. Switching back to **One at a time** leaves running schedules running; only new starts are queued.
+- Queued games have **Move up**, **Move down** (on the **Schedules** page), **Run alongside** and **Run now**. **Run alongside** starts it next to the queue; **Run now** takes the queue's place and puts the queue's running schedule back at the front, where it left off.
+- Switching a bot to **Several at once** starts its whole queue alongside. Switching back to **One at a time** leaves running schedules running; only new starts are queued.
 - Different bots always run side by side. The setting is kept in `schedules\bots.settings`.
 
 ## 🏗️ Architecture Diagram

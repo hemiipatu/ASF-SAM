@@ -20,6 +20,8 @@ namespace ASFSamPlugin.Scheduling;
 ///     deleted. Pausing the running schedule, or a Steam error, holds the queue. Schedules that were already running
 ///     side by side before queues existed keep running. A bot can instead run several at once, or have the page ask on
 ///     each start (<see cref="ModeQueue" />, <see cref="ModeParallel" />, <see cref="ModeAsk" />, in bots.settings).
+///     Schedules run alongside (<see cref="AchievementSchedule.Alongside" />) sit outside the queue's lane: they don't
+///     hold it up, and finishing them doesn't move it on.
 /// </summary>
 internal static class ScheduleManager {
 	private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
@@ -197,9 +199,7 @@ internal static class ScheduleManager {
 
 			if (mode == ModeParallel) {
 				foreach (AchievementSchedule schedule in BotSchedules(botName).Where(static schedule => schedule.IsQueued).ToList()) {
-					schedule.Active = true;
-					schedule.QueueOrder = 0;
-					schedule.LastError = null;
+					RunAlongside(schedule);
 					Save(schedule);
 				}
 			}
@@ -251,7 +251,34 @@ internal static class ScheduleManager {
 		}
 	}
 
-	/// <summary>Runs this schedule now; the bot's running schedule goes back to the front of its queue, where it left off.</summary>
+	/// <summary>Starts a queued or paused schedule now, next to whatever the bot is running; the rest of the queue keeps its order.</summary>
+	internal static string? StartAlongside(string botName, uint appID) {
+		lock (Sync) {
+			if (!Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
+				return "There's no schedule for this game.";
+			}
+
+			if (schedule.IsComplete) {
+				return "The schedule is already complete.";
+			}
+
+			if (schedule.IsRunning) {
+				return null;
+			}
+
+			bool wasQueued = schedule.IsQueued;
+			RunAlongside(schedule);
+			Save(schedule);
+
+			if (wasQueued) {
+				Renumber(BotSchedules(schedule.BotName).Where(static other => other.IsQueued).OrderBy(static other => other.QueueOrder).ThenBy(static other => other.AppID).ToList());
+			}
+
+			return null;
+		}
+	}
+
+	/// <summary>Runs this schedule now in the queue's lane; the schedule running there goes back to the front of the queue, where it left off. Schedules running alongside carry on.</summary>
 	internal static string? RunNow(string botName, uint appID) {
 		lock (Sync) {
 			if (!Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
@@ -267,7 +294,7 @@ internal static class ScheduleManager {
 			}
 
 			List<AchievementSchedule> mine = BotSchedules(schedule.BotName).ToList();
-			List<AchievementSchedule> queue = mine.Where(other => !ReferenceEquals(other, schedule) && other.IsRunning).OrderBy(static other => other.AppID).ToList();
+			List<AchievementSchedule> queue = mine.Where(other => !ReferenceEquals(other, schedule) && other.IsInLane).OrderBy(static other => other.AppID).ToList();
 			queue.AddRange(mine.Where(other => !ReferenceEquals(other, schedule) && other.IsQueued).OrderBy(static other => other.QueueOrder).ThenBy(static other => other.AppID));
 
 			foreach (AchievementSchedule other in queue) {
@@ -277,6 +304,7 @@ internal static class ScheduleManager {
 			Renumber(queue);
 
 			schedule.Active = true;
+			schedule.Alongside = false;
 			schedule.QueueOrder = 0;
 			schedule.LastError = null;
 			Save(schedule);
@@ -326,8 +354,8 @@ internal static class ScheduleManager {
 				ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't delete schedule file: {e.Message}");
 			}
 
-			// Deleting the running schedule moves the queue on, as completing it would
-			if (schedule.IsRunning) {
+			// Deleting the lane's running schedule moves the queue on, as completing it would
+			if (schedule.IsInLane) {
 				Advance(schedule.BotName);
 			}
 
@@ -338,17 +366,33 @@ internal static class ScheduleManager {
 	// ---------- queues (callers hold Sync) ----------
 	private static IEnumerable<AchievementSchedule> BotSchedules(string botName) => Schedules.Values.Where(schedule => string.Equals(schedule.BotName, botName, StringComparison.OrdinalIgnoreCase));
 
-	private static int Rank(AchievementSchedule schedule) => schedule.IsRunning ? 0 : schedule.IsQueued ? 1 : schedule.IsComplete ? 3 : 2;
+	// The lane's running schedule, then its queue, then schedules running alongside, paused, complete
+	private static int Rank(AchievementSchedule schedule) => schedule.IsInLane ? 0 : schedule.IsQueued ? 1 : schedule.IsRunning ? 2 : schedule.IsComplete ? 4 : 3;
+
+	private static void RunAlongside(AchievementSchedule schedule) {
+		schedule.Active = true;
+		schedule.Alongside = true;
+		schedule.QueueOrder = 0;
+		schedule.LastError = null;
+	}
 
 	private static string ModeOf(string botName) => Modes.TryGetValue(botName, out string? mode) ? mode : ModeQueue;
 
-	// Runs it, unless another schedule of the same bot is running and it isn't to run alongside: then it joins the end
-	// of the bot's queue. alongside null follows the bot's mode (ask without an answer queues).
+	// Runs it alongside if asked to (alongside null follows the bot's mode; ask without an answer queues). Otherwise it
+	// runs in the queue's lane, or joins the end of the queue if another schedule of the bot is in the lane.
 	private static void StartOrQueue(AchievementSchedule schedule, bool? alongside) {
 		schedule.LastError = null;
 		bool runAlongside = alongside ?? (ModeOf(schedule.BotName) == ModeParallel);
 
-		if (!runAlongside && BotSchedules(schedule.BotName).Any(other => !ReferenceEquals(other, schedule) && other.IsRunning)) {
+		if (runAlongside) {
+			RunAlongside(schedule);
+
+			return;
+		}
+
+		schedule.Alongside = false;
+
+		if (BotSchedules(schedule.BotName).Any(other => !ReferenceEquals(other, schedule) && other.IsInLane)) {
 			if (!schedule.IsQueued) {
 				// A plain loop: Enumerable.Max over long and DefaultIfEmpty are trimmed out of ASF's builds
 				long last = 0;
@@ -370,11 +414,11 @@ internal static class ScheduleManager {
 		schedule.QueueOrder = 0;
 	}
 
-	// The bot's running schedule completed or was deleted: start the first in its queue, if nothing else is running
+	// The lane's running schedule completed or was deleted: start the first in the queue, if nothing else is in the lane
 	private static void Advance(string botName) {
 		List<AchievementSchedule> mine = BotSchedules(botName).ToList();
 
-		if (mine.Any(static schedule => schedule.IsRunning)) {
+		if (mine.Any(static schedule => schedule.IsInLane)) {
 			return;
 		}
 
@@ -385,10 +429,24 @@ internal static class ScheduleManager {
 		}
 
 		next.Active = true;
+		next.Alongside = false;
 		next.QueueOrder = 0;
 		next.LastError = null;
 		Save(next);
 		ASF.ArchiLogger.LogGenericInfo($"SamPlugin: {next.BotName}'s queue started the schedule for app {next.AppID}");
+	}
+
+	// Its last achievement was unlocked: stop it, save it, and move the queue on if it ran in the lane (one running
+	// alongside just finishes). Callers hold Sync.
+	private static void Complete(AchievementSchedule schedule) {
+		bool wasInLane = schedule.Active && !schedule.Alongside;
+		schedule.Active = false;
+		schedule.CompletedUtc = DateTime.UtcNow;
+		Save(schedule);
+
+		if (wasInLane) {
+			Advance(schedule.BotName);
+		}
 	}
 
 	// Gives the queue the places 1, 2, 3... in this order, saving the ones that changed
@@ -497,17 +555,10 @@ internal static class ScheduleManager {
 				schedule.ElapsedTicks = 0;
 				schedule.LastError = null;
 
-				bool completed = schedule.IsComplete;
-
-				if (completed) {
-					schedule.Active = false;
-					schedule.CompletedUtc = DateTime.UtcNow;
-				}
-
-				Save(schedule);
-
-				if (completed) {
-					Advance(schedule.BotName);
+				if (schedule.IsComplete) {
+					Complete(schedule);
+				} else {
+					Save(schedule);
 				}
 			}
 

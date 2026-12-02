@@ -10,6 +10,7 @@
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
 	const STORE_HIDE_COMPLETE = "sam-hide-complete";
+	const STORE_SCHEDULES_SHOW = "sam-schedules-show"; // "" for all bots, or one bot's name
 	const STORE_GAMES = "sam-games:"; // + bot name: that bot's last games list, shown at once on the next visit
 	const GAMES_FORMAT = 1; // bump when the saved shape changes; older saves are then ignored
 	const GAME_SORTS = ["name-asc", "name-desc", "progress-desc", "progress-asc"];
@@ -1295,7 +1296,7 @@
 		if (view.QueuePosition > 0) return { text: `Queued, number ${view.QueuePosition}`, cls: "queued" };
 		if (!view.Active) return { text: "Paused", cls: "" };
 		if (!view.BotOnline) return { text: "Waiting for the bot to come online", cls: "" };
-		return { text: "Running", cls: "running" };
+		return { text: view.Alongside ? "Running alongside" : "Running", cls: "running" };
 	}
 
 	function itemRows(items) {
@@ -1310,7 +1311,7 @@
 				item.WaitSeconds !== item.SourceWaitSeconds ? el("div", { class: "muted" }, `was ${fmtDuration(item.SourceWaitSeconds)}`) : null)));
 	}
 
-	const SCHEDULE_ACTIONS = { pause: "Pause", resume: "Resume", runnow: "RunNow", moveup: "MoveUp", movedown: "MoveDown" };
+	const SCHEDULE_ACTIONS = { pause: "Pause", resume: "Resume", runnow: "RunNow", runalongside: "RunAlongside", moveup: "MoveUp", movedown: "MoveDown" };
 
 	// How a bot runs its schedules (stored in ASF, per bot): one at a time (the rest queue), several at once, or ask
 	const SCHEDULE_MODES = [["queue", "One at a time"], ["parallel", "Several at once"], ["ask", "Ask each time"]];
@@ -1322,16 +1323,17 @@
 		if (botMode(state.bot) !== "ask") return undefined;
 		let running = [];
 		try {
-			const json = await api("/Schedules");
-			running = (json.Result || []).filter((view) => view.BotName === state.bot && view.AppID !== appID && view.Active && view.Position < view.Count);
+			const json = await api(`/Schedules?bot=${encodeURIComponent(state.bot)}`);
+			// Only the queue's lane matters: schedules running alongside don't hold the queue up
+			running = (json.Result || []).filter((view) => view.BotName === state.bot && view.AppID !== appID && view.Active && !view.Alongside && view.Position < view.Count);
 		} catch {
 			return undefined; // couldn't check: the server queues if the bot is busy
 		}
 		if (running.length === 0) return undefined;
 		const names = running.map((view) => `"${view.GameName || `App ${view.AppID}`}"`).join(", ");
 		const dialog = $("start-dialog");
-		$("start-dialog-text").textContent = `${state.bot} is already running ${running.length === 1 ? "the schedule for" : "schedules for"} ${names}. `
-			+ "Queue this one to start when the bot's running schedules finish, or run it alongside them now?";
+		$("start-dialog-text").textContent = `${state.bot}'s queue is running ${running.length === 1 ? "the schedule for" : "schedules for"} ${names}. `
+			+ "Queue this one to start when its turn comes, or run it alongside the queue now?";
 		dialog.returnValue = "";
 		const answer = await new Promise((resolve) => {
 			dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true });
@@ -1427,6 +1429,7 @@
 			$("sched-resume").hidden = view.Active || complete || queued;
 			$("sched-pause").hidden = !view.Active;
 			$("sched-run-now").hidden = !queued;
+			$("sched-run-alongside").hidden = !queued;
 			$("sched-unqueue").hidden = !queued;
 			this.renderNext();
 			$("sched-items").replaceChildren(...itemRows(view.Items || []));
@@ -1446,12 +1449,12 @@
 			const wait = fmtDuration(view.RemainingSeconds);
 			const total = fmtDuration(view.TotalRemainingSeconds);
 			if (view.QueuePosition > 0) {
-				const ahead = view.QueuePosition === 1 ? "the schedule running now finishes" : `the ${view.QueuePosition - 1} queued ahead of it and the one running now finish`;
+				const ahead = view.QueuePosition === 1 ? "the queue's running schedule finishes" : `the queue's running schedule and the ${view.QueuePosition - 1} queued ahead of it finish`;
 				$("sched-next").textContent = `Queued for ${view.BotName}: starts when ${ahead}. Next: ${view.NextName} · about ${total} of running time once it starts.`;
 				return;
 			}
 			$("sched-next").textContent = view.Active
-				? `Next: ${view.NextName} in ${wait}${view.BotOnline ? "" : " (clock stopped while the bot is offline)"} · all done in about ${total} of running time.`
+				? (view.Alongside ? "Running alongside the queue. " : "") + `Next: ${view.NextName} in ${wait}${view.BotOnline ? "" : " (clock stopped while the bot is offline)"} · all done in about ${total} of running time.`
 				: `Next: ${view.NextName}, ${wait} of waiting left when resumed · about ${total} in total.`;
 		},
 
@@ -1541,14 +1544,29 @@
 			await this.load();
 		},
 
+		// Which bots the page shows: "" for all of them, or one bot's name (saved in this browser)
+		showing() {
+			const saved = load(STORE_SCHEDULES_SHOW) || "";
+			return state.bots.some((bot) => bot.Name === saved) ? saved : "";
+		},
+
+		renderShow() {
+			const select = $("schedules-show");
+			select.replaceChildren(el("option", { value: "" }, "All bots"), ...state.bots.map((bot) => el("option", { value: bot.Name }, bot.Name)));
+			select.value = this.showing();
+		},
+
 		async loadOverview() {
 			const list = $("schedules");
+			this.renderShow();
+			const only = this.showing();
 			showSkeleton(list, "wideRow", 3);
 			try {
-				const json = await api("/Schedules");
-				const views = json.Result || [];
+				const json = await api(only ? `/Schedules?bot=${encodeURIComponent(only)}` : "/Schedules");
+				const views = (json.Result || []).filter((view) => !only || view.BotName === only);
 				if (views.length === 0) {
-					fill(list, el("li", { class: "muted" }, "No schedules yet. Open a game and use its Schedule tab."));
+					// One bot: keep its heading, so its setting can still be changed
+					fill(list, ...(only ? [this.groupHeading(only)] : []), el("li", { class: "muted" }, `No schedules${only ? ` for ${only}` : ""} yet. Open a game and use its Schedule tab.`));
 					return;
 				}
 				// The server lists them by bot: the running schedule first, then the bot's queue in order
@@ -1618,7 +1636,8 @@
 				queued ? el("span", { class: "sam-queue-buttons" },
 					queueButton("moveup", "Move up in the queue", "angle-down", view.QueuePosition === 1, "sam-flip"),
 					queueButton("movedown", "Move down in the queue", "angle-down", view.QueuePosition === queueLength),
-					queueButton("runnow", "Run now", "play", false, "sam-ghost--confirm")) : null,
+					queueButton("runalongside", "Run alongside the queue now", "plus", false),
+					queueButton("runnow", "Run now in the queue's place", "play", false, "sam-ghost--confirm")) : null,
 				el("span", { class: `state-pill ${status.cls}` }, status.text));
 		},
 
@@ -1638,7 +1657,12 @@
 	$("sched-save").addEventListener("click", () => schedule.save(false));
 	$("sched-resume").addEventListener("click", () => schedule.action("resume"));
 	$("sched-pause").addEventListener("click", () => schedule.action("pause"));
+	$("schedules-show").addEventListener("change", () => {
+		save(STORE_SCHEDULES_SHOW, $("schedules-show").value);
+		schedule.loadOverview();
+	});
 	$("sched-run-now").addEventListener("click", () => schedule.action("runnow"));
+	$("sched-run-alongside").addEventListener("click", () => schedule.action("runalongside"));
 	$("sched-unqueue").addEventListener("click", () => schedule.action("pause"));
 	$("sched-delete").addEventListener("click", () => schedule.action("delete"));
 	$("sched-new").addEventListener("click", () => {
