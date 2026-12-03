@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "6.1.0.0";
+	const PAGE_VERSION = "6.1.0.1";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -1111,6 +1111,16 @@
 		}
 	}
 
+	// SAM opened again from ASF-ui's menu or a bot card after leaving it for another ASF-ui page: ASF-ui added a new entry
+	// on top of that page, so SAM's earlier entries are no longer right below and Back would leave SAM. Start a new chain
+	// here: this entry becomes the games list, with the view that's open put back on top of it.
+	function restartHistory() {
+		const open = nav;
+		nav = { view: "games", depth: 0, page: PAGE_LOAD };
+		writeNav(nav, false);
+		if (open.view !== "games") pushNav({ ...open, parent: "games" });
+	}
+
 	// Switch to another bot's library; false if it isn't connected
 	function switchBot(name) {
 		const bot = state.bots.find((candidate) => candidate.Name === name);
@@ -1749,8 +1759,9 @@
 			hidden() {
 				schedule.stop();
 			},
-			// Shown again: pick up where it was left
-			shown() {
+			// Shown again: pick up where it was left. reopened: from the menu or a bot card, on a new history entry
+			shown(reopened = false) {
+				if (reopened) restartHistory();
 				if (state.view === "game" && state.tab === "schedule") schedule.load();
 			},
 			// A bot card's SAM button: switch to that bot here instead of reloading the page.
