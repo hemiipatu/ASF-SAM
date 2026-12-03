@@ -32,17 +32,21 @@
 	// Set while leaving SAM for another ASF-ui page: SAM hides at once, before ASF-ui's router changes the URL
 	let leavingFrom = null;
 	const showingSam = () => (leavingFrom !== null && leavingFrom === location.href ? null : samTarget());
+	// Set while SAM is opened on a new history entry (the menu or a bot card), not by Back or Forward
+	let reopening = false;
 
 	function openSam(bot) {
 		leavingFrom = null;
 		const hash = bot ? `#sam=${encodeURIComponent(bot)}` : "#sam";
 		if (location.hash !== hash) {
+			reopening = true;
 			history.pushState(history.state, "", location.pathname + location.search + hash);
 			// Tell ASF-ui's router about the new URL, as the browser does on Back: it then knows SAM's URL, and picking
 			// the page SAM is open over is a navigation for it (its own entry), not a rewrite of SAM's entry
 			window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
 		}
 		sync();
+		reopening = false;
 	}
 
 	// Another ASF-ui page was picked while SAM shows: hide SAM at once and let ASF-ui's router add its entry.
@@ -174,7 +178,8 @@
 			const wasHidden = embed.classList.contains(HIDDEN_CLASS);
 			embed.classList.remove(HIDDEN_CLASS);
 			const page = samPage(embed);
-			if (wasHidden && page) page.shown();
+			// Reopened on a new entry: the page restarts its history there, so Back returns to its games list first
+			if (wasHidden && page) page.shown(reopening);
 			// A different bot was asked for (a bot card's button): switch inside the page, or reload it if it can't.
 			// Only when the request changes, so a bot picked in the page's own list isn't switched back.
 			if (bot && bot !== embed.dataset.bot && !(page && page.openBot(bot))) loadFrame(embed.firstChild, src);
