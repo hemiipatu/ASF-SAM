@@ -18,6 +18,10 @@
 bot's existing connection, so no Steam client is needed, and it adds a **SAM** page to ASF's web interface (ASF-ui) that
 looks and behaves like the rest of ASF-ui.
 
+![SAM's games list inside ASF-ui: each game's art, achievement progress, search, sorting and Hide completed](docs/images/games-list.png)
+
+More screenshots, including dark mode, ASF-ui's theme colours, stats and schedules, are in the [Gallery](docs/GALLERY.md).
+
 ### What It Does
 
 1. **Lists each bot's games**, with logos, search, achievement completion, sorting (by name or by completion) and an option to hide completed games, and opens any app by its ID
@@ -88,6 +92,8 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
 
 ### Usage
 
+![A game's achievements: two locked ones ticked, the All, Locked and Unlocked filter, and Commit changes with 2 pending changes](docs/images/game-achievements.png)
+
 | Task | How |
 |------|-----|
 | Open SAM | **SAM** in ASF-ui's side menu, or the trophy button on a bot card (opens SAM for that bot) |
@@ -107,6 +113,11 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
 
 All commands need **Master** access. Without `[bots]` the command acts on the bot that received it.
 
+On ASF-ui's **Commands** page they complete like ASF's own commands: **Tab** completes the command and then the bot
+name, the parameters show as a hint, and `help <command>` describes it.
+
+![ASF-ui's Commands page: help samunlock describes the command, and typing samlist A suggests samlist Alpha with an AppID hint](docs/images/commands-autocomplete.png)
+
 | Command | What it does |
 |---------|--------------|
 | `samhelp` | Lists the commands |
@@ -122,6 +133,8 @@ Scheduling unlocks a game's achievements at the same pace as another player.
 1. Open a game and select the **Schedule** tab.
 2. Enter a Steam Community or Steam Hunters profile URL (`/id/...` or `/profiles/...`) and choose **Load player**. Custom URLs are resolved through Steam Community. The preview shows the player's name and Steam ID.
 3. Review the scheduled and skipped achievements, then choose **Save & start** (or **Save paused**). **Pause**, **Start / resume** and **Delete** control it afterwards.
+
+![A game's Schedule tab with a player loaded: 10 achievements over about 10 hours, the skipped ones, and each unlock's wait, with a 30-hour gap shortened to a 10-minute break](docs/images/schedule-preview.png)
 
 #### Timing
 
@@ -148,6 +161,8 @@ Each bot has a setting, at the top of its group on the **Schedules** page, for w
 | **One at a time** (default) | Puts it in the bot's **queue**, so unlocks follow one game like a single player |
 | **Several at once** | Runs it alongside the queue |
 | **Ask each time** | Asks whether to **Queue it** or **Run alongside** |
+
+![The Schedules page: Alpha runs one game with two queued behind it (One at a time), Beta runs two side by side (Several at once) and has one complete](docs/images/schedules.png)
 
 - The queue runs one schedule at a time. When it completes or is deleted, the first queued one starts by itself, and its first achievement unlocks right away.
 - Schedules run **alongside** sit outside the queue: they don't hold it up, and finishing them doesn't move it on. So a bot can work through its queue while one or more other games run next to it.
@@ -230,6 +245,7 @@ If the plugin folder isn't writable, `schedules\` and `asf-ui\` are created in `
 
 - `package.sh`: clean build, trim check, `dist\` folder and zip
 - `check-trim.sh`, `TrimCheck`, `extract_bundle.py`: verify the plugin against ASF's trimmed release
+- `screenshots\`: retakes the screenshots in `docs\images\` from demo data (see [Screenshots](#screenshots))
 
 ## ⚙️ Configuration
 
@@ -343,6 +359,19 @@ tools/package.sh
 
 `tools/package.sh` does a clean Release build, runs the trim check against ASF's `win-x64` release and writes `dist\ASFSamPlugin\` plus `dist\ASFSamPlugin-<version>-ASF-<ASF version>.zip`. The ASF submodule is pinned to the `6.3.11.7` tag; to target another ASF release, check out its tag in `ArchiSteamFarm\`, match its `TargetFramework` and run the script again.
 
+### Screenshots
+
+The screenshots in `docs/images/` come from demo data, not a real account: ASF-ui from ASF's release, the SAM page
+from `ASFSamPlugin/www/`, and made-up bots, games, achievements and schedules served by
+`tools/screenshots/demo_server.py`. Nothing talks to Steam. The script takes both the ones in this file and the
+installation guide and the [Gallery](docs/GALLERY.md)'s (in `docs/images/gallery/`). After a change to the page,
+retake them with:
+
+```bash
+pip install playwright && python3 -m playwright install chromium
+tools/screenshots/take.sh
+```
+
 ## 📚 File Reference
 
 | File | Purpose | Platform |
@@ -363,8 +392,11 @@ tools/package.sh
 | `tools/check-trim.sh` | Trim check against an ASF release | Linux / WSL |
 | `tools/TrimCheck/` | Reference checker | .NET 11 |
 | `tools/extract_bundle.py` | Extracts ASF's single-file bundle | Python 3 |
+| `tools/screenshots/` | Demo server and capture script for the documentation screenshots | Python 3 |
 | `docs/INSTALLATION_GUIDE.md` | Installation, verification, updating and uninstallation | All |
 | `docs/design.md` | ASF-ui classes and tokens the page relies on | All |
+| `docs/GALLERY.md` | Screenshots of every part of the plugin, for showing it off | All |
+| `docs/images/` | Screenshots used in this file, the installation guide and the gallery | All |
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | Form for reporting bugs | All |
 | `.github/ISSUE_TEMPLATE/feature_request.yml` | Form for feature requests and build issues | All |
