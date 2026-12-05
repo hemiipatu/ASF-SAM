@@ -252,10 +252,16 @@ def gallery(browser):
     shot(page, "gallery/commands")
     context.close()
 
-    # Phone: the games list on a narrow screen
+    # Phone: the games list, a game and the Schedules page on a narrow screen
     context = new_context(browser, viewport={"width": 390, "height": 844}, scale=2, mobile=True)
     page, frame = open_sam(context)
     shot(page, "gallery/phone-games")
+    open_game(page, frame, "Clockwork Orchard")
+    shot(page, "gallery/phone-game")
+    frame.locator("#open-schedules").click()
+    frame.locator("#schedules > *").first.wait_for()
+    settle(page, 800)
+    shot(page, "gallery/phone-schedules")
     context.close()
 
 
