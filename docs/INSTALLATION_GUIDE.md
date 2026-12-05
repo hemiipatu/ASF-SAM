@@ -85,6 +85,8 @@ Start ASF as usual, for example:
 2. Press **Ctrl+F5** once so the browser loads the new page
 3. Choose **SAM** in the side menu (or the trophy button on a bot card)
 
+![ASF-ui's Bots page: SAM in the side menu under Control, and a trophy button on each bot card](images/asf-ui-integration.png)
+
 ---
 
 ## 🛠️ Building from Source
@@ -133,7 +135,8 @@ Send `samhelp` to a bot, or enter it on ASF-ui's **Commands** page. It lists the
 
 ### Check 3: Menu Entry and Page
 
-**SAM** appears under **Control** in ASF-ui's side menu, and opens SAM inside ASF-ui.
+**SAM** appears under **Control** in ASF-ui's side menu, and each bot card has a trophy button (see the screenshot
+in [Step 5](#step-5-open-sam)). Either opens SAM inside ASF-ui.
 
 ### Check 4: Version
 
