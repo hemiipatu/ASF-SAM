@@ -441,9 +441,20 @@ body.embedded .main-container { padding-top: 1em; }
 	.row input[type="number"] { width: 110px; }
 	.actions { flex-wrap: wrap; }
 	.actions #pending { order: -1; flex-basis: 100%; text-align: left; }
+	/* Tabs and the Show filter share the width instead of running past the edge */
+	.sam-tabs { display: flex; }
+	.sam-tabs .tab { flex: 1 1 auto; min-width: 0; justify-content: center; padding-left: .5em; padding-right: .5em; }
+	.sam-segmented { display: flex; width: 100%; }
+	.sam-segmented .chip { flex: 1 1 auto; min-width: 0; justify-content: center; }
+	/* Schedules page: art and text on the first line, queue buttons and status on a second */
+	#schedules .row { flex-wrap: wrap; row-gap: .5em; }
+	#schedules .row > .text { flex: 1 1 calc(100% - 92px - .75em); }
+	#schedules .row > .state-pill { margin-left: auto; }
 }
 
 @media screen and (max-width: 400px) {
 	.main-container { padding: .5em; }
 	.sam-grid { grid-template-columns: 1fr 1fr; }
+	.sam-tabs .tab > .icon, .sam-segmented .chip > .icon { display: none; }
+	.sam-tabs .tab, .sam-segmented .chip { font-size: .9em; padding-left: .35em; padding-right: .35em; }
 }
