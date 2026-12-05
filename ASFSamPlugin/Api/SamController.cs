@@ -45,7 +45,7 @@ public sealed class SamController : ArchiController {
 
 		if (Bot.BotsReadOnly != null) {
 			foreach (Bot bot in Bot.BotsReadOnly.Values) {
-				result.Add(new SamBot { Name = bot.BotName, SteamID = bot.SteamID, Connected = bot.IsConnectedAndLoggedOn, ScheduleMode = ScheduleManager.GetMode(bot.BotName) });
+				result.Add(new SamBot { Name = bot.BotName, SteamID = bot.SteamID.ToString(CultureInfo.InvariantCulture), Connected = bot.IsConnectedAndLoggedOn, ScheduleMode = ScheduleManager.GetMode(bot.BotName) });
 			}
 		}
 
@@ -457,8 +457,9 @@ public sealed class SamBot {
 	[JsonInclude]
 	public string ScheduleMode { get; init; } = ScheduleManager.ModeQueue;
 
+	/// <summary>As text: a browser rounds 64-bit numbers, so a Steam ID sent as a number comes out wrong.</summary>
 	[JsonInclude]
-	public ulong SteamID { get; init; }
+	public string SteamID { get; init; } = "";
 }
 
 public sealed class SamGame {
@@ -676,8 +677,9 @@ public sealed class SamScheduleView {
 	[JsonInclude]
 	public long RemainingSeconds { get; init; }
 
+	/// <summary>The source player's Steam ID as text, so the page shows and links it exactly (see <see cref="SamBot.SteamID" />).</summary>
 	[JsonInclude]
-	public ulong SourceID { get; init; }
+	public string SourceID { get; init; } = "";
 
 	[JsonInclude]
 	public string SourceName { get; init; } = "";
@@ -735,7 +737,7 @@ public sealed class SamScheduleView {
 			Position = schedule.Position,
 			QueuePosition = ScheduleManager.QueuePlace(schedule),
 			RemainingSeconds = schedule.RemainingTicks / TimeSpan.TicksPerSecond,
-			SourceID = schedule.SourceID,
+			SourceID = schedule.SourceID.ToString(CultureInfo.InvariantCulture),
 			SourceName = schedule.SourceName,
 			Speed = schedule.SpeedFactor,
 			TotalRemainingSeconds = total / TimeSpan.TicksPerSecond
