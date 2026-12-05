@@ -4,6 +4,7 @@
 // Loaded into ASF-ui's page by ASFSamPlugin. Adds:
 //  - a "SAM" entry in the side menu that shows the SAM page inside ASF-ui's content area (URL hash #sam)
 //  - an achievements button on every bot card that opens SAM for that bot (#sam=<bot>)
+//  - SAM's commands in the Commands page's Tab autocomplete, "help <command>" and "commands" list
 // Everything is best effort: if ASF-ui's markup isn't what we expect, nothing is changed.
 (() => {
 	const LINK_ID = "sam-asf-menu-link";
@@ -258,6 +259,44 @@
 		}
 	}
 
+	// ---------- Commands page autocomplete ----------
+	// ASF-ui builds its command list from the wiki's Commands table (asfCommands on the Commands page component,
+	// "command" holding the name and parameters as in the wiki). [Bots] also gets ASF-ui's bot name completion.
+	const SAM_COMMANDS = [
+		{ command: "samhelp", access: "FamilySharing", description: "Lists ASF-SAM's commands." },
+		{ command: "samlist [Bots] <AppID>", access: "Master", description: "Lists the achievements of the game with <AppID> for the given bot instances; [x] marks unlocked ones." },
+		{ command: "samunlock [Bots] <AppID> <ApiNames>", access: "Master", description: "Unlocks the given achievements (API names, separated by commas, or all) of the game with <AppID> for the given bot instances. Protected achievements are never changed." },
+		{ command: "samlock [Bots] <AppID> <ApiNames>", access: "Master", description: "Locks the given achievements (API names, separated by commas, or all) of the game with <AppID> for the given bot instances. Protected achievements are never changed." },
+		{ command: "samschedule [Bots]", access: "Master", description: "Shows the status of achievement schedules for the given bot instances (manage them on the SAM page)." },
+	];
+	const isSamCommand = (entry) => entry && typeof entry.command === "string" && entry.command.split(" ")[0] === "samhelp";
+
+	// The Commands page component: the Vue 2 instance on its <main>, or a component sharing that element
+	// (a wrapper such as <transition> takes over __vue__)
+	function commandsComponent(element) {
+		let vm = element.__vue__;
+		for (let depth = 0; vm && depth < 5; depth++) {
+			if (vm.$data && Array.isArray(vm.$data.asfCommands)) return vm;
+			vm = (vm.$children || []).find((child) => child.$el === element);
+		}
+		return null;
+	}
+
+	// Watch the list rather than add once: it starts empty and is replaced when ASF-ui has read the wiki (from its
+	// cache, or a fresh download when the cache has expired), so SAM's commands are added back every time.
+	// Only the page's copy changes: ASF-ui's cache of the wiki stays as it is.
+	const watched = new WeakSet();
+	function addCommands() {
+		const element = document.querySelector(".app main.commands");
+		if (!element) return;
+		const vm = commandsComponent(element);
+		if (!vm || watched.has(vm) || typeof vm.$watch !== "function") return;
+		watched.add(vm);
+		vm.$watch("asfCommands", (list) => {
+			if (Array.isArray(list) && !list.some(isSamCommand)) vm.asfCommands = list.concat(SAM_COMMANDS);
+		}, { immediate: true });
+	}
+
 	// Any other side-menu click leaves the SAM view (ASF-ui may not change the URL if it's already on that page)
 	document.addEventListener("click", (event) => {
 		const other = event.target.closest && event.target.closest(".side-navigation a, .side-menu a, .app-header a");
@@ -332,6 +371,7 @@
 			try {
 				addMenuLink();
 				addBotButtons();
+				addCommands();
 				if (samTarget()) sync();
 			} catch { /* leave ASF-ui alone */ }
 		});
@@ -348,6 +388,7 @@
 	try {
 		addMenuLink();
 		addBotButtons();
+		addCommands();
 		sync();
 	} catch { /* leave ASF-ui alone */ }
 })();
