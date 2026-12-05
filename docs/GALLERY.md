@@ -39,7 +39,13 @@ The page uses ASF-ui's own styles, icons and tooltips, and follows its theme col
 
 ### On your phone too
 
-<img src="images/gallery/phone-games.png" alt="SAM's games list on a phone, two games per row" width="320">
+The games list, a game and the Schedules page all fit a phone's screen.
+
+<p>
+<img src="images/gallery/phone-games.png" alt="SAM's games list on a phone, two games per row" width="260">
+<img src="images/gallery/phone-game.png" alt="A game on a phone: the Achievements, Stats and Schedule tabs and the All, Locked and Unlocked filter fit the width" width="260">
+<img src="images/gallery/phone-schedules.png" alt="The Schedules page on a phone: each queued game's buttons and status on a second line under it" width="260">
+</p>
 
 ---
 

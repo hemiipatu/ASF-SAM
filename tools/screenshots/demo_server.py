@@ -80,8 +80,8 @@ ACHIEVEMENT_NAMES = [
     ("Completionist", "Unlock every other achievement."),
 ]
 
-# Below the range Steam gives real accounts, and shown as is by a browser (JavaScript rounds most 64-bit IDs)
-SOURCE_PLAYER = {"name": "Wanderer", "id": 76561190000001000}
+# Below the range Steam gives real accounts, so it can't be anyone's. Sent as text, as the plugin sends Steam IDs.
+SOURCE_PLAYER = {"name": "Wanderer", "id": "76561190000000123"}
 
 
 def hue_of(seed):
@@ -398,7 +398,7 @@ class Handler(SimpleHTTPRequestHandler):
         if parts == ["Info"]:
             return self.send_result({"Version": VERSION, "AsfUiIntegrated": True, "SchedulingEnabled": True, "SchedulesPath": "plugins/ASFSamPlugin/schedules", "SchedulingError": None})
         if parts == ["Bots"]:
-            return self.send_result([{"Name": b["name"], "SteamID": int(b["steam_id"]), "Connected": b["online"], "ScheduleMode": b["mode"]} for b in BOTS])
+            return self.send_result([{"Name": b["name"], "SteamID": b["steam_id"], "Connected": b["online"], "ScheduleMode": b["mode"]} for b in BOTS])
         if parts == ["Schedules"]:
             bot = (query.get("bot") or [""])[0]
             return self.send_result([schedule_view(s, False) for s in SCHEDULES if not bot or s[0].lower() == bot.lower()])
