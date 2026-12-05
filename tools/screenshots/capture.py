@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Takes the documentation screenshots from the demo server (demo_server.py) with Playwright: the ones the README and
+installation guide use, then the gallery (docs/GALLERY.md) in <output folder>/gallery.
+
+Usage: capture.py <base URL> <output folder>
+"""
+
+import json
+import os
+import re
+import sys
+
+from playwright.sync_api import sync_playwright
+
+BASE = sys.argv[1].rstrip("/")
+OUT = sys.argv[2]
+VIEWPORT = {"width": 1280, "height": 800}
+
+# Steam's CDN addresses the pages use, served from the demo server instead
+ART = re.compile(r"https://[a-z.]*steamstatic\.com/.*?/apps/(\d+)/header\.jpg")
+AVATAR = re.compile(r"https://avatars\.[a-z.]*steamstatic\.com/([a-z0-9]+)_full\.jpg")
+
+
+def route_steam(context):
+    # Anything outside the demo server (fonts, analytics) is cut off, so nothing real is fetched. Registered first:
+    # Playwright tries the most recently added route first, so the art and avatar routes below take precedence.
+    context.route(re.compile(r"^https?://(?!127\.0\.0\.1).*"), lambda route: route.abort())
+
+    def serve(route, url):
+        route.fulfill(response=route.fetch(url=url))
+
+    def art(route):
+        serve(route, f"{BASE}/demo/header/{ART.match(route.request.url).group(1)}")
+
+    def avatar(route):
+        serve(route, f"{BASE}/demo/avatar/{AVATAR.match(route.request.url).group(1)}")
+
+    context.route(ART, art)
+    context.route(AVATAR, avatar)
+
+
+def shot(page, name, **options):
+    path = f"{OUT}/{name}.png"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    page.screenshot(path=path, **options)
+    print(path)
+
+
+def sam_frame(page):
+    page.wait_for_selector("#sam-embed iframe")
+    frame = page.frame_locator("#sam-embed iframe")
+    return frame
+
+
+def settle(page, ms=600):
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(ms)
+
+
+def new_context(browser, theme="blue", dark=False, viewport=None, scale=1, mobile=False):
+    """A fresh browser profile with ASF-ui's theme and dark mode set, as ASF-ui's UI Config saves them."""
+    context = browser.new_context(
+        viewport=viewport or VIEWPORT, device_scale_factor=scale, is_mobile=mobile, has_touch=mobile,
+        color_scheme="dark" if dark else "light", locale="en-GB",
+    )
+    settings = {"asf-ui:first-time": "false", "asf-ui:layout:theme": json.dumps(theme), "asf-ui:layout:dark-mode": json.dumps(dark)}
+    context.add_init_script(f"try {{ for (const [k, v] of Object.entries({json.dumps(settings)})) localStorage.setItem(k, v); }} catch {{}}")
+    route_steam(context)
+    return context
+
+
+def open_sam(context, bot="Alpha"):
+    page = context.new_page()
+    page.goto(f"{BASE}/bots#sam={bot}")
+    frame = sam_frame(page)
+    frame.locator("#games > *").first.wait_for()
+    settle(page, 1200)
+    return page, frame
+
+
+def open_game(page, frame, name):
+    frame.locator("#games > *", has_text=name).first.click()
+    frame.locator("#achievements > *").first.wait_for()
+    settle(page, 800)
+
+
+def tick_locked(frame, count):
+    boxes = frame.locator("#achievements li.row:not(.protected) input[type=checkbox]:not(:checked)")
+    for _ in range(count):
+        boxes.nth(0).evaluate("box => box.click()")  # the first unticked one each time
+
+
+def load_player(page, frame, game):
+    open_game(page, frame, game)
+    frame.locator("button[data-tab=schedule]").click()
+    frame.locator("#sched-url").fill("https://steamcommunity.com/id/wanderer")
+    frame.locator("#sched-preview").click()
+    frame.locator("#sched-preview-items > *").first.wait_for()
+
+
+def docs(browser):
+    context = new_context(browser)
+    page = context.new_page()
+
+    # ASF-ui's Bots page: the SAM menu entry and each bot card's trophy button
+    page.goto(f"{BASE}/bots")
+    page.wait_for_selector(".sam-bot-action")
+    settle(page)
+    shot(page, "asf-ui-integration", clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": 240})
+
+    # SAM's games list inside ASF-ui
+    page.locator(".bot").first.locator(".sam-bot-action").click()
+    frame = sam_frame(page)
+    frame.locator("#games > *").first.wait_for()
+    settle(page, 1200)
+    shot(page, "games-list")
+
+    # A game's achievements, with two locked ones ticked so the pending changes and Commit show
+    open_game(page, frame, "Clockwork Orchard")
+    tick_locked(frame, 2)
+    settle(page, 600)
+    shot(page, "game-achievements")
+    frame.locator("#discard").click()
+
+    # A game's Schedule tab with a player loaded, scrolled to the player and its list
+    frame.locator("#back").click()
+    load_player(page, frame, "Lanternfield")
+    frame.locator("#sched-preview-box").evaluate("box => box.scrollIntoView({ block: 'start' })")
+    settle(page, 800)
+    shot(page, "schedule-preview")
+
+    # The Schedules page
+    frame.locator("#open-schedules").click()
+    frame.locator("#schedules > *").first.wait_for()
+    settle(page, 800)
+    shot(page, "schedules")
+
+    # ASF-ui's Commands page completing a SAM command
+    page.goto(f"{BASE}/commands")
+    terminal = page.locator(".terminal__input:not(.terminal__input--autocomplete)")
+    terminal.wait_for()
+    settle(page, 800)
+    terminal.type("help samunlock")
+    terminal.press("Enter")
+    page.wait_for_timeout(300)
+    terminal.type("samlist A")
+    page.wait_for_timeout(300)
+    shot(page, "commands-autocomplete", clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": 230})
+    context.close()
+
+
+def gallery(browser):
+    # Dark mode: the page follows ASF-ui's
+    context = new_context(browser, dark=True)
+    page, frame = open_sam(context)
+    shot(page, "gallery/dark-games")
+    open_game(page, frame, "Clockwork Orchard")
+    shot(page, "gallery/dark-game")
+    context.close()
+
+    # ASF-ui's theme colours
+    context = new_context(browser, theme="purple")
+    page, frame = open_sam(context)
+    open_game(page, frame, "Frostline Couriers")
+    shot(page, "gallery/theme-purple")
+    context.close()
+    context = new_context(browser, theme="orange", dark=True)
+    page, frame = open_sam(context)
+    frame.locator("#open-schedules").click()
+    frame.locator("#schedules > *").first.wait_for()
+    settle(page, 800)
+    shot(page, "gallery/theme-orange-dark")
+    context.close()
+
+    context = new_context(browser)
+    page, frame = open_sam(context)
+
+    # Sorting by completion with completed games hidden
+    frame.locator("#game-sort").select_option("progress-desc")
+    frame.locator("#hide-complete").click()
+    settle(page, 800)
+    shot(page, "gallery/sort-and-hide")
+
+    # Opening a game by its AppID
+    frame.locator("#hide-complete").click()
+    frame.locator("#game-sort").select_option("name-asc")
+    frame.locator("#game-search").fill("4100999")
+    settle(page, 600)
+    shot(page, "gallery/open-appid", clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": 330})
+    frame.locator("#game-search").fill("")
+
+    # Filtering a game's achievements
+    open_game(page, frame, "Clockwork Orchard")
+    frame.locator("#ach-search").fill("clock")
+    settle(page, 600)
+    shot(page, "gallery/achievement-filter")
+    frame.locator("#ach-search").fill("")
+
+    # Committing: the result shows as a toast
+    tick_locked(frame, 1)
+    frame.locator("#commit").click()
+    frame.locator("#toast").wait_for(state="visible")
+    page.wait_for_timeout(300)
+    shot(page, "gallery/commit")
+    frame.locator("#toast").wait_for(state="hidden", timeout=15000)
+    settle(page, 600)
+
+    # Stats, unlocked for editing, with one value changed
+    frame.locator("button[data-tab=stats]").click()
+    frame.locator("#stats-ack").evaluate("box => box.click()")
+    field = frame.locator("#stats input:not([type=checkbox]):not([disabled])").nth(1)
+    field.fill("50")
+    field.dispatch_event("change")
+    settle(page, 600)
+    shot(page, "gallery/stats")
+    frame.locator("#discard").click()
+
+    # Reset
+    frame.locator("#reset").click()
+    frame.locator("#reset-dialog").wait_for(state="visible")
+    page.wait_for_timeout(300)
+    shot(page, "gallery/reset")
+    frame.locator("#reset-dialog").press("Escape")
+
+    # A running schedule on its game's Schedule tab
+    frame.locator("button[data-tab=schedule]").click()
+    frame.locator("#sched-items > *").first.wait_for()
+    settle(page, 800)
+    shot(page, "gallery/running-schedule")
+
+    # Ask each time: starting a schedule while the bot's queue is busy
+    page.request.post(f"{BASE}/Api/SAM/Alpha/ScheduleMode", data={"Mode": "ask"})
+    page.close()
+    page, frame = open_sam(context)
+    load_player(page, frame, "Lanternfield")
+    page.once("dialog", lambda dialog: dialog.accept())  # "Start this schedule?"
+    frame.locator("#sched-start").click()
+    frame.locator("#start-dialog").wait_for(state="visible")
+    page.wait_for_timeout(300)
+    shot(page, "gallery/ask-each-time")
+    page.request.post(f"{BASE}/Api/SAM/Alpha/ScheduleMode", data={"Mode": "queue"})
+
+    # Commands answered in ASF-ui's Commands page
+    page.goto(f"{BASE}/commands")
+    terminal = page.locator(".terminal__input:not(.terminal__input--autocomplete)")
+    terminal.wait_for()
+    settle(page, 800)
+    for command in ("samschedule", "samlist Alpha 4100010"):
+        terminal.type(command)
+        terminal.press("Enter")
+        page.wait_for_timeout(400)
+    shot(page, "gallery/commands")
+    context.close()
+
+    # Phone: the games list on a narrow screen
+    context = new_context(browser, viewport={"width": 390, "height": 844}, scale=2, mobile=True)
+    page, frame = open_sam(context)
+    shot(page, "gallery/phone-games")
+    context.close()
+
+
+def main():
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        docs(browser)
+        gallery(browser)
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()
