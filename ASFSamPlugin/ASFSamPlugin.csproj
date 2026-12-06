@@ -22,6 +22,14 @@
 		<Content Include="www\**\*" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 
+	<!-- Drop the OpenApi XML comment source generator that flows in with ASF's packages: the plugin has no XML docs,
+	     so it only emits an empty comment cache, and code scanning reports on that generated file -->
+	<Target Name="RemoveOpenApiSourceGenerator" AfterTargets="ResolveLockFileAnalyzers">
+		<ItemGroup>
+			<Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'Microsoft.AspNetCore.OpenApi.SourceGenerators'" />
+		</ItemGroup>
+	</Target>
+
 	<!-- The page's PAGE_VERSION and asset ?v= must match the DLL version so stale copies are detectable -->
 	<Target Name="CheckPageVersion" BeforeTargets="CoreCompile">
 		<PropertyGroup>
