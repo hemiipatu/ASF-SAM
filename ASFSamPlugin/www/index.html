@@ -6,11 +6,11 @@
 	<title>ASF | SAM</title>
 	<!-- Same web font as ASF-ui -->
 	<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600" rel="stylesheet">
-	<link rel="stylesheet" href="style.css?v=7.1.0.3">
+	<link rel="stylesheet" href="style.css?v=7.1.0.4">
 	<!-- Before <body>: applies ASF-ui's theme and dark mode before the first paint -->
-	<script src="theme.js?v=7.1.0.3"></script>
-	<script src="icons.js?v=7.1.0.3"></script>
-	<script src="tooltip.js?v=7.1.0.3"></script>
+	<script src="theme.js?v=7.1.0.4"></script>
+	<script src="icons.js?v=7.1.0.4"></script>
+	<script src="tooltip.js?v=7.1.0.4"></script>
 </head>
 <body>
 	<main class="main-container">
@@ -133,10 +133,10 @@
 						<!-- Same label | value grid as ASF-ui's config pages (form-item--config) -->
 						<div class="form-item form-item--config">
 							<label class="form-item__label" for="sched-url">Player profile</label>
-							<div class="form-item__value">
+							<div class="form-item__value sam-inline">
 								<input id="sched-url" class="form-item__input" type="url" placeholder="https://steamcommunity.com/id/name or https://steamhunters.com/profiles/7656…" autocomplete="off">
+								<a id="sched-perfect" class="button" href="https://steamhunters.com/" target="_blank" rel="noopener" title="Open the players who completed this game on Steam Hunters, then copy one's profile URL here"><span class="icon" data-icon="users"></span>Find players</a>
 							</div>
-							<div class="form-item__description">Steam Community or Steam Hunters profile URL of the player to copy.</div>
 						</div>
 						<div class="form-item form-item--config">
 							<label class="form-item__label" for="sched-break">Breaks</label>
@@ -244,6 +244,6 @@
 
 	<div id="toast" class="sam-toast" role="status" aria-live="polite" hidden></div>
 
-	<script src="app.js?v=7.1.0.3"></script>
+	<script src="app.js?v=7.1.0.4"></script>
 </body>
 </html>
