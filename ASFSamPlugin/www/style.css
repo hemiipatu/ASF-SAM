@@ -144,7 +144,7 @@ body {
 
 .sam-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5em; }
 /* A card or schedule row fading out after the layout changed, placed where it was (see playLayoutChange in app.js) */
-.sam-grid > .sam-leaving, #schedules > .sam-leaving { position: absolute; margin: 0; pointer-events: none; z-index: 1; }
+.sam-grid > .sam-leaving, #schedules > .sam-leaving, #achievements > .sam-leaving { position: absolute; margin: 0; pointer-events: none; z-index: 1; }
 
 .card {
 	contain: layout paint;
@@ -320,13 +320,16 @@ body {
 .row .name, .name { font-weight: 600; }
 .row .desc, .row .meta { font-size: .85em; color: var(--color-text-dark); }
 .row .meta code { font-size: .95em; }
-.row input[type="checkbox"] { width: 1.2em; height: 1.2em; flex: none; accent-color: var(--color-theme); }
-.row input[type="number"] { width: 9em; flex: none; text-align: right; height: 2.2em; padding: 0 8px; font: inherit; color: inherit; background-color: var(--color-background-light); border: 1px solid rgba(17, 17, 19, .1); border-radius: .1875em; }
+.row input[type="number"] { width: 9em; flex: none; height: 2.2em; padding: 0 8px 0 calc(8px + 1em); font: inherit; color: inherit; background-color: var(--color-background-light); border: 1px solid rgba(17, 17, 19, .1); border-radius: .1875em; transition: opacity .25s; }
 .row input[type="number"]:disabled { opacity: .6; }
+/* Stats stay faded until the warning above them is ticked */
+#stats .row { transition: opacity .25s; }
+#stats.sam-locked .row:not(.protected) { opacity: .75; }
 .muted { color: var(--color-text-dark); }
 li.muted, li.error-text { padding: .5em .75em; }
 .row .wait { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; font-size: .85em; }
-#schedules { position: relative; }
+#schedules, #achievements { position: relative; }
+#achievements .row { transition: border-color .25s; }
 #schedules .row { cursor: pointer; }
 
 .badge {
@@ -356,15 +359,42 @@ li.muted, li.error-text { padding: .5em .75em; }
 .sam-queue-button > .icon { margin-right: 0; }
 .sam-flip svg { transform: rotate(180deg); }
 
-.sam-warn { display: flex; gap: .5em; align-items: flex-start; padding: .75em; border-left: 3px solid var(--color-button-cancel); background: var(--color-background); }
-.sam-check { display: flex; gap: .5em; align-items: center; margin: .5em 0; }
-.sam-check input, .sam-warn input { accent-color: var(--color-theme); }
+.sam-warn { display: flex; gap: .6em; align-items: center; padding: .75em; border-left: 3px solid var(--color-button-cancel); background: var(--color-background); cursor: pointer; transition: border-color .25s; }
+/* The edge turns to the theme colour once ticked */
+.sam-warn:has(> input:checked) { border-left-color: var(--color-theme); }
+.sam-check { display: flex; gap: .5em; align-items: center; margin: .5em 0; cursor: pointer; }
+
+/* One checkbox for the whole page, drawn the same in every ASF-ui theme: a square that fills with the theme
+   colour while its tick draws in. Grey border, so it shows on light and dark surfaces alike. */
+input[type="checkbox"] {
+	appearance: none; -webkit-appearance: none;
+	position: relative; flex: none; box-sizing: border-box;
+	width: 1.15em; height: 1.15em; margin: 0;
+	border: 2px solid rgba(127, 127, 127, .65); border-radius: .1875em;
+	background: var(--color-background-light); color: #fff;
+	cursor: pointer; vertical-align: middle;
+	transition: background-color .25s cubic-bezier(.2, 0, 0, 1), border-color .25s cubic-bezier(.2, 0, 0, 1);
+}
+input[type="checkbox"]::after {
+	content: ""; position: absolute; box-sizing: border-box;
+	left: 32%; top: 10%; width: 34%; height: 62%;
+	border: solid currentColor; border-width: 0 2px 2px 0;
+	transform: rotate(45deg) scale(0); opacity: 0;
+	transition: transform .25s cubic-bezier(.2, 0, 0, 1), opacity .25s cubic-bezier(.2, 0, 0, 1);
+}
+input[type="checkbox"]:checked { background: var(--color-theme); border-color: var(--color-theme); }
+input[type="checkbox"]:checked::after { transform: rotate(45deg) scale(1); opacity: 1; }
+input[type="checkbox"]:hover:not(:disabled) { border-color: var(--color-theme); }
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--color-theme); outline-offset: 2px; }
+input[type="checkbox"]:disabled { cursor: not-allowed; opacity: .6; }
 
 /* A row of inputs and text, all on the inputs' 2.66667em line */
 .sam-fields { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; min-height: 2.66667em; }
 .sam-fields > span, .sam-fields > label { line-height: 2.66667em; white-space: nowrap; }
-.sam-fields > input[type="checkbox"] { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--color-theme); }
-.sam-number { width: 5.5em; flex: none; text-align: right; }
+.sam-number { width: 5.5em; flex: none; }
+/* Numbers sit in the middle of their box. The left padding matches the spin buttons on the right,
+   so the value is centred in the whole box, not just in the space beside the arrows. */
+input[type="number"] { text-align: center; padding-left: calc(8px + 1em); }
 
 .sched-head { display: flex; gap: 1em; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
 .progress { height: 6px; border-radius: 2px; background: var(--color-background); overflow: hidden; margin-top: 1em; }
@@ -457,4 +487,9 @@ body.embedded .main-container { padding-top: 1em; }
 	.sam-grid { grid-template-columns: 1fr 1fr; }
 	.sam-tabs .tab > .icon, .sam-segmented .chip > .icon { display: none; }
 	.sam-tabs .tab, .sam-segmented .chip { font-size: .9em; padding-left: .35em; padding-right: .35em; }
+}
+
+/* After the rules above, so it wins over their transitions */
+@media (prefers-reduced-motion: reduce) {
+	input[type="checkbox"], input[type="checkbox"]::after, .sam-warn, #stats .row, #achievements .row, .row input[type="number"] { transition: none; }
 }

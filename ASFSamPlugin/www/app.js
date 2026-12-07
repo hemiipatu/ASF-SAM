@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "7.1.0.4";
+	const PAGE_VERSION = "7.1.0.5";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -312,6 +312,17 @@
 	function fill(list, ...children) {
 		list.removeAttribute("aria-busy");
 		list.replaceChildren(...children);
+	}
+
+	// Like fill, but rows already in place stay in the page, so their CSS transitions (a box being ticked) carry on;
+	// only rows that are new, gone or out of order are moved
+	function syncChildren(list, children) {
+		list.removeAttribute("aria-busy");
+		const keep = new Set(children);
+		for (const child of [...list.children]) if (!keep.has(child)) child.remove();
+		children.forEach((child, index) => {
+			if (list.children[index] !== child) list.insertBefore(child, list.children[index] || null);
+		});
 	}
 
 	function loadingText(target, text) {
@@ -864,39 +875,65 @@
 		}
 	}
 
-	function renderAchievements() {
-		const list = shownAchievements();
-		renderToolbar(list);
+	// Rows are kept per game and updated in place, so a tick, Invert or a filter change animates: boxes tick and untick,
+	// rows that leave the filter fade out and the rest slide into place, like the games grid
+	const achRows = { game: null, rows: new Map() };
 
-		if (list.length === 0) {
-			fill($("achievements"), el("li", { class: "muted" }, state.game.achievements.length ? "Nothing matches the filter." : "This game has no achievements."));
-			return;
+	function achievementRow(achievement) {
+		if (achRows.game !== state.game) {
+			achRows.game = state.game;
+			achRows.rows.clear();
 		}
-
-		fill($("achievements"), ...list.map((achievement) => {
-			const wanted = desiredUnlocked(achievement);
-			const changed = state.achChanges.has(achievement.ApiName);
-			const icon = wanted ? achievement.IconUrl : (achievement.IconGrayUrl || achievement.IconUrl);
+		let row = achRows.rows.get(achievement.ApiName);
+		if (!row) {
 			const id = `ach-${achievement.ApiName}`;
 			const time = achievement.UnlockTime ? new Date(achievement.UnlockTime * 1000).toLocaleString() : null;
-
-			return el("li", { class: `row${changed ? " changed" : ""}${achievement.Protected ? " protected" : ""}` },
+			row = el("li", { class: `row${achievement.Protected ? " protected" : ""}`, "data-key": achievement.ApiName },
 				el("input", {
 					type: "checkbox",
 					id,
-					checked: wanted,
 					disabled: achievement.Protected,
-					title: achievement.Protected ? "Protected: can't be changed" : (wanted ? "Unlocked" : "Locked"),
 					onchange: (event) => setAchievement(achievement, event.target.checked)
 				}),
-				icon ? el("img", { src: icon, alt: "", loading: "lazy" }) : null,
+				el("img", { alt: "", loading: "lazy" }),
 				el("label", { class: "text", for: id },
 					el("div", { class: "name" }, achievement.Name,
 						achievement.Hidden ? el("span", { class: "badge" }, "hidden") : null,
 						achievement.Protected ? el("span", { class: "badge" }, "protected") : null),
 					achievement.Description ? el("div", { class: "desc" }, achievement.Description) : null,
 					el("div", { class: "meta" }, el("code", {}, achievement.ApiName), time ? ` · unlocked ${time}` : "")));
-		}));
+			achRows.rows.set(achievement.ApiName, row);
+		}
+
+		const wanted = desiredUnlocked(achievement);
+		const box = row.querySelector("input");
+		box.checked = wanted;
+		box.title = achievement.Protected ? "Protected: can't be changed" : (wanted ? "Unlocked" : "Locked");
+		row.classList.toggle("changed", state.achChanges.has(achievement.ApiName));
+		const img = row.querySelector("img");
+		const icon = wanted ? achievement.IconUrl : (achievement.IconGrayUrl || achievement.IconUrl);
+		img.hidden = !icon;
+		if (icon && img.getAttribute("src") !== icon) {
+			// Colour and grey icons are separate images: fade the new one in rather than swapping in one frame
+			const swapping = img.hasAttribute("src") && row.isConnected && !reducedMotion();
+			img.src = icon;
+			if (swapping) img.animate([{ opacity: .35 }, { opacity: 1 }], MOTION);
+		}
+		return row;
+	}
+
+	// animate: rows slide and fade into the new list (a filter, Invert, a tick); search changes it at once, as on the games page
+	function renderAchievements(animate = false) {
+		const listElement = $("achievements");
+		const before = animate && !reducedMotion() && achRows.game === state.game ? captureLayout(listElement) : null;
+		settleAnimations();
+		const list = shownAchievements();
+		renderToolbar(list);
+
+		syncChildren(listElement, list.length
+			? list.map(achievementRow)
+			: [el("li", { class: "muted" }, state.game.achievements.length ? "Nothing matches the filter." : "This game has no achievements.")]);
+		if (before) playLayoutChange(listElement, before);
 	}
 
 	function setAchievement(achievement, unlocked) {
@@ -911,13 +948,15 @@
 			const target = mode === "invert" ? !desiredUnlocked(achievement) : mode === "unlock";
 			setAchievement(achievement, target);
 		}
-		renderAchievements();
+		renderAchievements(true);
 		renderPending();
 	}
 
 	function renderStats() {
 		const stats = state.game.stats;
 		const enabled = $("stats-ack").checked;
+
+		$("stats").classList.toggle("sam-locked", !enabled);
 
 		if (stats.length === 0) {
 			fill($("stats"), el("li", { class: "muted" }, "This game has no editable stats."));
@@ -948,6 +987,15 @@
 					onchange: (event) => setStat(stat, event.target)
 				}));
 		}));
+	}
+
+	// Ticking the warning unlocks the rows in place rather than rebuilding them, so they fade between states
+	function applyStatsLock() {
+		const enabled = $("stats-ack").checked;
+		$("stats").classList.toggle("sam-locked", !enabled);
+		for (const input of $("stats").querySelectorAll("input")) {
+			input.disabled = !enabled || input.closest(".row").classList.contains("protected");
+		}
 	}
 
 	function setStat(stat, input) {
@@ -1263,7 +1311,7 @@
 	}
 
 	$("open-appid").addEventListener("click", openAppID);
-	$("ach-search").addEventListener("input", renderAchievements);
+	$("ach-search").addEventListener("input", () => renderAchievements());
 
 	for (const chip of document.querySelectorAll(".chip")) {
 		chip.addEventListener("click", () => {
@@ -1272,21 +1320,21 @@
 				other.classList.toggle("active", other === chip);
 				other.setAttribute("aria-pressed", String(other === chip));
 			}
-			renderAchievements();
+			renderAchievements(true);
 		});
 	}
 
 	for (const tab of document.querySelectorAll(".tab")) tab.addEventListener("click", () => selectTab(tab.dataset.tab, true));
 
 	$("achievements").addEventListener("change", () => {
-		renderAchievements();
+		renderAchievements(true);
 		renderPending();
 	});
 
 	$("lock-all").addEventListener("click", () => bulk("lock"));
 	$("unlock-all").addEventListener("click", () => bulk("unlock"));
 	$("invert").addEventListener("click", () => bulk("invert"));
-	$("stats-ack").addEventListener("change", renderStats);
+	$("stats-ack").addEventListener("change", applyStatsLock);
 	$("commit").addEventListener("click", commit);
 	$("reset").addEventListener("click", reset);
 	$("discard").addEventListener("click", () => {
