@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "7.1.0.5";
+	const PAGE_VERSION = "7.1.0.6";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -162,16 +162,15 @@
 	// Steam's newer store asset address, for games whose art isn't at the classic one
 	const headerImageAlt = (appID) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appID}/header.jpg`;
 
-	// Game art that doesn't give up after one failure: the classic address, then the newer one, then the classic one
-	// again after a pause (CDN hiccups while many images load at once). onGiveUp runs when all of them failed.
+	// Pictures that don't give up after one failure: each address in turn, the last one after a pause (CDN hiccups
+	// while many images load at once). onGiveUp runs when all of them failed.
 	const ART_RETRY_MS = 2000;
 
-	function loadArt(img, appID, onGiveUp) {
-		const urls = [headerImage(appID), headerImageAlt(appID), headerImage(appID)];
+	function loadArt(img, urls, onGiveUp) {
 		let attempt = 0;
 		let waiting = false;
 		const onError = () => {
-			// Only the latest loadArt for this image counts (the game page's logo is reused for every game),
+			// Only the latest loadArt for this image counts (the game page's logo and achievement icons are reused),
 			// and errors while a retry is pending don't use up attempts
 			if (img.onerror !== onError || waiting) return;
 			attempt++;
@@ -194,85 +193,130 @@
 		img.src = urls[0];
 	}
 
-	// ---------- game art with a letter tile ----------
-	// Every game picture (grid cards, the game page's logo, schedule rows) sits on a tile with the game's initial.
-	// The tile shows at once; the art fades in over it when it arrives (at once if the browser has it cached).
-	// If Steam has no art, the tile simply stays. Games whose art failed are remembered, here and between visits,
-	// so their tile shows without trying Steam again; they get a quiet re-check now and then, and if the art
-	// loads then, it fades in and the game is forgotten.
+	// ---------- pictures on a letter tile ----------
+	// Every game picture (grid cards, the game page's logo, schedule rows) and achievement icon sits on a tile with
+	// the game's or achievement's initial. The tile shows at once; the picture fades in over it when it arrives (at once
+	// if the browser has it cached). If Steam has no picture, the tile simply stays. Pictures that failed are remembered,
+	// here and between visits, so their tile shows without trying Steam again; they get a quiet re-check now and then,
+	// and if the picture loads then, it fades in and is forgotten.
 	const STORE_ART_MISSING = "sam-art-missing"; // { AppID: time its art last failed }
-	const ART_RETRY_AFTER = 60000; // failed on this visit: try again when the art is next shown, this long after
+	const STORE_ICON_MISSING = "sam-icon-missing"; // { icon address: time it last failed }
+	const ART_RETRY_AFTER = 60000; // failed on this visit: try again when the picture is next shown, this long after
 	const ART_RECHECK_AFTER = 24 * 60 * 60 * 1000; // failed on an earlier visit: try again after a day
-	const ART_FORGET_AFTER = 30 * 24 * 60 * 60 * 1000; // not re-checked for this long (game gone): drop the entry
-	const ART_INSTANT_MS = 80; // art that arrives this quickly came from the cache: no fade
-	const artMissing = new Map(); // AppID -> { at, earlier }; earlier: from an earlier visit
-	let artSaveTimer = 0;
+	const ART_FORGET_AFTER = 30 * 24 * 60 * 60 * 1000; // not re-checked for this long (gone): drop the entry
+	const ART_INSTANT_MS = 80; // a picture that arrives this quickly came from the cache: no fade
 
-	{
+	// Pictures known to be missing, saved under storeKey: key -> { at, earlier }; earlier: from an earlier visit
+	function missingList(storeKey) {
+		const entries = new Map();
+		let saveTimer = 0;
 		let saved = null;
-		try { saved = JSON.parse(load(STORE_ART_MISSING) || "null"); } catch { /* unreadable: start over */ }
+		try { saved = JSON.parse(load(storeKey) || "null"); } catch { /* unreadable: start over */ }
 		const now = Date.now();
 		if (saved && typeof saved === "object") {
-			for (const [appID, at] of Object.entries(saved)) {
-				if (typeof at === "number" && now - at < ART_FORGET_AFTER) artMissing.set(Number(appID), { at, earlier: true });
+			for (const [key, at] of Object.entries(saved)) {
+				if (typeof at === "number" && now - at < ART_FORGET_AFTER) entries.set(key, { at, earlier: true });
 			}
 		}
+		// Batched: a grid full of failures writes once
+		const persist = () => {
+			clearTimeout(saveTimer);
+			saveTimer = setTimeout(() => {
+				const rows = {};
+				for (const [key, { at }] of entries) rows[key] = at;
+				save(storeKey, entries.size ? JSON.stringify(rows) : null);
+			}, 1000);
+		};
+		return {
+			due(key) {
+				const missing = entries.get(key);
+				return !missing || Date.now() - missing.at > (missing.earlier ? ART_RECHECK_AFTER : ART_RETRY_AFTER);
+			},
+			failed(key) {
+				entries.set(key, { at: Date.now(), earlier: false });
+				persist();
+			},
+			loaded(key) {
+				if (entries.delete(key)) persist();
+			}
+		};
 	}
 
-	// Batched: a grid full of failures writes once
-	function saveArtMissing() {
-		clearTimeout(artSaveTimer);
-		artSaveTimer = setTimeout(() => {
-			const rows = {};
-			for (const [appID, { at }] of artMissing) rows[appID] = at;
-			save(STORE_ART_MISSING, artMissing.size ? JSON.stringify(rows) : null);
-		}, 1000);
-	}
-
-	function artDue(appID) {
-		const missing = artMissing.get(appID);
-		return !missing || Date.now() - missing.at > (missing.earlier ? ART_RECHECK_AFTER : ART_RETRY_AFTER);
-	}
+	const artMissing = missingList(STORE_ART_MISSING);
+	const iconMissing = missingList(STORE_ICON_MISSING);
 
 	const initial = (name) => ((name || "").match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase();
 
-	// size: "card", "logo" or "row"
+	// An empty tile; showArt puts a picture on it. size: "card", "logo", "row" or "icon"
+	function artTile(name, size, lazy = false) {
+		return el("span", { class: `sam-art sam-art--${size}` },
+			el("i", { class: "sam-art__letter", "aria-hidden": "true" }, initial(name)),
+			el("img", { alt: "", loading: lazy ? "lazy" : null }));
+	}
+
 	function gameArt(appID, name, size, lazy = false) {
-		const img = el("img", { alt: "", loading: lazy ? "lazy" : null });
-		const art = el("span", { class: `sam-art sam-art--${size}`, "data-appid": appID },
-			el("i", { class: "sam-art__letter", "aria-hidden": "true" }, initial(name)), img);
-		showArt(art);
+		const art = artTile(name, size, lazy);
+		art.dataset.appid = appID;
+		showArt(art, { missing: artMissing, key: String(appID), urls: [headerImage(appID), headerImageAlt(appID), headerImage(appID)] });
 		return art;
 	}
 
-	// Ask Steam for the art, unless it's known to be missing and not due for a re-check.
-	// art.dataset.art: "loading", "loaded" or "missing" (the tile stays)
-	function showArt(art) {
-		const appID = Number(art.dataset.appid);
-		if (!artDue(appID)) {
+	// Ask Steam for the picture, unless there's none or it's known to be missing and not due for a re-check.
+	// source: { missing (a missingList), key (null: no picture), urls (tried in turn), grey (an address shown greyed when
+	// another of urls loads instead) }. art.dataset.art: "loading", "loaded" or "missing" (the tile stays)
+	function showArt(art, source) {
+		art.samArt = source;
+		const img = art.querySelector("img");
+		if (!source.key || !source.missing.due(source.key)) {
+			img.onload = img.onerror = null;
+			img.removeAttribute("src");
 			art.dataset.art = "missing";
 			return;
 		}
-		art.dataset.art = "loading";
-		const img = art.querySelector("img");
+		// A picture swapped for another (an achievement's colour and grey icons) stays until the new one arrives,
+		// then the new one fades up from it, so the letter never shows in between
+		const swapping = art.dataset.art === "loaded";
+		if (!swapping) art.dataset.art = "loading";
 		let started = performance.now();
-		img.onload = () => {
-			art.classList.toggle("sam-art--instant", performance.now() - started < ART_INSTANT_MS);
+		const onLoad = () => {
+			if (img.onload !== onLoad) return;
+			// Still showing the picture it replaces: no tile fade, the new picture fades up from the old one instead
+			const replacing = swapping && art.dataset.art === "loaded";
+			art.classList.toggle("sam-art--instant", replacing || performance.now() - started < ART_INSTANT_MS);
+			art.classList.toggle("sam-art--grey", Boolean(source.grey) && img.getAttribute("src") !== source.grey);
+			const fade = replacing && art.isConnected && !reducedMotion();
 			art.dataset.art = "loaded";
-			if (artMissing.delete(appID)) saveArtMissing();
+			if (fade) img.animate([{ opacity: .35 }, { opacity: 1 }], MOTION);
+			source.missing.loaded(source.key);
 		};
-		// Art that only came on a later attempt wasn't the cache answering
-		img.addEventListener("error", () => { started = -Infinity; }, { once: true });
-		loadArt(img, appID, () => {
+		img.onload = onLoad;
+		// A picture that only came on a later attempt wasn't the cache answering; a failed one mustn't show as broken
+		img.addEventListener("error", () => {
+			if (img.onload !== onLoad) return;
+			started = -Infinity;
+			art.dataset.art = "loading";
+		}, { once: true });
+		loadArt(img, source.urls, () => {
 			art.dataset.art = "missing";
-			artMissing.set(appID, { at: Date.now(), earlier: false });
-			saveArtMissing();
+			source.missing.failed(source.key);
 		});
 	}
 
 	// Reused art (a card kept between renders): re-check it if it's missing and due
 	function refreshArt(art) {
-		if (art.dataset.art === "missing") showArt(art);
+		if (art.dataset.art === "missing" && art.samArt) showArt(art, art.samArt);
+	}
+
+	// An achievement's icon: colour when unlocked, grey when locked. A missing grey icon falls back to the colour one,
+	// greyed by CSS
+	function showIcon(art, achievement, unlocked) {
+		const colour = achievement.IconUrl || null;
+		const grey = unlocked ? null : (achievement.IconGrayUrl || null);
+		const key = grey || colour;
+		const current = art.samArt;
+		if (current && current.key === key && art.dataset.art !== "missing") return;
+		if (current && current.key === key && key && !iconMissing.due(key)) return;
+		showArt(art, { missing: iconMissing, key, grey, urls: grey && colour ? [grey, colour, colour] : [key, key] });
 	}
 
 	const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -895,7 +939,7 @@
 					disabled: achievement.Protected,
 					onchange: (event) => setAchievement(achievement, event.target.checked)
 				}),
-				el("img", { alt: "", loading: "lazy" }),
+				artTile(achievement.Name || achievement.ApiName, "icon", true),
 				el("label", { class: "text", for: id },
 					el("div", { class: "name" }, achievement.Name,
 						achievement.Hidden ? el("span", { class: "badge" }, "hidden") : null,
@@ -910,15 +954,7 @@
 		box.checked = wanted;
 		box.title = achievement.Protected ? "Protected: can't be changed" : (wanted ? "Unlocked" : "Locked");
 		row.classList.toggle("changed", state.achChanges.has(achievement.ApiName));
-		const img = row.querySelector("img");
-		const icon = wanted ? achievement.IconUrl : (achievement.IconGrayUrl || achievement.IconUrl);
-		img.hidden = !icon;
-		if (icon && img.getAttribute("src") !== icon) {
-			// Colour and grey icons are separate images: fade the new one in rather than swapping in one frame
-			const swapping = img.hasAttribute("src") && row.isConnected && !reducedMotion();
-			img.src = icon;
-			if (swapping) img.animate([{ opacity: .35 }, { opacity: 1 }], MOTION);
-		}
+		showIcon(row.querySelector(".sam-art"), achievement, wanted);
 		return row;
 	}
 
@@ -1699,13 +1735,17 @@
 			const next = view.Position >= view.Count ? ""
 				: queued ? ` · next ${view.NextName} when its turn comes`
 				: ` · next ${view.NextName} in ${fmtDuration(view.RemainingSeconds)}`;
+			// The queue's running schedule: Move down swaps it with the first queued one
+			const inLane = view.Active && !view.Alongside && view.Position < view.Count;
 			const path = `/${encodeURIComponent(view.BotName)}/Games/${view.AppID}/Schedule`;
-			// Buttons in the row act on the queue; the rest of the row opens the game
-			const queueButton = (kind, label, iconName, disabled, cls = "") => {
+			// Buttons in the row act on the queue; the rest of the row opens the game.
+			// confirmText: the press starts a schedule, so ask first, as starting one does
+			const queueButton = (kind, label, iconName, disabled, cls = "", confirmText = null) => {
 				const button = el("button", {
 					type: "button", class: `sam-ghost sam-queue-button ${cls}`.trim(), title: label, "aria-label": `${label}: ${view.GameName || `App ${view.AppID}`}`, disabled,
 					onclick: async (event) => {
 						event.stopPropagation();
+						if (confirmText && !confirm(confirmText)) return;
 						await this.send(kind, path);
 						await this.loadOverview();
 					}
@@ -1720,10 +1760,17 @@
 					el("div", { class: "meta" }, `${view.Position}/${view.Count}${next}`),
 					view.LastError ? el("div", { class: "meta error-text" }, view.LastError) : null),
 				queued ? el("span", { class: "sam-queue-buttons" },
-					queueButton("moveup", "Move up in the queue", "angle-down", view.QueuePosition === 1, "sam-flip"),
+					view.QueuePosition === 1
+						? queueButton("moveup", "Move to the top and start running", "angle-down", false, "sam-flip",
+							`Move ${view.GameName || `App ${view.AppID}`} to the top and start running it? Achievements will be unlocked on this bot's account. The schedule running now goes back to number 1 in the queue, where it left off.`)
+						: queueButton("moveup", "Move up in the queue", "angle-down", false, "sam-flip"),
 					queueButton("movedown", "Move down in the queue", "angle-down", view.QueuePosition === queueLength),
 					queueButton("runalongside", "Run alongside the queue now", "plus", false),
-					queueButton("runnow", "Run now in the queue's place", "play", false, "sam-ghost--confirm")) : null,
+					queueButton("runnow", "Run now in the queue's place", "play", false, "sam-ghost--confirm"))
+					: inLane && queueLength > 0 ? el("span", { class: "sam-queue-buttons" },
+						queueButton("movedown", "Move down and run the next in the queue", "angle-down", false, "",
+							`Move ${view.GameName || `App ${view.AppID}`} back to number 1 in the queue and start running the next schedule? Achievements will be unlocked on this bot's account.`))
+					: null,
 				el("span", { class: `state-pill ${status.cls}` }, status.text));
 		},
 

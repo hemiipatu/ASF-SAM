@@ -167,8 +167,8 @@ body {
 .card > span:not(.sam-art) { padding: .4em .6em; font-size: .9375em; font-weight: 600; }
 .card small { display: block; color: var(--color-text-dark); font-weight: 400; }
 .card { position: relative; }
-/* Game art: a neutral tile with the game's initial, and the art fading in over it when it loads.
-   If Steam has no art the tile simply stays. */
+/* Game art and achievement icons: a neutral tile with the initial, and the picture fading in over it when it loads.
+   If Steam has no picture the tile simply stays. */
 .sam-art {
 	position: relative; display: block; flex: none; overflow: hidden; aspect-ratio: 460 / 215;
 }
@@ -191,6 +191,10 @@ body {
 .sam-art--logo .sam-art__letter { font-size: 3em; }
 .sam-art--row { width: 92px; border-radius: 2px; }
 .sam-art--row .sam-art__letter { font-size: 1.25em; }
+.sam-art--icon { width: 48px; aspect-ratio: 1; border-radius: 2px; }
+.sam-art--icon .sam-art__letter { font-size: 1.25em; }
+/* A locked achievement whose grey icon is missing shows its colour icon greyed */
+.sam-art--grey img { filter: grayscale(1); }
 .sam-progress {
 	position: absolute;
 	top: .4em;
@@ -315,7 +319,6 @@ body {
 .row.protected { opacity: .55; }
 .row.done { opacity: .55; }
 .row.next { border-left-color: var(--color-theme); }
-.row > img { width: 48px; height: 48px; border-radius: 2px; flex: none; background: var(--color-background-dark); }
 .row .text { flex: 1; min-width: 0; }
 .row .name, .name { font-weight: 600; }
 .row .desc, .row .meta { font-size: .85em; color: var(--color-text-dark); }

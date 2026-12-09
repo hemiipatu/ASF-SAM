@@ -168,6 +168,7 @@ Each bot has a setting, at the top of its group on the **Schedules** page, for w
 - Schedules run **alongside** sit outside the queue: they don't hold it up, and finishing them doesn't move it on. So a bot can work through its queue while one or more other games run next to it.
 - **Pausing** the running schedule, or a Steam error, holds the queue until it's resumed. **Pausing** a queued schedule takes it out of the queue.
 - Queued games have **Move up**, **Move down** (on the **Schedules** page), **Run alongside** and **Run now**. **Run alongside** starts it next to the queue; **Run now** takes the queue's place and puts the queue's running schedule back at the front, where it left off.
+- On the **Schedules** page, **Move up** on the first queued game moves it to the top and starts it, like **Run now**, after asking. **Move down** on the queue's running game swaps it back: the first queued game runs and the other returns to number 1.
 - Switching a bot to **Several at once** starts its whole queue alongside. Switching back to **One at a time** leaves running schedules running; only new starts are queued.
 - Different bots always run side by side. The setting is kept in `schedules\bots.settings`.
 
