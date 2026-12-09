@@ -172,7 +172,7 @@ jobs:
 
       - name: Keep the Dry Run's Files
         if: steps.plan.outputs.release == 'true' && env.DRY_RUN == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-v${{ steps.plan.outputs.number }}-dry-run
           path: out/
