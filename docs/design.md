@@ -52,7 +52,8 @@ offline `#898989`.
 - Schedule queues: `AchievementSchedule.QueueOrder` (0 = not queued) orders each bot's queue. `ScheduleManager` starts or
   queues on Save & start and Resume, advances the queue when the running schedule completes or is deleted (under
   `Sync`, in the same step), and holds it while the running schedule is paused or stopped by an error. Run now and
-  Move up/down renumber the queue 1, 2, 3...; the API's `QueuePosition` is the 1-based place.
+  Move up/down renumber the queue 1, 2, 3...; the API's `QueuePosition` is the 1-based place. Move up from place 1
+  hands over to Run now, and Move down on the lane's running schedule runs the first queued one the same way.
 - Each bot's schedule mode (`queue`, the default; `parallel`; `ask`) is stored in ASF in `schedules/bots.settings`
   (not `.json`, so the schedule loader skips it) and sent as `ScheduleMode` in the bots list. Starts and resumes take
   an optional `Alongside`; with `ask` the page shows the Queue it / Run alongside dialog only when the bot is running
@@ -68,6 +69,10 @@ offline `#898989`.
   once; the art fades in over it when it loads (no fade if it came from the cache). Games whose art failed are saved
   in `localStorage` as `sam-art-missing` (AppID → time), so their tile shows without asking Steam again. They are
   re-checked after 60 s within a visit and after a day on later visits, and dropped after 30 days without a re-check.
+- Achievement icons use the same tile (`artTile`, `showArt`, `loadArt`), with the achievement's initial: the colour
+  icon when unlocked, the grey one when locked, falling back to the colour icon greyed by CSS. Failed icons are saved
+  as `sam-icon-missing` (icon address → time) with the same timings. Ticking swaps the picture without going back to
+  the letter: the old icon stays until the new one loads, then the new one fades up from it.
 - Opening a game or the schedules overview adds a browser history entry (`history.state.sam`), so Back (the mouse's
   back button, Alt+Left, or the page's back button) returns through SAM's views before leaving SAM. Inside ASF-ui
   these are the frame's entries, under ASF-ui's own `#sam` entry, so ASF-ui's router never sees them. The game's
