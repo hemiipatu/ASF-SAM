@@ -311,23 +311,46 @@ internal static class ScheduleManager {
 		}
 	}
 
-	/// <summary>Moves a queued schedule one place earlier (up) or later in its bot's queue.</summary>
-	internal static string? Move(string botName, uint appID, bool up) {
+	/// <summary>
+	///     Moves a queued schedule one place earlier (up) or later in its bot's queue. Up from first place runs it now in the
+	///     queue's lane, as <see cref="RunNow" /> does, and the schedule running there goes back to first place; down on that
+	///     running schedule swaps it back the same way. ranNow: one of those happened.
+	/// </summary>
+	internal static string? Move(string botName, uint appID, bool up, out bool ranNow) {
+		ranNow = false;
+
 		lock (Sync) {
 			if (!Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
 				return "There's no schedule for this game.";
 			}
 
-			if (!schedule.IsQueued) {
-				return "Only a queued schedule can be moved.";
+			List<AchievementSchedule> queue = BotSchedules(schedule.BotName).Where(static other => other.IsQueued).OrderBy(static other => other.QueueOrder).ThenBy(static other => other.AppID).ToList();
+
+			if (!up && schedule.IsInLane) {
+				if (queue.Count == 0) {
+					return null; // nothing queued behind it
+				}
+
+				ranNow = true;
+
+				return RunNow(queue[0].BotName, queue[0].AppID);
 			}
 
-			List<AchievementSchedule> queue = BotSchedules(schedule.BotName).Where(static other => other.IsQueued).OrderBy(static other => other.QueueOrder).ThenBy(static other => other.AppID).ToList();
+			if (!schedule.IsQueued) {
+				return "Only a queued schedule, or the queue's running schedule, can be moved.";
+			}
+
 			int index = queue.IndexOf(schedule);
 			int target = up ? index - 1 : index + 1;
 
-			if ((target < 0) || (target >= queue.Count)) {
-				return null; // already first or last
+			if (target < 0) {
+				ranNow = true;
+
+				return RunNow(schedule.BotName, schedule.AppID);
+			}
+
+			if (target >= queue.Count) {
+				return null; // already last
 			}
 
 			(queue[index], queue[target]) = (queue[target], queue[index]);

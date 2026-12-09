@@ -301,22 +301,22 @@ public sealed class SamController : ArchiController {
 		return Ok(new GenericResponse(failure == null, failure ?? "Running alongside the queue."));
 	}
 
-	/// <summary>Moves a queued schedule one place earlier in its bot's queue.</summary>
+	/// <summary>Moves a queued schedule one place earlier in its bot's queue; from first place it runs now, and the bot's running schedule goes back to the front of its queue.</summary>
 	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/MoveUp")]
 	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
 	public ActionResult<GenericResponse> ScheduleMoveUpPost(string botName, uint appID) {
-		string? failure = ScheduleManager.Move(botName, appID, true);
+		string? failure = ScheduleManager.Move(botName, appID, true, out bool ranNow);
 
-		return Ok(new GenericResponse(failure == null, failure ?? "Moved up."));
+		return Ok(new GenericResponse(failure == null, failure ?? (ranNow ? "Running now. The schedule it replaced is first in the queue." : "Moved up.")));
 	}
 
-	/// <summary>Moves a queued schedule one place later in its bot's queue.</summary>
+	/// <summary>Moves a queued schedule one place later in its bot's queue; on the bot's running schedule, the first queued one runs in its place and this one goes back to the front of the queue.</summary>
 	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/MoveDown")]
 	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
 	public ActionResult<GenericResponse> ScheduleMoveDownPost(string botName, uint appID) {
-		string? failure = ScheduleManager.Move(botName, appID, false);
+		string? failure = ScheduleManager.Move(botName, appID, false, out bool ranNow);
 
-		return Ok(new GenericResponse(failure == null, failure ?? "Moved down."));
+		return Ok(new GenericResponse(failure == null, failure ?? (ranNow ? "Moved down. The first queued schedule is running now, and this one is first in the queue." : "Moved down.")));
 	}
 
 	/// <summary>Sets how the bot runs its schedules: queue (one at a time), parallel (several at once; starts its queue) or ask.</summary>
