@@ -11,9 +11,20 @@ using SteamKit2;
 namespace ASFSamPlugin;
 
 /// <summary>One achievement from the game's stats schema. Achievements are single bits inside a "bits" stat.</summary>
-internal sealed record AchievementDefinition(string ApiName, string DisplayName, string Description, string Icon, string IconGray, uint StatId, int Bit, int Permission, bool Hidden) {
+internal sealed record AchievementDefinition(string ApiName, string DisplayName, string Description, string Icon, string IconGray, uint StatId, int Bit, int Permission, bool Hidden, int GroupId = AchievementSet.BaseGameId, bool Archived = false) {
 	/// <summary>Same rule as SAM: permission bits 1|2 mean the achievement is protected (set by game server / official only).</summary>
 	internal bool IsProtected => (Permission & 3) != 0;
+}
+
+/// <summary>
+/// One of Steam's achievement sets: the base game, or a group of achievements that belongs to a DLC. The Steam library shows each set under its own heading, base game first.
+/// In the schema: "groups" { "&lt;id&gt;" { "name" {...} "dlcappid" "&lt;appid&gt;" "order" "&lt;n&gt;" "archived" "1" } } beside "stats", and a "groupid" on each achievement bit.
+/// No groupid, or one missing from "groups", means the base game. Games without sets have no "groups" node.
+/// </summary>
+internal sealed record AchievementSet(int Id, string Name, uint DlcAppId, int Order, bool Archived) {
+	internal const int BaseGameId = 0;
+
+	internal bool IsDlc => DlcAppId != 0;
 }
 
 internal enum StatKind : byte {
@@ -33,7 +44,51 @@ internal sealed record StatDefinition(string Name, string DisplayName, uint Stat
 	internal uint Encode(double value) => IsInteger ? unchecked((uint) (int) value) : BitConverter.SingleToUInt32Bits((float) value);
 }
 
-internal sealed record ParsedSchema(List<AchievementDefinition> Achievements, List<StatDefinition> Stats);
+/// <summary>Sets is empty when the game has none; otherwise in display order with the base game first.</summary>
+internal sealed record ParsedSchema(List<AchievementDefinition> Achievements, List<StatDefinition> Stats, List<AchievementSet> Sets) {
+	/// <summary>The set an achievement's groupid points at: the base game when it names no known set.</summary>
+	internal AchievementSet? SetOf(AchievementDefinition definition) {
+		ArgumentNullException.ThrowIfNull(definition);
+
+		if (Sets.Count == 0) {
+			return null;
+		}
+
+		// A loop rather than List.Find, which ASF's trimmed build drops
+		foreach (AchievementSet set in Sets) {
+			if (set.Id == definition.GroupId) {
+				return set;
+			}
+		}
+
+		return Sets[0];
+	}
+
+	/// <summary>
+	/// Steam won't unlock an archived achievement, one in an archived set, or one in a DLC set the account can't play, and rejects the whole store that asks for one.
+	/// ownsApp answers null when ownership is unknown; that counts as owned, so Steam decides.
+	/// </summary>
+	internal bool CanUnlock(AchievementDefinition definition, Func<uint, bool?> ownsApp) {
+		ArgumentNullException.ThrowIfNull(definition);
+		ArgumentNullException.ThrowIfNull(ownsApp);
+
+		if (definition.Archived) {
+			return false;
+		}
+
+		AchievementSet? set = SetOf(definition);
+
+		if (set == null) {
+			return true;
+		}
+
+		if (set.Archived) {
+			return false;
+		}
+
+		return !set.IsDlc || (ownsApp(set.DlcAppId) ?? true);
+	}
+}
 
 /// <summary>Port of SAM.Game Manager.LoadUserGameStatsSchema, reading the binary KeyValues schema Steam returns in CMsgClientGetUserStatsResponse.schema (same format as UserGameStatsSchema_&lt;appid&gt;.bin).</summary>
 internal static class StatsSchema {
@@ -56,11 +111,13 @@ internal static class StatsSchema {
 			}
 		}
 
-		KeyValue? stats = FindStatsNode(root, appID);
+		KeyValue? app = FindAppNode(root, appID);
 
-		if (stats == null) {
+		if (app == null) {
 			return null;
 		}
+
+		KeyValue stats = app["stats"];
 
 		List<AchievementDefinition> result = new();
 		List<StatDefinition> statDefinitions = new();
@@ -142,31 +199,68 @@ internal static class StatsSchema {
 							statID,
 							bitIndex,
 							bit["permission"].AsInteger() | statPermission,
-							display["hidden"].AsBoolean()
+							display["hidden"].AsBoolean(),
+							bit["groupid"].AsInteger(),
+							bit["archived"].AsInteger() != 0
 						)
 					);
 				}
 			}
 		}
 
-		return new ParsedSchema(result, statDefinitions);
+		return new ParsedSchema(result, statDefinitions, ParseSets(app["groups"]));
 	}
 
-	private static KeyValue? FindStatsNode(KeyValue root, uint appID) {
+	/// <summary>The sets in display order (Steam's "order", then id), base game first; empty when the schema has no "groups".</summary>
+	internal static List<AchievementSet> ParseSets(KeyValue groups) {
+		ArgumentNullException.ThrowIfNull(groups);
+
+		List<AchievementSet> sets = new();
+
+		foreach (KeyValue group in groups.Children) {
+			if (!int.TryParse(group.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) || (id == AchievementSet.BaseGameId) || sets.Exists(set => set.Id == id)) {
+				continue;
+			}
+
+			int dlcAppID = group["dlcappid"].AsInteger();
+
+			sets.Add(
+				new AchievementSet(
+					id,
+					GetLocalized(group["name"], $"Set {id.ToString(CultureInfo.InvariantCulture)}"),
+					dlcAppID > 0 ? (uint) dlcAppID : 0,
+					group["order"].AsInteger(int.MaxValue),
+					group["archived"].AsInteger() != 0
+				)
+			);
+		}
+
+		if (sets.Count == 0) {
+			return sets;
+		}
+
+		sets.Sort(static (left, right) => left.Order != right.Order ? left.Order.CompareTo(right.Order) : left.Id.CompareTo(right.Id));
+		sets.Insert(0, new AchievementSet(AchievementSet.BaseGameId, "Base game", 0, int.MinValue, false));
+
+		return sets;
+	}
+
+	/// <summary>The node holding "stats" (and "groups" beside it).</summary>
+	private static KeyValue? FindAppNode(KeyValue root, uint appID) {
 		// SK2's binary reader may leave the appid node as the root itself, or as its child, depending on version - accept both
 		if (root["stats"].Children.Count > 0) {
-			return root["stats"];
+			return root;
 		}
 
 		KeyValue appNode = root[appID.ToString(CultureInfo.InvariantCulture)];
 
 		if (appNode["stats"].Children.Count > 0) {
-			return appNode["stats"];
+			return appNode;
 		}
 
 		foreach (KeyValue child in root.Children) {
 			if (child["stats"].Children.Count > 0) {
-				return child["stats"];
+				return child;
 			}
 		}
 

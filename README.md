@@ -101,6 +101,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
 | Find a game | Type in **Search games**; type an app ID and choose **Open AppID** for games not in the list |
 | Lock or unlock achievements | Tick them, or use **Lock**, **Invert** or **Unlock** (they apply to the achievements shown; the number says how many change), then **Commit changes** |
 | Show only some achievements | The **All**, **Locked** and **Unlocked** filter, or type in **Filter achievements** (matches names, API names and descriptions) |
+| Group achievements by DLC | **By DLC** (shown for games whose achievements Steam splits into sets) lists the base game first, then each DLC under its own heading with its progress, as the Steam library does. The page remembers the choice. Achievements in DLC the bot doesn't own, and archived ones, are marked **can't unlock**: Steam refuses them, so they stay locked and schedules skip them |
 | Edit statistics | **Stats** tab, tick the confirmation box, edit values, then **Commit changes** |
 | Undo changes before committing | **Discard** |
 | Reset a game | **Reset…**: unprotected stats go back to their defaults, optionally also locking unprotected achievements |
@@ -121,8 +122,8 @@ name, the parameters show as a hint, and `help <command>` describes it.
 | Command | What it does |
 |---------|--------------|
 | `samhelp` | Lists the commands |
-| `samlist [bots] <appID>` | Lists achievements: `[x]` unlocked, unlock time, `[protected]` |
-| `samunlock [bots] <appID> <apiName[,apiName...]\|all>` | Unlocks achievements |
+| `samlist [bots] <appID>` | Lists achievements: `[x]` unlocked, unlock time, `[protected]`, the DLC set they belong to, and whether Steam can't unlock them |
+| `samunlock [bots] <appID> <apiName[,apiName...]\|all>` | Unlocks achievements (ones in DLC the bot doesn't own, and archived ones, are left locked) |
 | `samlock [bots] <appID> <apiName[,apiName...]\|all>` | Locks achievements |
 | `samschedule [bots]` | Shows the status of schedules: each bot's running schedule, then its queue |
 
@@ -139,7 +140,7 @@ Scheduling unlocks a game's achievements at the same pace as another player.
 #### Timing
 
 - The first achievement unlocks immediately. Later ones follow the source player's intervals, including time spent on skipped achievements.
-- Achievements the bot already has, protected ones, and ones without a recorded unlock time are skipped. Simultaneous unlocks are ordered by achievement ID.
+- Achievements the bot already has, protected ones, ones in DLC the bot doesn't own, archived ones, and ones without a recorded unlock time are skipped. Simultaneous unlocks are ordered by achievement ID.
 - **Breaks**: gaps longer than a threshold (default 6 hours) can be replaced with a short break (default 10 minutes).
 - **Speed**: all other gaps can be sped up by a multiplier (1 = real time, up to 1000).
 
