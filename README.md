@@ -149,7 +149,7 @@ Scheduling unlocks a game's achievements at the same pace as another player.
 A started schedule runs inside ASF until it is paused, deleted, completed, or stopped by a Steam error.
 
 - Waiting time only counts while the schedule is running **and** its bot is online. Time while ASF is closed or the bot is offline does not count, so there is no burst of catch-up unlocks.
-- Schedules are saved after every unlock (and every 30 seconds) and resume automatically after ASF restarts.
+- Schedules are saved after every unlock (and every 30 seconds while their time is counting) and resume automatically after ASF restarts.
 - A Steam error pauses the schedule and shows the error; **Start / resume** clears it.
 - Before each unlock the bot's state is re-read; an achievement that is already unlocked is simply skipped.
 
