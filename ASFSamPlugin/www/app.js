@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "7.1.0.7";
+	const PAGE_VERSION = "7.1.0.8";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -826,7 +826,7 @@
 		}
 		showView("game");
 		selectTab("achievements");
-		$("game-name").textContent = state.game.name;
+		gameProgress(null);
 		$("game-logo").replaceChildren(gameArt(appID, name, "logo"));
 		const early = takePrefetch(appID);
 		if (early && early.data) {
@@ -926,10 +926,19 @@
 		});
 	}
 
+	// The bar under the game's summary: share of achievements unlocked, or empty while loading and for games without any
+	function gameProgress(share) {
+		const bar = $("game-bar");
+		bar.parentElement.hidden = share === null;
+		bar.style.width = share === null ? "0%" : `${Math.round(share * 1000) / 10}%`;
+		bar.classList.toggle("complete", share === 1);
+	}
+
 	function renderGame() {
 		const game = state.game;
 		const unlocked = game.achievements.filter((achievement) => achievement.Unlocked).length;
 		$("game-summary").textContent = `AppID ${game.appID} · ${unlocked}/${game.achievements.length} achievements unlocked · ${game.stats.length} stats`;
+		gameProgress(game.achievements.length ? unlocked / game.achievements.length : null);
 		renderAchievements();
 		renderStats();
 		renderPending();
@@ -1309,7 +1318,12 @@
 	function selectTab(tab, animate = false) {
 		const previous = state.tab;
 		state.tab = tab;
-		for (const button of document.querySelectorAll(".tab")) button.classList.toggle("active", button.dataset.tab === tab);
+		for (const button of document.querySelectorAll(".tab")) {
+			const active = button.dataset.tab === tab;
+			button.classList.toggle("active", active);
+			button.setAttribute("aria-selected", String(active));
+			button.tabIndex = active ? 0 : -1;
+		}
 		$("tab-achievements").hidden = tab !== "achievements";
 		$("tab-stats").hidden = tab !== "stats";
 		$("tab-schedule").hidden = tab !== "schedule";
@@ -1417,6 +1431,18 @@
 	}
 
 	for (const tab of document.querySelectorAll(".tab")) tab.addEventListener("click", () => selectTab(tab.dataset.tab, true));
+	// Arrow keys, Home and End move between the tabs (only the open tab is in the Tab order)
+	document.querySelector(".sam-tabs").addEventListener("keydown", (event) => {
+		const tabs = [...document.querySelectorAll(".tab")];
+		const at = tabs.indexOf(document.activeElement);
+		if (at < 0) return;
+		const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[event.key];
+		if (to === undefined) return;
+		event.preventDefault();
+		const next = tabs[(to + tabs.length) % tabs.length];
+		next.focus();
+		selectTab(next.dataset.tab, true);
+	});
 
 	$("achievements").addEventListener("change", () => {
 		renderAchievements(true);

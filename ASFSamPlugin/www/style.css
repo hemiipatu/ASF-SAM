@@ -114,8 +114,13 @@ body {
 	margin: 0;
 	background: var(--color-background);
 	color: var(--color-text-dark);
-	padding-bottom: 4.5em;
 }
+/* Room under the page for the save bar, only while it shows */
+body:has(> #actions:not([hidden])) { padding-bottom: 4.5em; }
+
+/* Browser surfaces in the theme colour: native controls, text selection and the caret */
+html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
+::selection { background: color-mix(in srgb, var(--color-theme) 30%, transparent); }
 
 /* ASF-ui uses light text only on dark surfaces; on its light containers text is --color-text-dark */
 .app--dark-mode body { color: var(--color-text); }
@@ -125,6 +130,7 @@ body {
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 .sam-muted { color: var(--color-text-dark); font-weight: 400; font-size: 1em; }
+.container > .subtitle:first-child { margin-top: 0; }
 
 .icon { display: inline-flex; width: 1em; height: 1em; }
 .icon svg { width: 1em; height: 1em; fill: currentColor; }
@@ -187,7 +193,7 @@ body {
 .sam-art--instant img, .sam-art--instant .sam-art__letter { transition: none !important; }
 .sam-art--card { width: 100%; }
 .sam-art--card .sam-art__letter { font-size: 2.5em; }
-.sam-art--logo { width: 230px; max-width: 40vw; border-radius: 2px; }
+.sam-art--logo { max-width: 40vw; border-radius: 2px; }
 .sam-art--logo .sam-art__letter { font-size: 3em; }
 .sam-art--row { width: 92px; border-radius: 2px; }
 .sam-art--row .sam-art__letter { font-size: 1.25em; }
@@ -241,12 +247,29 @@ body {
 	.sam-bone { background: rgba(127, 127, 127, .22); }
 }
 
-.sam-game-head { display: flex; gap: 1em; align-items: center; }
-.sam-game-name { margin: 0 0 .25em; font-size: 1.3em; }
+/* Game header: art beside its summary and progress, the tabs along the bottom edge of the same box */
+.sam-game { padding-bottom: 0; }
+.sam-game-head { display: flex; gap: 1.25em; align-items: center; padding-bottom: 1em; }
+.sam-game-info { flex: 1; min-width: 0; }
+.sam-game-summary { margin: 0; font-size: 1em; font-variant-numeric: tabular-nums; }
+.sam-game-progress { height: 8px; max-width: 28em; margin-top: .6em; }
+.progress div.complete { background: var(--color-status-farming); }
+.sam-art--logo { width: 184px; }
 
-.sam-tabs { margin-bottom: 1em; }
-.tab.active, .chip.active { background: var(--color-theme); }
-.tab .icon { margin-right: .4em; }
+/* Tabs: text buttons on one rule, the open one underlined in the theme colour */
+.sam-tabs { display: flex; gap: .25em; margin: 0 -1em; padding: 0 .75em; border-top: 1px solid rgba(127, 127, 127, .2); }
+.tab {
+	display: inline-flex; align-items: center; margin: 0; padding: .8em .75em calc(.8em - 3px);
+	border: 0; border-bottom: 3px solid transparent; background: none; color: inherit;
+	font: inherit; font-size: .9375em; cursor: pointer; transition: color .2s, border-color .2s;
+}
+.tab .icon { margin-right: .45em; opacity: .7; }
+.tab:hover { border-bottom-color: rgba(127, 127, 127, .4); }
+.tab.active { border-bottom-color: var(--color-theme); color: var(--color-theme); font-weight: 600; }
+.tab.active .icon { opacity: 1; }
+.app--dark-mode .tab.active { color: var(--color-theme-light); border-bottom-color: var(--color-theme-light); }
+.tab:focus-visible { outline: 2px solid var(--color-theme); outline-offset: -2px; border-radius: .1875em; }
+.chip.active { background: var(--color-theme); }
 
 .sam-toolbar { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; margin-bottom: 1em; }
 .sam-filter { flex: 1; min-width: 10em; width: auto; height: 2.2em; }
@@ -299,6 +322,8 @@ body {
 .sam-toggle[aria-pressed="true"]:hover:not(:disabled) { background: var(--color-theme-light); border-color: var(--color-theme-light); }
 .sam-toggle[aria-pressed="true"] .sam-count, .sam-toggle[aria-pressed="true"]:hover:not(:disabled) .sam-count { background: #fff; color: var(--color-theme-dark); font-weight: 600; }
 .sam-toggle[aria-pressed="true"]:focus-visible { outline-color: #fff; }
+/* In the achievements toolbar (By DLC) it matches the filter box and buttons beside it */
+.sam-toolbar .sam-toggle { height: 2.2em; padding: 0 .9em; }
 
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 
@@ -312,13 +337,14 @@ body {
 	align-items: center;
 	padding: .5em .75em;
 	background: var(--color-background);
-	border-left: 3px solid transparent;
+	border: 1px solid transparent;
 	border-radius: 2px;
 }
-.row.changed { border-left-color: var(--color-text-info); }
+/* Changed rows and the schedule's next unlock: a full outline and a light tint of their colour */
+.row.changed { border-color: var(--color-text-info); background: color-mix(in srgb, var(--color-text-info) 9%, var(--color-background)); }
 .row.protected { opacity: .55; }
 .row.done { opacity: .55; }
-.row.next { border-left-color: var(--color-theme); }
+.row.next { border-color: var(--color-theme); background: color-mix(in srgb, var(--color-theme) 9%, var(--color-background)); }
 .row .text { flex: 1; min-width: 0; }
 .row .name, .name { font-weight: 600; }
 .row .desc, .row .meta { font-size: .85em; color: var(--color-text-dark); }
@@ -332,7 +358,7 @@ body {
 li.muted, li.error-text { padding: .5em .75em; }
 .row .wait { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; font-size: .85em; }
 #schedules, #achievements { position: relative; }
-#achievements .row { transition: border-color .25s; }
+#achievements .row { transition: border-color .25s, background-color .25s; }
 #schedules .row { cursor: pointer; }
 
 .badge {
@@ -353,7 +379,9 @@ li.muted, li.error-text { padding: .5em .75em; }
 .state-pill.queued { background: var(--color-theme); }
 /* Schedules page: one group per bot (its running schedule, then its queue), with queue buttons on queued rows */
 #schedules .sam-group { display: flex; align-items: center; justify-content: space-between; gap: .75em; padding: .9em .75em .3em; font-weight: 600; color: var(--color-text-dark); cursor: default; }
-.sam-schedules-show { display: flex; align-items: center; justify-content: flex-end; gap: .5em; margin-bottom: .25em; }
+.sam-schedules-head { display: flex; align-items: center; justify-content: space-between; gap: .5em 1.5em; flex-wrap: wrap; margin-bottom: .25em; }
+.sam-note { flex: 1 1 20em; margin: 0; font-size: .9375em; color: var(--color-text-dark); }
+.sam-schedules-show { display: flex; align-items: center; gap: .5em; margin-left: auto; }
 .sam-schedules-show .form-item__label { margin: 0; }
 #schedules .sam-mode { width: auto; height: 2em; font-weight: 400; }
 #schedules .sam-group:first-child { padding-top: .2em; }
@@ -367,9 +395,13 @@ li.muted, li.error-text { padding: .5em .75em; }
 .sam-queue-button > .icon { margin-right: 0; }
 .sam-flip svg { transform: rotate(180deg); }
 
-.sam-warn { display: flex; gap: .6em; align-items: center; padding: .75em; border-left: 3px solid var(--color-button-cancel); background: var(--color-background); cursor: pointer; transition: border-color .25s; }
-/* The edge turns to the theme colour once ticked */
-.sam-warn:has(> input:checked) { border-left-color: var(--color-theme); }
+.sam-warn {
+	display: flex; gap: .6em; align-items: center; padding: .75em; border-radius: 2px; cursor: pointer;
+	border: 1px solid var(--color-button-cancel); background: color-mix(in srgb, var(--color-button-cancel) 7%, var(--color-background));
+	transition: border-color .25s, background-color .25s;
+}
+/* Turns to the theme colour once ticked */
+.sam-warn:has(> input:checked) { border-color: var(--color-theme); background: color-mix(in srgb, var(--color-theme) 7%, var(--color-background)); }
 .sam-check { display: flex; gap: .5em; align-items: center; margin: .5em 0; cursor: pointer; }
 
 /* One checkbox for the whole page, drawn the same in every ASF-ui theme: a square that fills with the theme
@@ -473,14 +505,26 @@ body.embedded .main-container { padding-top: 1em; }
 	.form-item--config { grid-template-areas: "label" "value" "description"; grid-template-columns: 1fr; }
 	.form-item--config > .form-item__label { height: auto; margin-bottom: 4px; }
 	.sam-label { display: none; }
+	/* Header tools on one full-width line: the bot list takes what the buttons leave */
+	.sam-header__tools { flex: 1 1 100%; flex-wrap: nowrap; }
+	.sam-header__tools .sam-select { flex: 1 1 auto; min-width: 0; }
+	#home-asf { padding-left: .75em; padding-right: .75em; }
+	/* Bulk buttons share one line evenly */
+	.sam-bulk { flex: 1 1 100%; flex-wrap: nowrap; }
+	.sam-bulk .sam-ghost { flex: 1 1 0; justify-content: center; padding: 0 .5em; }
+	.sam-bulk .sam-ghost > .icon { display: none; }
 	.sam-toggle > .icon { margin-right: 0; }
-	.sam-game-head { flex-direction: column; align-items: flex-start; }
-	.sam-art--logo { max-width: 100%; }
+	.sam-game-head { gap: .9em; }
+	.sam-art--logo { width: 112px; }
+	.sam-game-summary { font-size: .9375em; }
 	.row input[type="number"] { width: 110px; }
-	.actions { flex-wrap: wrap; }
-	.actions #pending { order: -1; flex-basis: 100%; text-align: left; }
+	/* Save bar: what's pending on top, the three buttons sharing one line under it */
+	.actions { flex-wrap: wrap; row-gap: .4em; padding: .5em; }
+	.actions #pending { order: -1; flex-basis: 100%; text-align: center; font-size: .85em; }
+	.actions .button { flex: 1 1 0; padding-left: .5em; padding-right: .5em; }
+	body:has(> #actions:not([hidden])) { padding-bottom: 6.5em; }
 	/* Tabs and the Show filter share the width instead of running past the edge */
-	.sam-tabs { display: flex; }
+	.sam-tabs { gap: 0; padding: 0; }
 	.sam-tabs .tab { flex: 1 1 auto; min-width: 0; justify-content: center; padding-left: .5em; padding-right: .5em; }
 	.sam-segmented { display: flex; width: 100%; }
 	.sam-segmented .chip { flex: 1 1 auto; min-width: 0; justify-content: center; }
@@ -495,9 +539,10 @@ body.embedded .main-container { padding-top: 1em; }
 	.sam-grid { grid-template-columns: 1fr 1fr; }
 	.sam-tabs .tab > .icon, .sam-segmented .chip > .icon { display: none; }
 	.sam-tabs .tab, .sam-segmented .chip { font-size: .9em; padding-left: .35em; padding-right: .35em; }
+	.sam-art--logo { width: 88px; }
 }
 
 /* After the rules above, so it wins over their transitions */
 @media (prefers-reduced-motion: reduce) {
-	input[type="checkbox"], input[type="checkbox"]::after, .sam-warn, #stats .row, #achievements .row, .row input[type="number"] { transition: none; }
+	input[type="checkbox"], input[type="checkbox"]::after, .sam-warn, #stats .row, #achievements .row, .row input[type="number"], .tab { transition: none; }
 }

@@ -6,11 +6,11 @@
 	<title>ASF | SAM</title>
 	<!-- Same web font as ASF-ui -->
 	<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600" rel="stylesheet">
-	<link rel="stylesheet" href="style.css?v=7.1.0.7">
+	<link rel="stylesheet" href="style.css?v=7.1.0.8">
 	<!-- Before <body>: applies ASF-ui's theme and dark mode before the first paint -->
-	<script src="theme.js?v=7.1.0.7"></script>
-	<script src="icons.js?v=7.1.0.7"></script>
-	<script src="tooltip.js?v=7.1.0.7"></script>
+	<script src="theme.js?v=7.1.0.8"></script>
+	<script src="icons.js?v=7.1.0.8"></script>
+	<script src="tooltip.js?v=7.1.0.8"></script>
 </head>
 <body>
 	<main class="main-container">
@@ -50,21 +50,23 @@
 
 		<!-- One game -->
 		<section id="game-view" hidden>
-			<div class="container sam-game-head">
-				<div id="game-logo"></div>
-				<div>
-					<h2 id="game-name" class="sam-game-name"></h2>
-					<p id="game-summary" class="form-item__description" aria-live="polite"></p>
+			<!-- Game header: art, progress and the tabs, in one box -->
+			<div class="container sam-game">
+				<div class="sam-game-head">
+					<div id="game-logo"></div>
+					<div class="sam-game-info">
+						<p id="game-summary" class="sam-game-summary" aria-live="polite"></p>
+						<div class="progress sam-game-progress" aria-hidden="true"><div id="game-bar"></div></div>
+					</div>
+				</div>
+				<div class="sam-tabs" role="tablist" aria-label="Game">
+					<button type="button" role="tab" id="tabbtn-achievements" aria-controls="tab-achievements" aria-selected="true" class="tab active" data-tab="achievements"><span class="icon" data-icon="circle-check"></span>Achievements</button>
+					<button type="button" role="tab" id="tabbtn-stats" aria-controls="tab-stats" aria-selected="false" tabindex="-1" class="tab" data-tab="stats"><span class="icon" data-icon="gamepad"></span>Stats</button>
+					<button type="button" role="tab" id="tabbtn-schedule" aria-controls="tab-schedule" aria-selected="false" tabindex="-1" class="tab" data-tab="schedule"><span class="icon" data-icon="clock"></span>Schedule</button>
 				</div>
 			</div>
 
-			<div class="button-group sam-tabs" role="tablist">
-				<button type="button" role="tab" class="button tab active" data-tab="achievements"><span class="icon" data-icon="circle-check"></span>Achievements</button>
-				<button type="button" role="tab" class="button tab" data-tab="stats"><span class="icon" data-icon="gamepad"></span>Stats</button>
-				<button type="button" role="tab" class="button tab" data-tab="schedule"><span class="icon" data-icon="clock"></span>Schedule</button>
-			</div>
-
-			<div id="tab-achievements" class="container">
+			<div id="tab-achievements" class="container" role="tabpanel" aria-labelledby="tabbtn-achievements">
 				<div class="sam-toolbar">
 					<div class="sam-segmented" role="group" aria-label="Show">
 						<button type="button" class="chip active" data-filter="all" aria-pressed="true">All<span class="sam-count" id="count-all"></span></button>
@@ -83,7 +85,7 @@
 				<ul id="achievements" class="list"></ul>
 			</div>
 
-			<div id="tab-stats" class="container" hidden>
+			<div id="tab-stats" class="container" role="tabpanel" aria-labelledby="tabbtn-stats" hidden>
 				<label class="form-item__confirmation sam-warn">
 					<input id="stats-ack" type="checkbox">
 					I understand that editing stats can break game progress, and Steam may reject or revert values the game doesn't expect.
@@ -91,7 +93,7 @@
 				<ul id="stats" class="list"></ul>
 			</div>
 
-			<div id="tab-schedule" hidden>
+			<div id="tab-schedule" role="tabpanel" aria-labelledby="tabbtn-schedule" hidden>
 				<p id="sched-disabled" class="container form-item__error" hidden></p>
 
 				<!-- Existing schedule -->
@@ -188,10 +190,12 @@
 		<!-- All schedules -->
 		<section id="schedules-view" hidden>
 			<div class="container">
-				<h3 class="subtitle">Schedules run inside ASF. Time only counts while a schedule is running and its bot is online.</h3>
-				<div class="sam-schedules-show">
-					<label for="schedules-show" class="form-item__label">Show</label>
-					<select id="schedules-show" class="form-item__input sam-select" title="Show every bot's schedules on one page, or one bot's"></select>
+				<div class="sam-schedules-head">
+					<p class="sam-note">Schedules run inside ASF. Time only counts while a schedule is running and its bot is online.</p>
+					<div class="sam-schedules-show">
+						<label for="schedules-show" class="form-item__label">Show</label>
+						<select id="schedules-show" class="form-item__input sam-select" title="Show every bot's schedules on one page, or one bot's"></select>
+					</div>
 				</div>
 				<ul id="schedules" class="list"></ul>
 			</div>
@@ -245,6 +249,6 @@
 
 	<div id="toast" class="sam-toast" role="status" aria-live="polite" hidden></div>
 
-	<script src="app.js?v=7.1.0.7"></script>
+	<script src="app.js?v=7.1.0.8"></script>
 </body>
 </html>
