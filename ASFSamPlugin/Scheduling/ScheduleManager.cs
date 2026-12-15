@@ -32,6 +32,10 @@ internal static class ScheduleManager {
 	private static readonly Dictionary<string, AchievementSchedule> Schedules = new(StringComparer.OrdinalIgnoreCase);
 	private static readonly HashSet<string> Busy = new(StringComparer.OrdinalIgnoreCase);
 
+	// The text last written to each file (under Sync), so a checkpoint doesn't rewrite and flush a schedule that hasn't
+	// changed, such as one whose bot is offline
+	private static readonly Dictionary<string, string> Written = new(StringComparer.Ordinal);
+
 	/// <summary>One schedule at a time; others wait in the bot's queue (the default).</summary>
 	internal const string ModeQueue = "queue";
 
@@ -369,8 +373,11 @@ internal static class ScheduleManager {
 				return false;
 			}
 
+			string path = PathOf(schedule.BotName, schedule.AppID);
+			Written.Remove(path);
+
 			try {
-				File.Delete(PathOf(schedule.BotName, schedule.AppID));
+				File.Delete(path);
 			} catch (Exception e) {
 				ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't delete schedule file: {e.Message}");
 			}
@@ -500,7 +507,8 @@ internal static class ScheduleManager {
 		long delta = Math.Min(Math.Max(0, now - LastTick) * TimeSpan.TicksPerMillisecond, MaxTickTicks);
 		LastTick = now;
 
-		List<(AchievementSchedule Schedule, Bot Bot, UserStatsHandler Handler)> due = new();
+		// Most ticks have nothing due: only make the list when something is
+		List<(AchievementSchedule Schedule, Bot Bot, UserStatsHandler Handler)>? due = null;
 		bool checkpoint = DateTime.UtcNow >= NextCheckpoint;
 
 		lock (Sync) {
@@ -518,7 +526,7 @@ internal static class ScheduleManager {
 
 				if (schedule.RemainingTicks == 0) {
 					Busy.Add(Key(schedule.BotName, schedule.AppID));
-					due.Add((schedule, bot, handler));
+					(due ??= new()).Add((schedule, bot, handler));
 				}
 			}
 
@@ -529,6 +537,10 @@ internal static class ScheduleManager {
 					Save(schedule);
 				}
 			}
+		}
+
+		if (due == null) {
+			return;
 		}
 
 		foreach ((AchievementSchedule schedule, Bot bot, UserStatsHandler handler) in due) {
@@ -621,7 +633,13 @@ internal static class ScheduleManager {
 		Write(Path.Join(Directory, SettingsFileName), settings.ToJsonText(true), "schedule settings");
 	}
 
+	// Callers hold Sync
 	private static void Write(string path, string text, string what) {
+		// Already on disk exactly like this: skip the write and its flush
+		if (Written.TryGetValue(path, out string? last) && string.Equals(last, text, StringComparison.Ordinal)) {
+			return;
+		}
+
 		string temp = path + ".tmp";
 
 		try {
@@ -634,7 +652,10 @@ internal static class ScheduleManager {
 			}
 
 			File.Move(temp, path, true);
+			Written[path] = text;
 		} catch (Exception e) {
+			// Unknown state on disk: the next save writes again
+			Written.Remove(path);
 			ASF.ArchiLogger.LogGenericWarning($"SamPlugin: couldn't save {what} {path}: {e.Message}");
 		}
 	}

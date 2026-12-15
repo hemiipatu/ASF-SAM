@@ -312,18 +312,31 @@
 	window.addEventListener("hashchange", urlChanged);
 
 	// ASF-ui's router changes the URL without events we can hook, and re-renders the menu and cards; keep up with both
+	// Both checks pause while the browser tab is hidden (nothing changes on screen then) and run once on return.
 	let lastUrl = location.href;
-	setInterval(() => {
+	const checkUrl = () => {
 		if (location.href !== lastUrl) {
 			lastUrl = location.href;
 			urlChanged();
 		}
+	};
+	setInterval(() => {
+		if (!document.hidden) checkUrl();
 	}, 250);
 
 	// Idle safety net for layout changes we didn't hear about (frame-by-frame tracking handles animations)
-	setInterval(() => {
+	const checkLayout = () => {
 		if (samTarget() && !tracking) position();
+	};
+	setInterval(() => {
+		if (!document.hidden) checkLayout();
 	}, 1000);
+
+	document.addEventListener("visibilitychange", () => {
+		if (document.hidden) return;
+		checkUrl();
+		checkLayout();
+	});
 
 	// Follow ASF-ui's own animations frame by frame (the side menu slides over .3s), so the SAM view moves
 	// together with the navigation instead of jumping after it

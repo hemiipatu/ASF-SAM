@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "7.1.0.8";
+	const PAGE_VERSION = "7.1.0.9";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -1538,6 +1538,7 @@
 		preview: null,
 		timer: 0,
 		poll: 0,
+		dueRefresh: 0,
 
 		path() {
 			return `/${encodeURIComponent(state.bot)}/Games/${state.game.appID}/Schedule`;
@@ -1546,7 +1547,8 @@
 		stop() {
 			clearInterval(this.timer);
 			clearInterval(this.poll);
-			this.timer = this.poll = 0;
+			clearTimeout(this.dueRefresh);
+			this.timer = this.poll = this.dueRefresh = 0;
 		},
 
 		async load() {
@@ -1584,7 +1586,13 @@
 			if (view.RemainingSeconds > 0) view.RemainingSeconds--;
 			if (view.TotalRemainingSeconds > 0) view.TotalRemainingSeconds--;
 			this.renderNext();
-			if (view.RemainingSeconds === 0) setTimeout(() => this.refresh(), 2500);
+			// Due: ask once for the unlock's result (the countdown stays at 0 until it comes, so don't queue one per second)
+			if (view.RemainingSeconds === 0 && !this.dueRefresh) {
+				this.dueRefresh = setTimeout(() => {
+					this.dueRefresh = 0;
+					this.refresh();
+				}, 2500);
+			}
 		},
 
 		render() {
@@ -1929,16 +1937,25 @@
 
 	start();
 
+	// A hidden browser tab: stop the schedule countdown and polling, as when ASF-ui hides this page, and catch up on return
+	let embedHidden = false;
+	document.addEventListener("visibilitychange", () => {
+		if (document.hidden) schedule.stop();
+		else if (!embedHidden && state.view === "game" && state.tab === "schedule") schedule.load();
+	});
+
 	// ---------- inside ASF-ui ----------
 	// asf-ui-menu.js keeps this page loaded while you're elsewhere in ASF-ui (leaving SAM only hides it) and calls these
 	if (EMBEDDED) {
 		window.samEmbed = {
 			// Hidden: stop the schedule countdown and polling, nothing should run unseen
 			hidden() {
+				embedHidden = true;
 				schedule.stop();
 			},
 			// Shown again: pick up where it was left. reopened: from the menu or a bot card, on a new history entry
 			shown(reopened = false) {
+				embedHidden = false;
 				if (reopened) restartHistory();
 				if (state.view === "game" && state.tab === "schedule") schedule.load();
 			},
