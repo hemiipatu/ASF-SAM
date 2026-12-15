@@ -5,11 +5,12 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "7.1.0.6";
+	const PAGE_VERSION = "7.1.0.7";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
 	const STORE_HIDE_COMPLETE = "sam-hide-complete";
+	const STORE_GROUP_BY_SET = "sam-group-by-dlc";
 	const STORE_SCHEDULES_SHOW = "sam-schedules-show"; // "" for all bots, or one bot's name
 	const STORE_GAMES = "sam-games:"; // + bot name: that bot's last games list, shown at once on the next visit
 	const GAMES_FORMAT = 1; // bump when the saved shape changes; older saves are then ignored
@@ -815,7 +816,7 @@
 		}
 		state.achChanges.clear();
 		state.statChanges.clear();
-		state.game = { appID, name: name || `App ${appID}`, achievements: [], stats: [] };
+		state.game = { appID, name: name || `App ${appID}`, achievements: [], stats: [], sets: [] };
 		if (typeof schedule !== "undefined") {
 			schedule.view = null;
 			schedule.preview = null;
@@ -852,6 +853,7 @@
 			const json = await (pending ? pending.catch(() => api(path)) : api(path));
 			state.game.achievements = json.Result.Achievements || [];
 			state.game.stats = json.Result.Stats || [];
+			state.game.sets = json.Result.Sets || [];
 			state.achChanges.clear();
 			state.statChanges.clear();
 			renderGame();
@@ -878,6 +880,37 @@
 
 	function desiredUnlocked(achievement) {
 		return state.achChanges.has(achievement.ApiName) ? state.achChanges.get(achievement.ApiName) : achievement.Unlocked;
+	}
+
+	// Steam won't unlock these for the bot (DLC it doesn't own, or archived), and refuses a whole commit that asks for one
+	const cannotUnlock = (achievement) => achievement.CanUnlock === false && !achievement.Unlocked;
+
+	// Grouped under DLC headings only for games that have Steam achievement sets
+	const groupingBySet = () => $("group-by-set").getAttribute("aria-pressed") === "true" && state.game && state.game.sets.length > 0;
+
+	function setGroupBySet(on) {
+		$("group-by-set").setAttribute("aria-pressed", String(on));
+	}
+
+	function setHeading(set, members) {
+		const unlocked = members.filter((achievement) => desiredUnlocked(achievement)).length;
+		const note = set.Archived ? "archived" : set.Owned === false ? "DLC not owned" : null;
+		return el("li", { class: "sam-group sam-set", "data-key": `set:${set.ID}` },
+			el("span", {}, set.Name, note ? el("span", { class: "badge" }, note) : null),
+			el("span", { class: "sam-set__count" }, `${unlocked}/${members.length}`));
+	}
+
+	// Base game first, then each set in Steam's order; inside a set, the schema's order (as the list is otherwise)
+	function groupedRows(list) {
+		const position = new Map(state.game.sets.map((set, index) => [set.ID, index]));
+		const setIndex = (achievement) => position.get(achievement.SetID) ?? 0;
+		const rows = [];
+		state.game.sets.forEach((set, index) => {
+			const shown = list.filter((achievement) => setIndex(achievement) === index);
+			if (!shown.length) return;
+			rows.push(setHeading(set, state.game.achievements.filter((achievement) => setIndex(achievement) === index)), ...shown.map(achievementRow));
+		});
+		return rows;
 	}
 
 	function shownAchievements() {
@@ -912,8 +945,10 @@
 
 		const editable = list.filter((achievement) => !achievement.Protected);
 		const toLock = editable.filter((achievement) => desiredUnlocked(achievement)).length;
-		const toUnlock = editable.length - toLock;
-		for (const [id, count] of [["lock", toLock], ["invert", editable.length], ["unlock", toUnlock]]) {
+		const toUnlock = editable.filter((achievement) => !desiredUnlocked(achievement) && !cannotUnlock(achievement)).length;
+		const toInvert = toLock + toUnlock;
+		$("group-by-set").hidden = !(state.game && state.game.sets.length > 0);
+		for (const [id, count] of [["lock", toLock], ["invert", toInvert], ["unlock", toUnlock]]) {
 			$(`n-${id}`).textContent = count;
 			$(id === "invert" ? "invert" : `${id}-all`).disabled = count === 0;
 		}
@@ -932,11 +967,10 @@
 		if (!row) {
 			const id = `ach-${achievement.ApiName}`;
 			const time = achievement.UnlockTime ? new Date(achievement.UnlockTime * 1000).toLocaleString() : null;
-			row = el("li", { class: `row${achievement.Protected ? " protected" : ""}`, "data-key": achievement.ApiName },
+			row = el("li", { class: "row", "data-key": achievement.ApiName },
 				el("input", {
 					type: "checkbox",
 					id,
-					disabled: achievement.Protected,
 					onchange: (event) => setAchievement(achievement, event.target.checked)
 				}),
 				artTile(achievement.Name || achievement.ApiName, "icon", true),
@@ -952,7 +986,16 @@
 		const wanted = desiredUnlocked(achievement);
 		const box = row.querySelector("input");
 		box.checked = wanted;
-		box.title = achievement.Protected ? "Protected: can't be changed" : (wanted ? "Unlocked" : "Locked");
+		// Refreshed each time: locking a DLC achievement the bot doesn't own makes it one Steam won't unlock again
+		const blocked = cannotUnlock(achievement);
+		box.disabled = achievement.Protected || blocked;
+		row.classList.toggle("protected", achievement.Protected || blocked);
+		const badge = row.querySelector(".sam-blocked");
+		if (blocked && !badge) row.querySelector(".name").append(el("span", { class: "badge sam-blocked" }, "can't unlock"));
+		else if (!blocked && badge) badge.remove();
+		box.title = achievement.Protected ? "Protected: can't be changed"
+			: blocked ? "Steam won't unlock this: its DLC isn't owned, or it's archived"
+			: (wanted ? "Unlocked" : "Locked");
 		row.classList.toggle("changed", state.achChanges.has(achievement.ApiName));
 		showIcon(row.querySelector(".sam-art"), achievement, wanted);
 		return row;
@@ -967,25 +1010,31 @@
 		renderToolbar(list);
 
 		syncChildren(listElement, list.length
-			? list.map(achievementRow)
+			? (groupingBySet() ? groupedRows(list) : list.map(achievementRow))
 			: [el("li", { class: "muted" }, state.game.achievements.length ? "Nothing matches the filter." : "This game has no achievements.")]);
 		if (before) playLayoutChange(listElement, before);
 	}
 
 	function setAchievement(achievement, unlocked) {
-		if (achievement.Protected) return;
+		if (achievement.Protected || (unlocked && cannotUnlock(achievement))) return;
 		if (unlocked === achievement.Unlocked) state.achChanges.delete(achievement.ApiName);
 		else state.achChanges.set(achievement.ApiName, unlocked);
 	}
 
 	function bulk(mode) {
+		let skipped = 0;
 		for (const achievement of shownAchievements()) {
 			if (achievement.Protected) continue;
 			const target = mode === "invert" ? !desiredUnlocked(achievement) : mode === "unlock";
+			if (target && cannotUnlock(achievement)) {
+				skipped++;
+				continue;
+			}
 			setAchievement(achievement, target);
 		}
 		renderAchievements(true);
 		renderPending();
+		if (skipped) toast(`Left ${skipped} locked: Steam won't unlock ${skipped === 1 ? "it" : "them"} (DLC not owned, or archived).`);
 	}
 
 	function renderStats() {
@@ -1324,7 +1373,14 @@
 		const savedSort = load(STORE_GAME_SORT);
 		$("game-sort").value = GAME_SORTS.includes(savedSort) ? savedSort : "name-asc";
 		setHideComplete(load(STORE_HIDE_COMPLETE) === "1");
+		setGroupBySet(load(STORE_GROUP_BY_SET) === "1");
 	}
+	$("group-by-set").addEventListener("click", () => {
+		const on = $("group-by-set").getAttribute("aria-pressed") !== "true";
+		setGroupBySet(on);
+		save(STORE_GROUP_BY_SET, on ? "1" : null);
+		renderAchievements(true);
+	});
 	$("hide-complete").addEventListener("click", () => {
 		const on = !hidingComplete();
 		setHideComplete(on);
@@ -1446,7 +1502,7 @@
 		return answer === "alongside" ? true : answer === "queue" ? false : null;
 	}
 
-	const reasonText = { "already-unlocked": "already unlocked", "protected": "protected", "missing-time": "no unlock time" };
+	const reasonText = { "already-unlocked": "already unlocked", "protected": "protected", "unavailable": "DLC not owned or archived", "missing-time": "no unlock time" };
 
 	// Only the latest request may fill the schedules list (a quick second Show change)
 	let overviewRequest = 0;

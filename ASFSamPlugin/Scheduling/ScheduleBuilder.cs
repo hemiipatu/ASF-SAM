@@ -117,7 +117,7 @@ internal static class ScheduleBuilder {
 			: (null, $"Steam refused the player's stats ({error}) and their achievements page is private or unavailable.");
 	}
 
-	/// <summary>Same eligibility rules as SAM: source must have it with a time; skip ones the bot already has and protected ones.</summary>
+	/// <summary>Same eligibility rules as SAM: source must have it with a time; skip ones the bot already has, protected ones, and ones Steam won't unlock for the bot (DLC not owned, or archived).</summary>
 	internal static AchievementSchedule Build(GameStats own, Dictionary<string, uint> sourceUnlocks, SourcePlayer source, string botName, string gameName) {
 		List<ScheduledAchievement> items = new();
 		List<ExcludedAchievement> excluded = new();
@@ -129,7 +129,7 @@ internal static class ScheduleBuilder {
 				continue;
 			}
 
-			string reason = achievement.Unlocked ? "already-unlocked" : definition.IsProtected ? "protected" : time == 0 ? "missing-time" : "";
+			string reason = achievement.Unlocked ? "already-unlocked" : definition.IsProtected ? "protected" : !achievement.CanUnlock ? "unavailable" : time == 0 ? "missing-time" : "";
 
 			if (reason.Length > 0) {
 				excluded.Add(new ExcludedAchievement { Id = definition.ApiName, Name = definition.DisplayName, Reason = reason });

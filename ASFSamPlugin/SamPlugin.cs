@@ -76,7 +76,7 @@ internal sealed partial class SamPlugin : IBot, IBotCommand, IBotSteamClient, IG
 	public Task<IReadOnlyCollection<ClientMsgHandler>?> OnBotSteamHandlersInit(Bot bot, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
-		UserStatsHandler handler = new();
+		UserStatsHandler handler = new(appID => DlcOwnership.Owns(bot, appID));
 		Handlers[bot] = handler;
 
 		return Task.FromResult<IReadOnlyCollection<ClientMsgHandler>?>([handler]);
@@ -267,8 +267,16 @@ internal sealed partial class SamPlugin : IBot, IBotCommand, IBotSteamClient, IG
 						builder.Append(CultureInfo.InvariantCulture, $" ({achievement.Definition.DisplayName})");
 					}
 
+					AchievementSet? set = stats.Schema.SetOf(achievement.Definition);
+
+					if (set is { Id: not AchievementSet.BaseGameId }) {
+						builder.Append(CultureInfo.InvariantCulture, $" [{set.Name}]");
+					}
+
 					if (achievement.Definition.IsProtected) {
 						builder.Append(" [protected]");
+					} else if (!achievement.Unlocked && !achievement.CanUnlock) {
+						builder.Append(" [can't unlock: DLC not owned, or archived]");
 					}
 
 					if (achievement.UnlockedAt.HasValue) {

@@ -34,7 +34,7 @@ public sealed class ExcludedAchievement {
 	[JsonInclude]
 	public string Name { get; set; } = "";
 
-	/// <summary>already-unlocked, protected or missing-time.</summary>
+	/// <summary>already-unlocked, protected, unavailable (DLC not owned, or archived) or missing-time.</summary>
 	[JsonInclude]
 	public string Reason { get; set; } = "";
 }
