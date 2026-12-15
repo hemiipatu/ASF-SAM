@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Verifies ASFSamPlugin.dll only uses types/members that exist in ASF's trimmed single-file release.
-# Usage: tools/check-trim.sh [asfVersion] [variant]   (defaults: 6.3.11.7 win-x64)
+# Usage: tools/check-trim.sh [asfVersion] [variant]   (defaults: the ASF submodule's version; win-x64)
 set -euo pipefail
 
-VERSION="${1:-6.3.11.7}"
-VARIANT="${2:-win-x64}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VERSION="${1:-$(git -C "$ROOT/ArchiSteamFarm" describe --tags --exact-match 2>/dev/null || sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$ROOT/ArchiSteamFarm/Directory.Build.props" | head -n 1)}"
+VARIANT="${2:-win-x64}"
+TFM="$(sed -n 's:.*<TargetFramework>\(.*\)</TargetFramework>.*:\1:p' "$ROOT/Directory.Build.props")"
 WORK="${TRIMCHECK_WORK:-${TMPDIR:-/tmp}/asf-trimcheck}/${VERSION}-${VARIANT}"
-PLUGIN="$ROOT/ASFSamPlugin/bin/Release/net10.0/ASFSamPlugin.dll"
+PLUGIN="$ROOT/ASFSamPlugin/bin/Release/$TFM/ASFSamPlugin.dll"
 
 if [ ! -d "$WORK/extracted" ]; then
 	mkdir -p "$WORK"
