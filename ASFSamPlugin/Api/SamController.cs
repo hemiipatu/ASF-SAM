@@ -138,8 +138,22 @@ public sealed class SamController : ArchiController {
 					IconGrayUrl = definition.IconGray.Length > 0 ? iconBase + definition.IconGray : null,
 					Hidden = definition.Hidden,
 					Protected = definition.IsProtected,
+					SetID = stats.Schema.SetOf(definition)?.Id ?? AchievementSet.BaseGameId,
+					CanUnlock = achievement.CanUnlock,
 					Unlocked = achievement.Unlocked,
 					UnlockTime = achievement.UnlockedAt.HasValue ? new DateTimeOffset(achievement.UnlockedAt.Value, TimeSpan.Zero).ToUnixTimeSeconds() : null
+				}
+			);
+		}
+
+		foreach (AchievementSet set in stats.Schema.Sets) {
+			details.Sets.Add(
+				new SamAchievementSet {
+					ID = set.Id,
+					Name = set.Name,
+					DlcAppID = set.DlcAppId,
+					Archived = set.Archived,
+					Owned = set.IsDlc ? handler.Owns(set.DlcAppId) : null
 				}
 			);
 		}
@@ -489,13 +503,40 @@ public sealed class SamGameDetails {
 	[JsonInclude]
 	public uint AppID { get; init; }
 
+	/// <summary>Steam's achievement sets in display order, base game first; empty when the game has none.</summary>
+	[JsonInclude]
+	public List<SamAchievementSet> Sets { get; init; } = new();
+
 	[JsonInclude]
 	public List<SamStat> Stats { get; init; } = new();
+}
+
+public sealed class SamAchievementSet {
+	[JsonInclude]
+	public bool Archived { get; init; }
+
+	/// <summary>The DLC that unlocks the set; 0 for sets every player has.</summary>
+	[JsonInclude]
+	public uint DlcAppID { get; init; }
+
+	[JsonInclude]
+	public int ID { get; init; }
+
+	[JsonInclude]
+	public string Name { get; init; } = "";
+
+	/// <summary>False when the bot doesn't own the set's DLC; null when it has no DLC or ownership is unknown.</summary>
+	[JsonInclude]
+	public bool? Owned { get; init; }
 }
 
 public sealed class SamAchievement {
 	[JsonInclude]
 	public string ApiName { get; init; } = "";
+
+	/// <summary>False when Steam won't unlock it for the bot: archived, or in DLC it doesn't own.</summary>
+	[JsonInclude]
+	public bool CanUnlock { get; init; } = true;
 
 	[JsonInclude]
 	public string Description { get; init; } = "";
@@ -514,6 +555,10 @@ public sealed class SamAchievement {
 
 	[JsonInclude]
 	public bool Protected { get; init; }
+
+	/// <summary>The achievement set it belongs to (see SamGameDetails.Sets); 0 is the base game.</summary>
+	[JsonInclude]
+	public int SetID { get; init; }
 
 	[JsonInclude]
 	public bool Unlocked { get; init; }
