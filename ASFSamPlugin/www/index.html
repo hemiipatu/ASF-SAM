@@ -6,11 +6,11 @@
 	<title>ASF | SAM</title>
 	<!-- Same web font as ASF-ui -->
 	<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600" rel="stylesheet">
-	<link rel="stylesheet" href="style.css?v=6.1.0.6">
+	<link rel="stylesheet" href="style.css?v=6.1.0.7">
 	<!-- Before <body>: applies ASF-ui's theme and dark mode before the first paint -->
-	<script src="theme.js?v=6.1.0.6"></script>
-	<script src="icons.js?v=6.1.0.6"></script>
-	<script src="tooltip.js?v=6.1.0.6"></script>
+	<script src="theme.js?v=6.1.0.7"></script>
+	<script src="icons.js?v=6.1.0.7"></script>
+	<script src="tooltip.js?v=6.1.0.7"></script>
 </head>
 <body>
 	<main class="main-container">
@@ -71,6 +71,7 @@
 						<button type="button" class="chip" data-filter="locked" aria-pressed="false"><span class="icon" data-icon="lock"></span>Locked<span class="sam-count" id="count-locked"></span></button>
 						<button type="button" class="chip" data-filter="unlocked" aria-pressed="false"><span class="icon" data-icon="key"></span>Unlocked<span class="sam-count" id="count-unlocked"></span></button>
 					</div>
+					<button id="group-by-set" type="button" class="sam-ghost sam-toggle" aria-pressed="false" hidden title="Group achievements by DLC, base game first, as the Steam library does"><span class="icon" data-icon="gamepad"></span><span class="sam-label">By DLC</span></button>
 					<input id="ach-search" class="form-item__input sam-filter" type="search" placeholder="Filter achievements" autocomplete="off">
 					<div class="sam-bulk" role="group" aria-label="Change all shown achievements">
 						<span class="sam-bulk__label">Shown:</span>
@@ -244,6 +245,6 @@
 
 	<div id="toast" class="sam-toast" role="status" aria-live="polite" hidden></div>
 
-	<script src="app.js?v=6.1.0.6"></script>
+	<script src="app.js?v=6.1.0.7"></script>
 </body>
 </html>

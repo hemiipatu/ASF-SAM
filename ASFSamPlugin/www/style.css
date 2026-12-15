@@ -357,6 +357,11 @@ li.muted, li.error-text { padding: .5em .75em; }
 .sam-schedules-show .form-item__label { margin: 0; }
 #schedules .sam-mode { width: auto; height: 2em; font-weight: 400; }
 #schedules .sam-group:first-child { padding-top: .2em; }
+/* Achievements grouped by DLC: one heading per Steam achievement set, with its unlocked count */
+#achievements .sam-set { display: flex; align-items: center; justify-content: space-between; gap: .75em; padding: .9em .75em .3em; font-weight: 600; color: var(--color-text-dark); }
+#achievements .sam-set:first-child { padding-top: .2em; }
+#achievements .sam-set .badge { margin-left: .5em; }
+.sam-set__count { font-variant-numeric: tabular-nums; font-weight: 400; }
 .sam-queue-buttons { display: inline-flex; gap: .3em; flex: none; }
 .sam-queue-button { justify-content: center; width: 2.2em; padding: 0; }
 .sam-queue-button > .icon { margin-right: 0; }

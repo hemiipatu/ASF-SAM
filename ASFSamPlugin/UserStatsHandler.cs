@@ -12,13 +12,13 @@ using SteamKit2.Internal;
 
 namespace ASFSamPlugin;
 
-/// <summary>Current achievement state of one game for the bot's account.</summary>
-internal sealed record AchievementState(AchievementDefinition Definition, bool Unlocked, DateTime? UnlockedAt);
+/// <summary>Current achievement state of one game for the bot's account. CanUnlock is false when Steam won't unlock it for the bot (archived, or in DLC it doesn't own).</summary>
+internal sealed record AchievementState(AchievementDefinition Definition, bool Unlocked, DateTime? UnlockedAt, bool CanUnlock = true);
 
 /// <summary>Current value of one integer/float stat.</summary>
 internal sealed record StatState(StatDefinition Definition, double Value);
 
-internal sealed record GameStats(uint AppID, uint CrcStats, IReadOnlyDictionary<uint, uint> StatValues, IReadOnlyList<AchievementState> Achievements, IReadOnlyList<StatState> Stats);
+internal sealed record GameStats(uint AppID, uint CrcStats, IReadOnlyDictionary<uint, uint> StatValues, IReadOnlyList<AchievementState> Achievements, IReadOnlyList<StatState> Stats, ParsedSchema Schema);
 
 /// <summary>How far the account is through one game's achievements, as Steam's library shows it.</summary>
 internal sealed record GameProgress(uint AppID, uint Unlocked, uint Total, float Percentage);
@@ -36,6 +36,14 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 	// One read-modify-write per bot at a time, so crc_stats from the read matches the write
 	private readonly SemaphoreSlim WriteLock = new(1, 1);
+
+	// Whether the bot owns an app (a DLC): null when unknown. Achievement sets tied to DLC it doesn't own can't be unlocked.
+	private readonly Func<uint, bool?> OwnsApp;
+
+	internal UserStatsHandler(Func<uint, bool?>? ownsApp = null) => OwnsApp = ownsApp ?? (static _ => null);
+
+	/// <summary>Whether the bot owns an app (such as a DLC); null when unknown.</summary>
+	internal bool? Owns(uint appID) => OwnsApp(appID);
 
 	public override void HandleMsg(IPacketMsg packetMsg) {
 		ArgumentNullException.ThrowIfNull(packetMsg);
@@ -217,7 +225,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 			bool unlocked = statValues.TryGetValue(definition.StatId, out uint value) ? (value & mask) != 0 : unlockTime != 0;
 			DateTime? unlockedAt = unlocked && (unlockTime != 0) ? DateTimeOffset.FromUnixTimeSeconds(unlockTime).UtcDateTime : null;
 
-			achievements.Add(new AchievementState(definition, unlocked, unlockedAt));
+			achievements.Add(new AchievementState(definition, unlocked, unlockedAt, schema.CanUnlock(definition, OwnsApp)));
 		}
 
 		List<StatState> stats = new(schema.Stats.Count);
@@ -228,7 +236,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 		timings?.Add("parse", stepTime.Elapsed, $"{achievements.Count.ToString(CultureInfo.InvariantCulture)} achievements, {stats.Count.ToString(CultureInfo.InvariantCulture)} stats");
 
-		return (new GameStats(appID, response.crc_stats, statValues, achievements, stats), null);
+		return (new GameStats(appID, response.crc_stats, statValues, achievements, stats, schema), null);
 	}
 
 	/// <summary>Sets (unlock = true) or clears (unlock = false) the achievements matched by the selector. Protected ones are skipped.</summary>
@@ -246,18 +254,28 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 			}
 
 			Dictionary<string, bool> changes = new(StringComparer.OrdinalIgnoreCase);
+			int unavailable = 0;
 
 			foreach (AchievementState achievement in stats.Achievements.Where(selector)) {
+				// Left out rather than reported one by one: Steam would refuse the whole store for any of them
+				if (unlock && !achievement.Unlocked && !achievement.CanUnlock) {
+					unavailable++;
+
+					continue;
+				}
+
 				changes[achievement.Definition.ApiName] = unlock;
 			}
 
+			string unavailableNote = unavailable > 0 ? $" Left {unavailable.ToString(CultureInfo.InvariantCulture)} locked: DLC not owned, or archived." : "";
+
 			if (changes.Count == 0) {
-				return "No matching achievements.";
+				return "No matching achievements." + unavailableNote;
 			}
 
 			WriteResult result = await ApplyLocked(stats, changes, null, cancellationToken).ConfigureAwait(false);
 
-			return result.Message;
+			return result.Message + unavailableNote;
 		} finally {
 			WriteLock.Release();
 		}
@@ -366,6 +384,13 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 				if (achievement.Definition.IsProtected) {
 					problems.Add($"{change.Key} is protected");
+
+					continue;
+				}
+
+				// Steam refuses the whole store if it asks for one of these, so drop it and store the rest
+				if (change.Value && !achievement.CanUnlock) {
+					problems.Add($"{change.Key} can't be unlocked (DLC not owned, or archived)");
 
 					continue;
 				}
