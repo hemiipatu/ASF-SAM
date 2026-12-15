@@ -50,6 +50,13 @@ offline `#898989`.
   `window.samEmbed` (`hidden()`, `shown()`, `openBot(name)`): `asf-ui-menu.js` calls it to pause and resume the
   schedule polling and to switch bot in place from a bot card. The frame is only removed (and reloaded next time)
   if ASF-ui's `.app .content` disappears, or reloaded if `openBot` can't switch (the bot isn't connected).
+- Nothing polls in a hidden browser tab. The page stops the schedule countdown and its 15 s poll on `visibilitychange`, as
+  `hidden()` does, and reloads the schedule once the tab shows again (unless ASF-ui is hiding SAM). `asf-ui-menu.js` runs
+  on every ASF-ui page, so its URL check (250 ms) and layout check (1 s) skip while the tab is hidden and run once on
+  return. When the countdown reaches 0 the page asks for the unlock's result once, 2.5 s later, not once per second.
+- `ScheduleManager` writes a file only when its text differs from what it last wrote there, so the 30 s checkpoint doesn't
+  rewrite and flush schedules that haven't changed (a schedule whose bot is offline, for example). Deleting a schedule or
+  a failed write forgets the file's last text, so the next save writes again.
 - Schedule queues: `AchievementSchedule.QueueOrder` (0 = not queued) orders each bot's queue. `ScheduleManager` starts or
   queues on Save & start and Resume, advances the queue when the running schedule completes or is deleted (under
   `Sync`, in the same step), and holds it while the running schedule is paused or stopped by an error. Run now and
