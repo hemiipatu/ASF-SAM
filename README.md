@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 6.1.0.0 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 6.1.0.9 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -92,13 +92,14 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
 
 ### Usage
 
-![A game's achievements: two locked ones ticked, the All, Locked and Unlocked filter, and Commit changes with 2 pending changes](docs/images/game-achievements.png)
+![A game's achievements: the game's art and progress bar, the Achievements, Stats and Schedule tabs, two locked ones ticked and outlined, and Commit changes with 2 pending changes](docs/images/game-achievements.png)
 
 | Task | How |
 |------|-----|
 | Open SAM | **SAM** in ASF-ui's side menu, or the trophy button on a bot card (opens SAM for that bot) |
 | Switch bot | Bot picker at the top of the SAM page |
 | Find a game | Type in **Search games**; type an app ID and choose **Open AppID** for games not in the list |
+| Open a game | Choose its card. The game's box shows its art, AppID and how many achievements are unlocked, with a progress bar, and the **Achievements**, **Stats** and **Schedule** tabs along its bottom edge (the arrow keys move between tabs) |
 | Lock or unlock achievements | Tick them, or use **Lock**, **Invert** or **Unlock** (they apply to the achievements shown; the number says how many change), then **Commit changes** |
 | Show only some achievements | The **All**, **Locked** and **Unlocked** filter, or type in **Filter achievements** (matches names, API names and descriptions) |
 | Group achievements by DLC | **By DLC** (shown for games whose achievements Steam splits into sets) lists the base game first, then each DLC under its own heading with its progress, as the Steam library does. The page remembers the choice. Achievements in DLC the bot doesn't own, and archived ones, are marked **can't unlock**: Steam refuses them, so they stay locked and schedules skip them |
@@ -216,17 +217,21 @@ If the plugin folder isn't writable, `schedules\` and `asf-ui\` are created in `
 - Handles `samhelp`, `samlist`, `samunlock`, `samlock` and `samschedule`
 - Serves the `www\` folder at `/SAM`
 - Starts the scheduler
+- Lets ASF update the plugin from this repository's releases (`SamPlugin.Updates`), picking the zip built for the running ASF
 
 ### 2. **UserStatsHandler** - Steam stats
 
 - Reads stats and schema with `ClientGetUserStats` (own account or another player)
 - Writes achievement bits and stat values with `ClientStoreUserStats2`, using `crc_stats` from the read
 - Refuses protected achievements and stats, values outside min/max, and decreases to increment-only stats
+- Works out which DLC each bot owns from its licences and ASF's package database (`DlcOwnership`), so achievements Steam won't unlock are left alone
+- Fetches the games list's achievement progress in batches, a few at a time (`LimitedParallel`)
 
 ### 3. **StatsSchema** - Schema parser
 
 - Port of SAM's `LoadUserGameStatsSchema`: binary KeyValues, the same format as SAM's `UserGameStatsSchema_<appid>.bin`
 - Achievements (bits of "bits" stats), integer/float stats, names, descriptions, icons, permissions
+- Achievement sets (the schema's `groups`): the base game and each DLC, in Steam's order, and archived achievements
 
 ### 4. **SamController** - Web API
 
@@ -364,15 +369,22 @@ tools/package.sh
 ### Screenshots
 
 The screenshots in `docs/images/` come from demo data, not a real account: ASF-ui from ASF's release, the SAM page
-from `ASFSamPlugin/www/`, and made-up bots, games, achievements and schedules served by
+from `ASFSamPlugin/www/`, and made-up bots, games (one with DLC achievement sets), achievements and schedules served by
 `tools/screenshots/demo_server.py`. Nothing talks to Steam. The script takes both the ones in this file and the
 installation guide and the [Gallery](docs/GALLERY.md)'s (in `docs/images/gallery/`). After a change to the page,
 retake them with:
 
 ```bash
-pip install playwright && python3 -m playwright install chromium
-tools/screenshots/take.sh
+python3 -m venv ~/.venvs/asf-sam-screenshots
+~/.venvs/asf-sam-screenshots/bin/pip install playwright
+~/.venvs/asf-sam-screenshots/bin/python -m playwright install chromium
+PYTHON=~/.venvs/asf-sam-screenshots/bin/python tools/screenshots/take.sh
 ```
+
+A virtual environment keeps Playwright out of the system Python, which recent Ubuntu releases refuse to install into.
+If the browser won't start because of a missing library (such as `libasound.so.2`), install them with
+`sudo ~/.venvs/asf-sam-screenshots/bin/python -m playwright install-deps chromium`. On this branch the script shows
+ASF 6.3.11.7's ASF-ui (the submodule's version); `master` runs the same script against ASF 7.
 
 ## 📚 File Reference
 
@@ -380,10 +392,13 @@ tools/screenshots/take.sh
 |------|---------|----------|
 | `ASFSamPlugin/ASFSamPlugin.csproj` | Plugin project | .NET 10 |
 | `ASFSamPlugin/SamPlugin.cs` | Plugin entry, commands, handler registration | .NET 10 |
+| `ASFSamPlugin/SamPlugin.Updates.cs` | Plugin updates from this repository's releases | .NET 10 |
 | `ASFSamPlugin/UserStatsHandler.cs` | Steam stats read/write | .NET 10 |
 | `ASFSamPlugin/StatsSchema.cs` | Schema parser | .NET 10 |
 | `ASFSamPlugin/Api/SamController.cs` | `/Api/SAM` endpoints | .NET 10 |
 | `ASFSamPlugin/SteamTimings.cs` | Timings of the Steam calls behind a request | .NET 10 |
+| `ASFSamPlugin/DlcOwnership.cs` | Whether a bot owns a DLC, from its licences | .NET 10 |
+| `ASFSamPlugin/LimitedParallel.cs` | Runs a few Steam requests at once, results in order | .NET 10 |
 | `ASFSamPlugin/Scheduling/` | Schedule model, builder and runner | .NET 10 |
 | `ASFSamPlugin/AsfUiMenu.cs` | SAM entry in ASF-ui's menu | .NET 10 |
 | `ASFSamPlugin/www/` | The SAM page and ASF-ui integration scripts | Browser |

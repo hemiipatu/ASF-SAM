@@ -43,7 +43,7 @@ The games list, a game and the Schedules page all fit a phone's screen.
 
 <p>
 <img src="images/gallery/phone-games.png" alt="SAM's games list on a phone, two games per row" width="260">
-<img src="images/gallery/phone-game.png" alt="A game on a phone: the Achievements, Stats and Schedule tabs and the All, Locked and Unlocked filter fit the width" width="260">
+<img src="images/gallery/phone-game.png" alt="A game on a phone: its art and progress bar beside each other, the Achievements, Stats and Schedule tabs, and Lock, Invert and Unlock sharing one line" width="260">
 <img src="images/gallery/phone-schedules.png" alt="The Schedules page on a phone: each queued game's buttons and status on a second line under it" width="260">
 </p>
 
@@ -72,10 +72,12 @@ A game that isn't in the list opens by its AppID.
 
 ### Tick, review, commit
 
-Tick achievements, or use **Lock**, **Invert** and **Unlock** on everything shown. Changes wait until **Commit
-changes** writes them in one go, and **Discard** throws them away.
+Each game opens in one box: its art, how many achievements are unlocked with a progress bar, and the
+**Achievements**, **Stats** and **Schedule** tabs along the bottom. Tick achievements, or use **Lock**, **Invert** and
+**Unlock** on everything shown. Changed ones are outlined, and wait until **Commit changes** writes them in one go;
+**Discard** throws them away.
 
-![A game's achievements: two locked ones ticked, the All, Locked and Unlocked filter, and Commit changes with 2 pending changes](images/game-achievements.png)
+![A game's achievements: the game's art and progress bar, the Achievements, Stats and Schedule tabs, two locked ones ticked and outlined, and Commit changes with 2 pending changes](images/game-achievements.png)
 
 ### Find the one you want
 
@@ -84,6 +86,14 @@ Filter by locked or unlocked, or type part of a name, API name or description.
 ![Typing clock in Filter achievements shows Wind It Up and Clockmaker, and the counts on Lock, Invert and Unlock follow the filter](images/gallery/achievement-filter.png)
 
 ![After Commit changes, a toast confirms Changes saved](images/gallery/commit.png)
+
+### Grouped by DLC, like the Steam library
+
+For games whose achievements Steam splits into sets, **By DLC** lists the base game first, then each DLC under its own
+heading with its progress. Achievements in DLC the bot doesn't own are marked **can't unlock** and left alone, because
+Steam would refuse them.
+
+![By DLC: the Northern Routes DLC with 0 of 6 unlocked, then Aurora Express marked DLC not owned, its achievements greyed out and marked can't unlock](images/gallery/dlc-groups.png)
 
 ### Stats, with care
 
