@@ -506,8 +506,8 @@ body.embedded .main-container { padding-top: 1em; }
 	.form-item--config > .form-item__label { height: auto; margin-bottom: 4px; }
 	.sam-label { display: none; }
 	/* Header tools on one full-width line: the bot list takes what the buttons leave */
-	.sam-header__tools { flex: 1 1 100%; flex-wrap: nowrap; }
-	.sam-header__tools .sam-select { flex: 1 1 auto; min-width: 0; }
+	.sam-header__tools { flex: 1 1 100%; flex-wrap: nowrap; min-width: 0; }
+	.sam-header__tools .sam-select { flex: 1 1 0; width: 0; min-width: 0; }
 	#home-asf { padding-left: .75em; padding-right: .75em; }
 	/* Bulk buttons share one line evenly */
 	.sam-bulk { flex: 1 1 100%; flex-wrap: nowrap; }
@@ -518,10 +518,13 @@ body.embedded .main-container { padding-top: 1em; }
 	.sam-art--logo { width: 112px; }
 	.sam-game-summary { font-size: .9375em; }
 	.row input[type="number"] { width: 110px; }
-	/* Save bar: what's pending on top, the three buttons sharing one line under it */
+	/* Long API names break rather than run past the edge */
+	.row .meta { overflow-wrap: anywhere; }
+	/* Save bar: what's pending on top, the three buttons sharing one line under it (Commit on its own below on the narrowest phones) */
 	.actions { flex-wrap: wrap; row-gap: .4em; padding: .5em; }
 	.actions #pending { order: -1; flex-basis: 100%; text-align: center; font-size: .85em; }
-	.actions .button { flex: 1 1 0; padding-left: .5em; padding-right: .5em; }
+	/* Each button as wide as its label, so "Commit changes" stays on one line beside Reset and Discard */
+	.actions .button { flex: 1 1 auto; white-space: nowrap; padding-left: .5em; padding-right: .5em; }
 	body:has(> #actions:not([hidden])) { padding-bottom: 6.5em; }
 	/* Tabs and the Show filter share the width instead of running past the edge */
 	.sam-tabs { gap: 0; padding: 0; }
@@ -540,6 +543,11 @@ body.embedded .main-container { padding-top: 1em; }
 	.sam-tabs .tab > .icon, .sam-segmented .chip > .icon { display: none; }
 	.sam-tabs .tab, .sam-segmented .chip { font-size: .9em; padding-left: .35em; padding-right: .35em; }
 	.sam-art--logo { width: 88px; }
+	/* Bulk buttons: "Shown:" as a caption above them, so the three fit the narrowest phones */
+	.sam-bulk { flex-wrap: wrap; gap: .25em .3em; }
+	.sam-bulk__label { flex-basis: 100%; }
+	.sam-bulk .sam-ghost { min-width: 0; font-size: .875em; padding: 0 .3em; }
+	.sam-bulk .sam-count { margin-left: .3em; }
 }
 
 /* After the rules above, so it wins over their transitions */
