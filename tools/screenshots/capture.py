@@ -196,6 +196,18 @@ def gallery(browser):
     shot(page, "gallery/achievement-filter")
     frame.locator("#ach-search").fill("")
 
+    # Grouped by DLC: the base game, then each DLC set under its heading, with an unowned DLC's achievements marked.
+    # The page remembers the choice, so it's switched off again before going back to Clockwork Orchard.
+    frame.locator("#back").click()
+    open_game(page, frame, "Frostline Couriers")
+    frame.locator("#group-by-set").click()
+    frame.locator("#achievements .sam-set").nth(1).evaluate("heading => heading.scrollIntoView({ block: 'start' })")
+    settle(page, 800)
+    shot(page, "gallery/dlc-groups")
+    frame.locator("#group-by-set").click()
+    frame.locator("#back").click()
+    open_game(page, frame, "Clockwork Orchard")
+
     # Committing: the result shows as a toast
     tick_locked(frame, 1)
     frame.locator("#commit").click()
