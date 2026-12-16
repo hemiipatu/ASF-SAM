@@ -56,6 +56,29 @@ GAMES = [
 ]
 GAME_NAMES = {app_id: name for app_id, name, _, _ in GAMES}
 
+# Steam's achievement sets ("groups" in the schema) for one game: the base game, then two DLC, the second one not owned
+# by the bots, so its achievements can't be unlocked. "first" is the index of the set's first achievement.
+SETS = {
+    4100040: [
+        {"ID": 0, "Name": "Base game", "DlcAppID": 0, "Archived": False, "Owned": None, "first": 0},
+        {"ID": 3, "Name": "Northern Routes", "DlcAppID": 4100041, "Archived": False, "Owned": True, "first": 28},
+        {"ID": 5, "Name": "Aurora Express", "DlcAppID": 4100042, "Archived": False, "Owned": False, "first": 34},
+    ],
+}
+
+
+def set_of(app_id, index):
+    """The achievement set an achievement belongs to, or None for a game without sets."""
+    found = None
+    for entry in SETS.get(app_id, []):
+        if entry["first"] <= index:
+            found = entry
+    return found
+
+
+def sets_view(app_id):
+    return [{key: value for key, value in entry.items() if key != "first"} for entry in SETS.get(app_id, [])]
+
 # Achievement names, cycled through for any game
 ACHIEVEMENT_NAMES = [
     ("First Steps", "Finish the tutorial."),
@@ -114,9 +137,14 @@ def achievements(app_id, bot_name):
         if index >= len(ACHIEVEMENT_NAMES):
             name = f"{name} {index // len(ACHIEVEMENT_NAMES) + 1}"
         names.append((name, description))
+    # Achievements in DLC the bot doesn't own, or archived ones, can't be unlocked (CanUnlock false)
+    def unlockable(i):
+        found = set_of(app_id, i)
+        return not found or (found["Owned"] is not False and not found["Archived"])
+
     # Unlocked ones spread through the list, as players earn them out of order: the first achievement first,
-    # the protected one never
-    order = sorted(range(total), key=lambda i: (i != 0, names[i][0] == "Founders' Medal", hashlib.sha256(f"{app_id}-{i}".encode()).hexdigest()))
+    # the protected one and the ones that can't be unlocked never
+    order = sorted(range(total), key=lambda i: (i != 0, names[i][0] == "Founders' Medal" or not unlockable(i), hashlib.sha256(f"{app_id}-{i}".encode()).hexdigest()))
     rank = {index: place for place, index in enumerate(order)}
     result = []
     for index, (name, description) in enumerate(names):
@@ -130,6 +158,8 @@ def achievements(app_id, bot_name):
             "IconGrayUrl": f"/demo/icon/{app_id}/{index}-gray.svg",
             "Hidden": name == "Full Circle",
             "Protected": name == "Founders' Medal",
+            "SetID": (set_of(app_id, index) or {"ID": 0})["ID"],
+            "CanUnlock": unlockable(index),
             "Unlocked": is_unlocked,
             "UnlockTime": NOW - (unlocked - rank[index]) * 3 * DAY - 5400 * rank[index] if is_unlocked else None,
         })
@@ -420,7 +450,7 @@ class Handler(SimpleHTTPRequestHandler):
         if not rest:
             if method == "POST":
                 return self.send_result(None, message="Changes saved.")
-            return self.send_result({"AppID": app_id, "Achievements": achievements(app_id, bot_name), "Stats": stats(app_id) if app_id in GAME_NAMES else []})
+            return self.send_result({"AppID": app_id, "Achievements": achievements(app_id, bot_name), "Sets": sets_view(app_id), "Stats": stats(app_id) if app_id in GAME_NAMES else []})
         if rest == ["Schedule"]:
             if method == "GET":
                 entry = next((s for s in SCHEDULES if s[0].lower() == bot_name.lower() and s[1] == app_id), None)
