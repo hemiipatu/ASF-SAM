@@ -6,7 +6,7 @@
 ![GitHub closed issues](https://img.shields.io/github/issues-closed/hemiipatu/asf-sam?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/hemiipatu/asf-sam/ci.yml?branch=master&label=ci&style=for-the-badge)](https://github.com/hemiipatu/ASF-SAM/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/hemiipatu/asf-sam?style=for-the-badge)](https://github.com/hemiipatu/ASF-SAM/releases/latest)
-![ASF 7.0.0.11](https://img.shields.io/badge/asf-7.0.0.11-367fa9.svg?style=for-the-badge)
+![ASF 7.0.0.12](https://img.shields.io/badge/asf-7.0.0.12-367fa9.svg?style=for-the-badge)
 ![.NET 11](https://img.shields.io/badge/.net-11-512bd4.svg?style=for-the-badge)
 [![License: zlib](https://img.shields.io/badge/license-zlib-blue.svg?style=for-the-badge)](LICENSE.txt)
 [![Maintenance](https://img.shields.io/badge/maintained%3f-yes-green.svg?style=for-the-badge)](https://github.com/hemiipatu/ASF-SAM/graphs/commit-activity)
@@ -42,14 +42,14 @@ whose version you already have.
 
 | Your ASF | Zip | Built from |
 | :--- | :--- | :--- |
-| 7.0.0.11 | `ASFSamPlugin-7.x.x.x-ASF-7.0.0.11.zip` (0.8.0.0 before) | `master` |
+| 7.0.0.12 | `ASFSamPlugin-7.x.x.x-ASF-7.0.0.12.zip` (7.0.0.11 up to 7.1.0.10; 0.8.0.0 before) | `master` |
 | 6.3.11.7 | `ASFSamPlugin-6.x.x.x-ASF-6.3.11.7.zip` (0.7.x before) | `asf-v6` (fixes only) |
 
 Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/latest).
 
 ### ArchiSteamFarm
 
-- **ASF 7.0.0.11**, the Windows build (`ASF-win-x64`) or the generic build. The plugin is built for this exact version (for ASF 6.3.11.7, use 6.x: see [Which version do I need?](#which-version-do-i-need))
+- **ASF 7.0.0.12**, the Windows build (`ASF-win-x64`) or the generic build. The plugin is built for this exact version (for ASF 6.3.11.7, use 6.x: see [Which version do I need?](#which-version-do-i-need))
 - **ASF's IPC enabled** (the default, on port 1242) for the web page
 - **Bots logged in to Steam** that own the games you want to change
 - **A writable plugin folder** for schedules and the menu link (or `%LOCALAPPDATA%` is used instead)
@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 7.1.0.10 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 7.1.0.11 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -364,7 +364,7 @@ git submodule update --init
 tools/package.sh
 ```
 
-`tools/package.sh` does a clean Release build, runs the trim check against ASF's `win-x64` release and writes `dist\ASFSamPlugin\` plus `dist\ASFSamPlugin-<version>-ASF-<ASF version>.zip`. The ASF submodule is pinned to the `7.0.0.11` tag (the `asf-v6` branch pins `6.3.11.7`); to target another ASF release, check out its tag in `ArchiSteamFarm\`, match its `TargetFramework` and run the script again.
+`tools/package.sh` does a clean Release build, runs the trim check against ASF's `win-x64` release and writes `dist\ASFSamPlugin\` plus `dist\ASFSamPlugin-<version>-ASF-<ASF version>.zip`. The ASF submodule is pinned to the `7.0.0.12` tag (the `asf-v6` branch pins `6.3.11.7`); to target another ASF release, check out its tag in `ArchiSteamFarm\`, match its `TargetFramework` and run the script again.
 
 ### Screenshots
 
@@ -402,7 +402,7 @@ the `asf-v6` branch, which runs the same script against ASF 6.3.11.7.
 | `ASFSamPlugin/Scheduling/` | Schedule model, builder and runner | .NET 11 |
 | `ASFSamPlugin/AsfUiMenu.cs` | SAM entry in ASF-ui's menu | .NET 11 |
 | `ASFSamPlugin/www/` | The SAM page and ASF-ui integration scripts | Browser |
-| `ArchiSteamFarm/` | ASF source (submodule, tag 7.0.0.11) | .NET 11 |
+| `ArchiSteamFarm/` | ASF source (submodule, tag 7.0.0.12) | .NET 11 |
 | `Directory.Build.props` | Version and shared build settings | All |
 | `Directory.Packages.props` | Package versions (from ASF) | All |
 | `tools/package.sh` | Build, trim check and package | Linux / WSL |

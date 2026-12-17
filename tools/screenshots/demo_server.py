@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 UI = os.path.abspath(sys.argv[1])
 SAM = os.path.abspath(sys.argv[2])
 PORT = int(sys.argv[3]) if len(sys.argv) > 3 else 18243
-ASF_VERSION = sys.argv[4] if len(sys.argv) > 4 else "7.0.0.11"
+ASF_VERSION = sys.argv[4] if len(sys.argv) > 4 else "7.0.0.12"
 
 NOW = int(time.time())
 DAY = 86400
