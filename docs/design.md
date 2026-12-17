@@ -91,7 +91,7 @@ offline `#898989`.
   from all of them and Back could no longer return to SAM.
 - Resting the pointer on a game card (150 ms), focusing it or pressing it prefetches that game's achievements. At most
   one prefetch runs at a time, and the last 5 results are kept for 60 s and used once, when the game opens.
-- Motion: grid changes (hide completed, sorting) slide cards with FLIP; a new view or clicked tab fades and slides in
+- Motion: grid changes (hide completed, hide no achievements, sorting) slide cards with FLIP; a new view or clicked tab fades and slides in
   over 200 ms (deeper from the right, back from the left) while the old one goes at once. Nothing animates under
   `prefers-reduced-motion`.
 - Saved settings in `localStorage` (JSON encoded): `asf-ui:layout:theme`, `asf-ui:layout:dark-mode`,
