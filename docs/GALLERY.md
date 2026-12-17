@@ -54,11 +54,12 @@ The games list, a game and the Schedules page all fit a phone's screen.
 ### Art, progress and search
 
 Each bot's games with their art and achievement progress. Search by name or AppID, sort by name or completion, and
-hide the games you've finished.
+hide the games you've finished. Soundtracks, tools and other apps Steam reports without achievements are hidden until
+you switch **Hide no achievements** off; searching an exact AppID still finds them.
 
-![SAM's games list: each game's art, achievement progress, search, sorting and Hide completed](images/games-list.png)
+![SAM's games list: each game's art, achievement progress, search, sorting, Hide completed and Hide no achievements](images/games-list.png)
 
-![Games sorted by completion, highest first, with the two completed games hidden](images/gallery/sort-and-hide.png)
+![Games sorted by completion, highest first, with the two completed games and the two without achievements hidden](images/gallery/sort-and-hide.png)
 
 ### Any app by its ID
 

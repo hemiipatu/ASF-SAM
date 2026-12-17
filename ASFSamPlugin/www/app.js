@@ -5,11 +5,13 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "7.1.0.11";
+	const PAGE_VERSION = "7.1.0.12";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
 	const STORE_HIDE_COMPLETE = "sam-hide-complete";
+	// On unless switched off, so only "0" is stored
+	const STORE_HIDE_NO_ACHIEVEMENTS = "sam-hide-no-achievements";
 	const STORE_GROUP_BY_SET = "sam-group-by-dlc";
 	const STORE_SCHEDULES_SHOW = "sam-schedules-show"; // "" for all bots, or one bot's name
 	const STORE_GAMES = "sam-games:"; // + bot name: that bot's last games list, shown at once on the next visit
@@ -553,6 +555,12 @@
 		button.querySelector(".icon").replaceWith(icon(on ? "eye-slash" : "eye"));
 	}
 
+	const hidingNoAchievements = () => $("hide-no-achievements").getAttribute("aria-pressed") === "true";
+
+	function setHideNoAchievements(on) {
+		$("hide-no-achievements").setAttribute("aria-pressed", String(on));
+	}
+
 	// animate: slide the grid into its new layout (the hide completed toggle, a sort change); otherwise it changes at once
 	function renderGames(animate = false) {
 		const grid = $("games");
@@ -568,22 +576,35 @@
 			? state.games.filter((game) => game.Name.toLowerCase().includes(query) || String(game.AppID) === query)
 			: state.games;
 
-		// Hide finished games, but never one searched for by its exact AppID. Unknown completion stays visible.
-		let hidden = 0;
-		const shown = hidingComplete()
-			? matches.filter((game) => {
-				if (!isComplete(game) || String(game.AppID) === query) return true;
-				hidden++;
+		// Hide finished games and games Steam reports without achievements, but never one searched for by its exact
+		// AppID. Games with unknown progress stay visible.
+		const hideComplete = hidingComplete();
+		const hideNone = hidingNoAchievements();
+		let hiddenComplete = 0;
+		let hiddenNone = 0;
+		const shown = matches.filter((game) => {
+			if (String(game.AppID) === query) return true;
+			if (hideComplete && isComplete(game)) {
+				hiddenComplete++;
 				return false;
-			})
-			: matches.slice();
+			}
+			if (hideNone && hasNoAchievements(game)) {
+				hiddenNone++;
+				return false;
+			}
+			return true;
+		});
 		shown.sort(compareGames($("game-sort").value));
 
-		let status = `${shown.length} of ${state.games.length} games${hidden ? ` (${hidden} completed hidden)` : ""}`;
+		const hiddenParts = [];
+		if (hiddenComplete) hiddenParts.push(`${hiddenComplete} completed`);
+		if (hiddenNone) hiddenParts.push(`${hiddenNone} without achievements`);
+		let status = `${shown.length} of ${state.games.length} games${hiddenParts.length ? ` (${hiddenParts.join(", ")} hidden)` : ""}`;
 		if (state.gamesNote) status += ` · ${state.gamesNote}`;
 		if (state.gamesRefreshing) loadingText($("games-status"), `${status} · updating…`);
 		else $("games-status").textContent = status;
 		$("n-complete").textContent = state.games.filter(isComplete).length || "";
+		$("n-no-achievements").textContent = state.games.filter(hasNoAchievements).length || "";
 
 		// Re-rendering (a refresh arriving, say) mustn't drop keyboard focus from the card it was on
 		const focused = grid.contains(document.activeElement) ? document.activeElement : null;
@@ -1387,6 +1408,7 @@
 		const savedSort = load(STORE_GAME_SORT);
 		$("game-sort").value = GAME_SORTS.includes(savedSort) ? savedSort : "name-asc";
 		setHideComplete(load(STORE_HIDE_COMPLETE) === "1");
+		setHideNoAchievements(load(STORE_HIDE_NO_ACHIEVEMENTS) !== "0");
 		setGroupBySet(load(STORE_GROUP_BY_SET) === "1");
 	}
 	$("group-by-set").addEventListener("click", () => {
@@ -1399,6 +1421,12 @@
 		const on = !hidingComplete();
 		setHideComplete(on);
 		save(STORE_HIDE_COMPLETE, on ? "1" : null);
+		renderGames(true);
+	});
+	$("hide-no-achievements").addEventListener("click", () => {
+		const on = !hidingNoAchievements();
+		setHideNoAchievements(on);
+		save(STORE_HIDE_NO_ACHIEVEMENTS, on ? null : "0");
 		renderGames(true);
 	});
 	$("game-sort").addEventListener("change", () => {

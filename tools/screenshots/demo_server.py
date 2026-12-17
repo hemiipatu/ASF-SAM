@@ -53,6 +53,9 @@ GAMES = [
     (4100100, "Quiet Orbit", 22, 50),
     (4100110, "Tidewater Tales", 5, 28),
     (4100120, "Velvet Circuit", 14, 30),
+    # Licences Steam reports without achievements (Total 0), which the games list hides by default
+    (4100130, "Clockwork Orchard Soundtrack", 0, 0),
+    (4100140, "Lanternfield Level Editor", 0, 0),
 ]
 GAME_NAMES = {app_id: name for app_id, name, _, _ in GAMES}
 

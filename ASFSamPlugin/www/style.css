@@ -509,6 +509,9 @@ body.embedded .main-container { padding-top: 1em; }
 	.sam-header__tools { flex: 1 1 100%; flex-wrap: nowrap; min-width: 0; }
 	.sam-header__tools .sam-select { flex: 1 1 0; width: 0; min-width: 0; }
 	#home-asf { padding-left: .75em; padding-right: .75em; }
+	/* Games toolbar: search on its own line, then the sort list shrinking to share the next one with both hide toggles */
+	#game-search { flex-basis: 100%; }
+	#game-sort { flex: 1 1 0; min-width: 0; }
 	/* Bulk buttons share one line evenly */
 	.sam-bulk { flex: 1 1 100%; flex-wrap: nowrap; }
 	.sam-bulk .sam-ghost { flex: 1 1 0; justify-content: center; padding: 0 .5em; }
