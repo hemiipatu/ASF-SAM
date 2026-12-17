@@ -185,6 +185,8 @@ def gallery(browser):
     frame.locator("#hide-complete").click()
     frame.locator("#game-sort").select_option("name-asc")
     frame.locator("#game-search").fill("4100999")
+    # The toolbar reflows under the pointer once the sort list resets, so move it off the buttons (no tooltip)
+    page.mouse.move(1, VIEWPORT["height"] - 1)
     settle(page, 600)
     shot(page, "gallery/open-appid", clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": 330})
     frame.locator("#game-search").fill("")
