@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "7.1.0.12";
+	const PAGE_VERSION = "7.1.0.13";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -35,6 +35,7 @@
 		achFilter: "all",
 		achChanges: new Map(), // apiName -> desired unlocked
 		statChanges: new Map(), // name -> desired value
+		committed: false, // sent to Steam, but still listed as pending until the game reloads
 		tab: "achievements",
 		view: "games"
 	};
@@ -1129,11 +1130,46 @@
 		renderPending();
 	}
 
+	const pendingCount = () => state.achChanges.size + state.statChanges.size;
+	const changesText = (count) => `${count} change${count === 1 ? "" : "s"}`;
+
 	function renderPending() {
-		const count = state.achChanges.size + state.statChanges.size;
+		const count = pendingCount();
 		$("pending").textContent = count ? `${count} pending change${count === 1 ? "" : "s"}` : "No changes";
 		$("commit").disabled = count === 0;
 		$("discard").disabled = count === 0;
+	}
+
+	// Every pending change, shown or hidden by a filter: achievements in the game's order, then stats with old and new value
+	function changeRows() {
+		const row = (name, ...to) => el("div", { class: "row" }, el("span", { class: "sam-change__name" }, name), el("span", { class: "sam-change__to" }, ...to));
+		const achievements = state.game.achievements.filter((achievement) => state.achChanges.has(achievement.ApiName))
+			.map((achievement) => row(achievement.Name || achievement.ApiName, state.achChanges.get(achievement.ApiName) ? "Unlock" : "Lock"));
+		const stats = state.game.stats.filter((stat) => state.statChanges.has(stat.Name))
+			.map((stat) => row(stat.DisplayName || stat.Name, `${stat.Value ?? "not set"} → `, el("b", {}, String(state.statChanges.get(stat.Name)))));
+		return [
+			...(achievements.length ? [el("h4", {}, "Achievements"), ...achievements] : []),
+			...(stats.length ? [el("h4", {}, "Stats"), ...stats] : [])
+		];
+	}
+
+	// Commit changes: list them first, and send them only when confirmed
+	function confirmCommit() {
+		const count = pendingCount();
+		const dialog = $("commit-dialog");
+		if (!state.game || !count || $("commit").disabled || dialog.open) return;
+		const game = state.game;
+		$("commit-title").textContent = `Commit ${changesText(count)} to ${game.name}?`;
+		$("commit-list").replaceChildren(...changeRows());
+		$("commit-note").textContent = `${count === 1 ? "It shows" : "They show"} on ${state.bot}'s Steam profile straight away.`;
+		$("commit-ok").textContent = `Commit ${changesText(count)}`;
+		dialog.returnValue = "";
+		dialog.addEventListener("close", () => {
+			// The browser's Back can leave the game while this is open
+			if (dialog.returnValue === "ok" && state.game === game) commit();
+		}, { once: true });
+		dialog.showModal();
+		$("commit-list").scrollTop = 0;
 	}
 
 	async function commit() {
@@ -1147,12 +1183,14 @@
 		try {
 			const json = await api(`/${encodeURIComponent(state.bot)}/Games/${state.game.appID}`, { method: "POST", body });
 			toast(json.Message || "Saved.");
+			state.committed = true;
 			await sleep(SETTLE_MS);
 		} catch (error) {
 			toast(error.message, true);
 		} finally {
 			busy(false);
 			await reloadGame();
+			state.committed = false;
 		}
 	}
 
@@ -1481,12 +1519,60 @@
 	$("unlock-all").addEventListener("click", () => bulk("unlock"));
 	$("invert").addEventListener("click", () => bulk("invert"));
 	$("stats-ack").addEventListener("change", applyStatsLock);
-	$("commit").addEventListener("click", commit);
+	$("commit").addEventListener("click", confirmCommit);
 	$("reset").addEventListener("click", reset);
 	$("discard").addEventListener("click", () => {
 		state.achChanges.clear();
 		state.statChanges.clear();
 		renderGame();
+	});
+
+	// Closing or reloading the browser tab: the browser asks first, in its own words, while changes are pending.
+	// Moving around ASF-ui only hides this page, which keeps them.
+	window.addEventListener("beforeunload", (event) => {
+		if (pendingCount() && !state.committed) event.preventDefault();
+	});
+
+	// ---------- keyboard shortcuts ----------
+	const openKeys = () => $("keys-dialog").showModal();
+	$("open-keys").addEventListener("click", openKeys);
+
+	// The open view's search or filter box, if it has one
+	const searchBox = () => state.view === "games" ? $("game-search")
+		: state.view === "game" && state.tab === "achievements" ? $("ach-search") : null;
+
+	document.addEventListener("keydown", (event) => {
+		if (event.defaultPrevented || event.isComposing || event.altKey || document.querySelector("dialog[open]")) return;
+		const box = searchBox();
+
+		if (event.key === "Escape") {
+			const focused = document.activeElement;
+			// Another field's Esc is its own
+			if (!box || !box.value || (focused !== box && focused.matches("input:not([type=checkbox]), select"))) return;
+			event.preventDefault();
+			box.value = "";
+			box.dispatchEvent(new Event("input"));
+			return;
+		}
+
+		if (!event.ctrlKey && !event.metaKey) return;
+		const key = event.key.toLowerCase();
+		if (key === "/") {
+			event.preventDefault();
+			openKeys();
+		} else if (event.shiftKey) {
+			// Ctrl+Shift+F and Ctrl+Shift+S are the browser's
+		} else if (key === "f" && box && document.activeElement !== box) {
+			event.preventDefault();
+			box.focus();
+			box.select();
+		} else if (key === "s" && state.view === "game") {
+			event.preventDefault();
+			if (state.tab === "schedule") return;
+			// A stat still being typed counts once its field loses focus
+			if (document.activeElement.closest("#stats")) document.activeElement.blur();
+			confirmCommit();
+		}
 	});
 
 	// ---------- scheduling ----------
@@ -1985,6 +2071,7 @@
 			shown(reopened = false) {
 				embedHidden = false;
 				if (reopened) restartHistory();
+				window.focus(); // so the keyboard shortcuts work without a click first
 				if (state.view === "game" && state.tab === "schedule") schedule.load();
 			},
 			// A bot card's SAM button: switch to that bot here instead of reloading the page.
@@ -2003,6 +2090,7 @@
 	if (EMBEDDED) {
 		requestAnimationFrame(() => {
 			try { window.frameElement.dispatchEvent(new Event("sam-ready")); } catch { /* not ASF-ui's frame */ }
+			window.focus();
 		});
 	}
 })();
