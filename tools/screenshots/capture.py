@@ -210,9 +210,13 @@ def gallery(browser):
     frame.locator("#back").click()
     open_game(page, frame, "Clockwork Orchard")
 
-    # Committing: the result shows as a toast
-    tick_locked(frame, 1)
+    # Committing: the changes are listed first, then the result shows as a toast
+    tick_locked(frame, 3)
     frame.locator("#commit").click()
+    frame.locator("#commit-dialog").wait_for(state="visible")
+    page.wait_for_timeout(300)
+    shot(page, "gallery/commit-check")
+    frame.locator("#commit-ok").click()
     frame.locator("#toast").wait_for(state="visible")
     page.wait_for_timeout(300)
     shot(page, "gallery/commit")

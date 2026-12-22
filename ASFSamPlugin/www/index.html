@@ -18,6 +18,15 @@
 		<div class="container sam-header">
 			<button id="back" class="sam-ghost sam-ghost--confirm sam-back" type="button" title="Back" aria-label="Back" hidden><span class="icon" data-icon="chevron-left"></span></button>
 			<h2 id="title" class="title sam-title">SAM</h2>
+			<!-- The bot's whole library: filled by renderOverall(), only on the games list -->
+			<div id="overall" class="sam-overall" hidden>
+				<div class="sam-ring" aria-hidden="true">
+					<svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="26"/><circle id="overall-ring" class="value" cx="29" cy="29" r="26" pathLength="100"/></svg>
+					<b id="overall-percent"></b>
+				</div>
+				<p class="sam-figure"><strong><span id="overall-unlocked"></span> <small>of <span id="overall-total"></span></small></strong> achievements</p>
+				<p class="sam-figure"><strong><span class="icon" data-icon="trophy"></span><span id="overall-complete"></span> <small>of <span id="overall-games"></span></small></strong> games complete</p>
+			</div>
 			<div class="sam-header__tools">
 				<label class="sr" for="bot">Bot</label>
 				<select id="bot" class="form-item__input sam-select" title="Bot"></select>
@@ -218,6 +227,7 @@
 		</section>
 
 		<p id="version" class="version"></p>
+		<p class="sam-keys-link"><button id="open-keys" type="button" class="sam-link">Keyboard shortcuts</button></p>
 	</main>
 
 	<footer id="actions" class="actions" hidden>
@@ -271,6 +281,36 @@
 			<div class="sam-duration__foot">
 				<button id="wait-automatic" type="button" class="sam-link"></button>
 				<button id="wait-save" type="submit" class="button button--confirm">Save</button>
+			</div>
+		</form>
+	</dialog>
+
+	<dialog id="commit-dialog" class="sam-wide" aria-labelledby="commit-title">
+		<form method="dialog">
+			<h3 id="commit-title" class="subtitle"></h3>
+			<div id="commit-list" class="sam-dialog-list"></div>
+			<p id="commit-note" class="form-item__description"></p>
+			<div class="form-item__buttons sam-dialog-buttons">
+				<button value="cancel" type="submit" class="button">Cancel</button>
+				<button id="commit-ok" value="ok" type="submit" class="button button--confirm"></button>
+			</div>
+		</form>
+	</dialog>
+
+	<dialog id="keys-dialog" class="sam-wide" aria-labelledby="keys-title">
+		<form method="dialog">
+			<h3 id="keys-title" class="subtitle">Keyboard shortcuts</h3>
+			<dl class="sam-dialog-list sam-keys">
+				<div class="row"><dt><kbd>Ctrl</kbd> <kbd>F</kbd></dt><dd>Go to the search or filter box (again: the browser's own Find)</dd></div>
+				<div class="row"><dt><kbd>Esc</kbd></dt><dd>Clear the search or filter</dd></div>
+				<div class="row"><dt><kbd>Enter</kbd></dt><dd>Open the selected game, or a typed AppID</dd></div>
+				<div class="row"><dt><kbd>Space</kbd></dt><dd>Tick or untick the selected achievement</dd></div>
+				<div class="row"><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Move between the Achievements, Stats and Schedule tabs</dd></div>
+				<div class="row"><dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Commit changes (asks first)</dd></div>
+				<div class="row"><dt><kbd>Ctrl</kbd> <kbd>/</kbd></dt><dd>Show this list</dd></div>
+			</dl>
+			<div class="form-item__buttons sam-dialog-buttons">
+				<button type="submit" class="button button--confirm">Close</button>
 			</div>
 		</form>
 	</dialog>

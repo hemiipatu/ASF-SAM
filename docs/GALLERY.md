@@ -53,11 +53,11 @@ The games list, a game and the Schedules page all fit a phone's screen.
 
 ### Art, progress and search
 
-Each bot's games with their art and achievement progress. Search by name or AppID, sort by name or completion, and
+Each bot's games with their art and achievement progress, and the whole library's added up beside the title. Search by name or AppID, sort by name or completion, and
 hide the games you've finished. Soundtracks, tools and other apps Steam reports without achievements are hidden until
 you switch **Hide no achievements** off; searching an exact AppID still finds them.
 
-![SAM's games list: each game's art, achievement progress, search, sorting, Hide completed and Hide no achievements](images/games-list.png)
+![SAM's games list: a ring with the library's overall progress, each game's art, achievement progress, search, sorting, Hide completed and Hide no achievements](images/games-list.png)
 
 ![Games sorted by completion, highest first, with the two completed games and the two without achievements hidden](images/gallery/sort-and-hide.png)
 
@@ -75,7 +75,7 @@ A game that isn't in the list opens by its AppID.
 
 Each game opens in one box: its art, how many achievements are unlocked with a progress bar, and the
 **Achievements**, **Stats** and **Schedule** tabs along the bottom. Tick achievements, or use **Lock**, **Invert** and
-**Unlock** on everything shown. Changed ones are outlined, and wait until **Commit changes** writes them in one go;
+**Unlock** on everything shown. Changed ones are outlined, and wait until **Commit changes** lists them, asks, and writes them in one go;
 **Discard** throws them away.
 
 ![A game's achievements: the game's art and progress bar, the Achievements, Stats and Schedule tabs, two locked ones ticked and outlined, and Commit changes with 2 pending changes](images/game-achievements.png)
@@ -85,6 +85,8 @@ Each game opens in one box: its art, how many achievements are unlocked with a p
 Filter by locked or unlocked, or type part of a name, API name or description.
 
 ![Typing clock in Filter achievements shows Wind It Up and Clockmaker, and the counts on Lock, Invert and Unlock follow the filter](images/gallery/achievement-filter.png)
+
+![Commit changes lists each change, a locked or unlocked achievement or a stat's old and new value, before anything is sent](images/gallery/commit-check.png)
 
 ![After Commit changes, a toast confirms Changes saved](images/gallery/commit.png)
 
