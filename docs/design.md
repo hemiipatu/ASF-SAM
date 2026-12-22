@@ -73,6 +73,9 @@ offline `#898989`.
   `Schedules?bot=<name>`, so a long list isn't loaded for one bot.
 - Each bot's last games list is saved in `localStorage` as `sam-games:<bot>` and shown at once on the next visit,
   while a fresh one loads.
+- The library's progress in the title box (`renderOverall`) is worked out from the same list: every game with `Total` above
+  0 and a known `Unlocked`, whatever the filters hide. The ring is an SVG circle with `pathLength="100"`, so its dash is the
+  percentage.
 - Game art (grid cards, the game page's logo, schedule rows) sits on a tile with the game's initial, which shows at
   once; the art fades in over it when it loads (no fade if it came from the cache). Games whose art failed are saved
   in `localStorage` as `sam-art-missing` (AppID → time), so their tile shows without asking Steam again. They are

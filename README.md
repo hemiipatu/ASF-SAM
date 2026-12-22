@@ -18,7 +18,7 @@
 bot's existing connection, so no Steam client is needed, and it adds a **SAM** page to ASF's web interface (ASF-ui) that
 looks and behaves like the rest of ASF-ui.
 
-![SAM's games list inside ASF-ui: each game's art, achievement progress, search, sorting, Hide completed and Hide no achievements](docs/images/games-list.png)
+![SAM's games list inside ASF-ui: a ring with the library's overall progress, each game's art, achievement progress, search, sorting, Hide completed and Hide no achievements](docs/images/games-list.png)
 
 More screenshots, including dark mode, ASF-ui's theme colours, stats and schedules, are in the [Gallery](docs/GALLERY.md).
 
@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 7.1.0.12 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 7.1.0.14 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -99,6 +99,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
 | Open SAM | **SAM** in ASF-ui's side menu, or the trophy button on a bot card (opens SAM for that bot) |
 | Switch bot | Bot picker at the top of the SAM page |
 | Find a game | Type in **Search games**; type an app ID and choose **Open AppID** for games not in the list |
+| See your overall progress | The ring beside the title adds up the achievements the bot has unlocked across every game whose progress Steam reports, hidden ones too, with how many games are complete |
 | Hide games | **Hide completed** hides games with every achievement unlocked. **Hide no achievements** (on until you switch it off) hides soundtracks, tools, free licences and other apps Steam reports without achievements. Both are remembered, and an exact AppID search still finds a hidden game |
 | Open a game | Choose its card. The game's box shows its art, AppID and how many achievements are unlocked, with a progress bar, and the **Achievements**, **Stats** and **Schedule** tabs along its bottom edge (the arrow keys move between tabs) |
 | Lock or unlock achievements | Tick them, or use **Lock**, **Invert** or **Unlock** (they apply to the achievements shown; the number says how many change), then **Commit changes** |
