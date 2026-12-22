@@ -256,15 +256,19 @@ def schedule_view(entry, with_items):
     }
 
 
-def preview_view(bot_name, app_id):
+def preview_view(bot_name, app_id, waits=()):
     items = schedule_items(app_id, bot_name, 0)
+    edited = {wait["Id"]: wait["Seconds"] for wait in waits or ()}
+    for item in items:
+        if item["Id"] in edited:
+            item.update(Edited=True, WaitSeconds=edited[item["Id"]])
     return {
         "Active": False, "Alongside": False, "AppID": app_id, "BotName": bot_name, "BotOnline": True,
         "BreakMinutes": 10, "BreakThresholdHours": 6, "CompletedUtc": None, "Count": len(items),
         "Excluded": excluded(app_id, bot_name), "GameName": GAME_NAMES.get(app_id, ""), "Items": items,
         "LastError": None, "NextName": items[0]["Name"] if items else None, "Position": 0, "QueuePosition": 0,
-        "RemainingSeconds": 0, "SourceID": SOURCE_PLAYER["id"], "SourceName": SOURCE_PLAYER["name"], "Speed": 1,
-        "TotalRemainingSeconds": sum(item["WaitSeconds"] for item in items[1:]),
+        "RemainingSeconds": items[0]["WaitSeconds"] if items else 0, "SourceID": SOURCE_PLAYER["id"], "SourceName": SOURCE_PLAYER["name"], "Speed": 1,
+        "TotalRemainingSeconds": sum(item["WaitSeconds"] for item in items),
     }
 
 
@@ -466,7 +470,7 @@ class Handler(SimpleHTTPRequestHandler):
             if method == "GET":
                 entry = next((s for s in SCHEDULES if s[0].lower() == bot_name.lower() and s[1] == app_id), None)
                 return self.send_result(schedule_view(entry, True) if entry else None)
-            return self.send_result(preview_view(bot_name, app_id))
+            return self.send_result(preview_view(bot_name, app_id, self.body_json().get("Waits")))
         if rest in (["Schedule", "Pause"], ["Schedule", "Resume"]):
             (PAUSED.add if rest[1] == "Pause" else PAUSED.discard)((bot_name, app_id))
             return self.send_result(None, message="Paused." if rest[1] == "Pause" else "Started.")
@@ -482,7 +486,7 @@ class Handler(SimpleHTTPRequestHandler):
             entry = next(s for s in SCHEDULES if s[0] == bot_name and s[1] == app_id)
             return self.send_result(schedule_view(entry, True))
         if rest == ["Schedule", "Preview"]:
-            return self.send_result(preview_view(bot_name, app_id))
+            return self.send_result(preview_view(bot_name, app_id, self.body_json().get("Waits")))
         return self.send_result(None)
 
     def asf_api(self, method, path):

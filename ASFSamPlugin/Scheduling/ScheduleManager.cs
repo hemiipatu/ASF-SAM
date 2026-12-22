@@ -303,7 +303,7 @@ internal static class ScheduleManager {
 			}
 
 			if (seconds.HasValue && !AchievementSchedule.IsValidEditedWait(index, seconds.Value)) {
-				return index == 0 ? "The wait must be between 0 seconds and 3650 days." : $"The wait must be between {AchievementSchedule.MinEditedWaitSeconds} seconds and 3650 days.";
+				return AchievementSchedule.EditedWaitLimits(index);
 			}
 
 			schedule.Items[index].EditedWaitTicks = seconds * TimeSpan.TicksPerSecond;
