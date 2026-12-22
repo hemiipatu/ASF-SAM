@@ -432,6 +432,22 @@ public sealed class SamController : ArchiController {
 		schedule.BreakThresholdTicks = request.BreakEnabled ? TimeSpan.FromHours(request.BreakThresholdHours).Ticks : 0;
 		schedule.BreakTicks = request.BreakEnabled ? TimeSpan.FromMinutes(request.BreakMinutes).Ticks : 0;
 
+		if (request.Waits is { Count: > 0 }) {
+			Dictionary<string, long> waits = new(StringComparer.OrdinalIgnoreCase);
+
+			foreach (SamScheduleWaitRequest wait in request.Waits) {
+				if (!string.IsNullOrEmpty(wait?.Id) && wait.Seconds.HasValue) {
+					waits[wait.Id] = wait.Seconds.Value;
+				}
+			}
+
+			string? waitFailure = schedule.ApplyEditedWaits(waits);
+
+			if (waitFailure != null) {
+				return (null, waitFailure);
+			}
+		}
+
 		return (schedule, null);
 	}
 
@@ -652,6 +668,10 @@ public sealed class SamScheduleRequest {
 	/// <summary>When the bot is running another schedule: true runs this one alongside it, false queues it, null follows the bot's mode.</summary>
 	[JsonInclude]
 	public bool? Alongside { get; init; }
+
+	/// <summary>Waits edited in the preview; every other wait stays automatic.</summary>
+	[JsonInclude]
+	public List<SamScheduleWaitRequest>? Waits { get; init; }
 }
 
 public sealed class SamScheduleModeRequest {

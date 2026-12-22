@@ -148,6 +148,28 @@ public sealed class AchievementSchedule {
 
 	internal static bool IsValidEditedWait(int index, long seconds) => (seconds >= (index == 0 ? 0 : MinEditedWaitSeconds)) && (seconds <= MaxEditedWaitSeconds);
 
+	internal static string EditedWaitLimits(int index) => index == 0 ? "The wait must be between 0 seconds and 3650 days." : $"The wait must be between {MinEditedWaitSeconds} seconds and 3650 days.";
+
+	/// <summary>
+	///     Sets the waits edited in the preview of a schedule that isn't saved yet. The schedule is built again on saving, so
+	///     an entry that has dropped out of it since (such as one the bot unlocked meanwhile) is skipped. Returns an error, or null.
+	/// </summary>
+	internal string? ApplyEditedWaits(IReadOnlyDictionary<string, long> waits) {
+		for (int i = 0; i < Items.Count; i++) {
+			if (!waits.TryGetValue(Items[i].Id, out long seconds)) {
+				continue;
+			}
+
+			if (!IsValidEditedWait(i, seconds)) {
+				return $"{Items[i].Name}: {EditedWaitLimits(i)}";
+			}
+
+			Items[i].EditedWaitTicks = seconds * TimeSpan.TicksPerSecond;
+		}
+
+		return null;
+	}
+
 	internal bool HasValidEditedWaits() {
 		for (int i = 0; i < Items.Count; i++) {
 			if ((Items[i].EditedWaitTicks is long ticks) && !IsValidEditedWait(i, ticks / TimeSpan.TicksPerSecond)) {

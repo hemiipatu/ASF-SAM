@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "7.1.0.15";
+	const PAGE_VERSION = "7.1.0.16";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -1710,6 +1710,7 @@
 	const schedule = {
 		view: null,
 		preview: null,
+		previewUrl: "", // the player the preview is for: its edited waits aren't sent for another one
 		timer: 0,
 		poll: 0,
 		dueRefresh: 0,
@@ -1811,40 +1812,84 @@
 			$("sched-excluded").replaceChildren(...excluded.map((item) => el("li", {}, `${item.Name} (${reasonText[item.Reason] || item.Reason})`)));
 		},
 
-		// Waits can be edited while the schedule isn't running
-		editable() {
+		// The waits of two lists can be edited: the saved schedule's while it isn't running, and the preview's before it's saved
+		// (preview: true). A preview's edits stay on the page until Save sends them.
+		editable(preview = false) {
+			if (preview) return !!this.preview && !$("sched-form").hidden && !$("sched-preview-box").hidden;
 			return !!this.view && !this.view.Active && this.view.Position < this.view.Count;
 		},
 
-		renderItems() {
-			const items = (this.view && this.view.Items) || [];
-			const editable = this.editable();
+		list(preview) {
+			return $(preview ? "sched-preview-items" : "sched-items");
+		},
+
+		editedCount(preview) {
+			const view = preview ? this.preview : this.view;
+			return ((view && view.Items) || []).filter((item) => item.Edited && item.State !== "done").length;
+		},
+
+		renderItems(preview = false) {
+			const view = preview ? this.preview : this.view;
+			const editable = this.editable(preview);
+			const list = this.list(preview);
 			// A redraw mustn't drop keyboard focus from the wait it was on
-			const focused = document.activeElement.closest("#sched-items .row");
-			$("sched-items").replaceChildren(...itemRows(items, editable ? (item) => waitEditor.open(item) : null));
-			if (focused) this.focusWait(focused.dataset.item);
-			const edited = items.filter((item) => item.Edited && item.State !== "done").length;
-			$("sched-reset-waits").hidden = !editable || edited === 0;
-			$("sched-reset-waits").textContent = `Reset ${edited} edited wait${edited === 1 ? "" : "s"}`;
+			const focused = document.activeElement.closest(".row");
+			const focusedID = focused && list.contains(focused) ? focused.dataset.item : null;
+			list.replaceChildren(...itemRows((view && view.Items) || [], editable ? (item) => waitEditor.open(item, preview) : null));
+			if (focusedID) this.focusWait(focusedID, preview);
+			const edited = this.editedCount(preview);
+			const reset = $(preview ? "sched-preview-reset-waits" : "sched-reset-waits");
+			reset.hidden = !editable || edited === 0;
+			reset.textContent = `Reset ${edited} edited wait${edited === 1 ? "" : "s"}`;
 			waitEditor.sync();
 		},
 
-		itemRow(id) {
-			return [...$("sched-items").children].find((row) => row.dataset.item === id) || null;
+		itemRow(id, preview = false) {
+			return [...this.list(preview).children].find((row) => row.dataset.item === id) || null;
 		},
 
-		focusWait(id) {
-			const row = this.itemRow(id);
+		focusWait(id, preview = false) {
+			const row = this.itemRow(id, preview);
 			const button = row && row.querySelector(".sam-wait");
 			if (button) button.focus({ preventScroll: true });
 		},
 
-		renderPreviewItems() {
-			$("sched-preview-items").replaceChildren(...itemRows((this.preview && this.preview.Items) || []));
+		renderPreview() {
+			const view = this.preview;
+			const counts = {};
+			for (const item of view.Excluded || []) counts[item.Reason] = (counts[item.Reason] || 0) + 1;
+			const skipped = Object.entries(counts).map(([reason, count]) => `${count} ${reasonText[reason] || reason}`).join(", ");
+			$("sched-preview-title").textContent = `${view.SourceName || "Player"} (${view.SourceID})`;
+			// How long the source player really took, when the settings or edited waits change it
+			const items = view.Items || [];
+			const shortened = items.filter((item) => !item.Edited && item.WaitSeconds < item.SourceWaitSeconds).length;
+			const edited = this.editedCount(true);
+			const changes = [shortened ? `${shortened} wait${shortened === 1 ? "" : "s"} shortened` : "", edited ? `${edited} edited` : ""].filter(Boolean).join(", ");
+			const original = changes ? ` (the player took ${fmtDuration(items.reduce((sum, item) => sum + item.SourceWaitSeconds, 0))}; ${changes})` : "";
+			$("sched-preview-summary").textContent = view.Count
+				? `${view.Count} achievement${view.Count === 1 ? "" : "s"} to unlock over about ${fmtDuration(view.TotalRemainingSeconds)}${original}${skipped ? `; skipped: ${skipped}` : ""}.`
+				: `Nothing to schedule${skipped ? ` (skipped: ${skipped})` : ""}. The player has no unlocks you're missing.`;
+			$("sched-start").disabled = $("sched-save").disabled = view.Count === 0;
+			this.renderItems(true);
+		},
+
+		// As setWait, for the preview: nothing to save yet, so only the page changes
+		setPreviewWait(id, seconds) {
+			const view = this.preview;
+			for (const item of view.Items) {
+				if (id !== null && item.Id !== id) continue;
+				item.Edited = seconds !== null;
+				item.WaitSeconds = seconds === null ? item.AutomaticWaitSeconds : seconds;
+			}
+			view.RemainingSeconds = view.Items[0].WaitSeconds;
+			view.TotalRemainingSeconds = view.Items.reduce((sum, item) => sum + item.WaitSeconds, 0);
+			this.renderPreview();
+			return true;
 		},
 
 		// id: the achievement, or null for all of them; seconds: the new wait, or null for automatic. True when it was saved.
-		async setWait(id, seconds) {
+		async setWait(id, seconds, preview = false) {
+			if (preview) return this.setPreviewWait(id, seconds);
 			try {
 				const json = await api(`${this.path()}/Wait`, { method: "POST", body: { Id: id, Seconds: seconds } });
 				this.view = json.Result;
@@ -1876,15 +1921,18 @@
 		},
 
 		request(start, alongside) {
+			const url = $("sched-url").value.trim();
+			const edited = this.preview && url === this.previewUrl ? this.preview.Items.filter((item) => item.Edited) : [];
 			return {
 				Alongside: alongside === undefined ? null : alongside,
-				ProfileUrl: $("sched-url").value.trim(),
+				ProfileUrl: url,
 				GameName: state.game.name,
 				BreakEnabled: $("sched-break").checked,
 				BreakThresholdHours: Number($("sched-threshold").value),
 				BreakMinutes: Number($("sched-break-minutes").value),
 				Speed: Number($("sched-speed").value),
-				Start: start
+				Start: start,
+				Waits: edited.map((item) => ({ Id: item.Id, Seconds: item.WaitSeconds }))
 			};
 		},
 
@@ -1896,24 +1944,13 @@
 			$("sched-preview").disabled = true;
 			$("sched-preview").textContent = "Loading…";
 			try {
-				const json = await api(`${this.path()}/Preview`, { method: "POST", body: this.request(false) });
+				// Loading the same player again, such as with another speed, keeps the edited waits
+				const request = this.request(false);
+				const json = await api(`${this.path()}/Preview`, { method: "POST", body: request });
 				this.preview = json.Result;
-				const view = this.preview;
-				const counts = {};
-				for (const item of view.Excluded || []) counts[item.Reason] = (counts[item.Reason] || 0) + 1;
-				const skipped = Object.entries(counts).map(([reason, count]) => `${count} ${reasonText[reason] || reason}`).join(", ");
-				$("sched-preview-title").textContent = `${view.SourceName || "Player"} (${view.SourceID})`;
-				// How long the source player really took, when the break or speed settings make it shorter
-				const items = view.Items || [];
-				const shortened = items.filter((item) => item.WaitSeconds < item.SourceWaitSeconds).length;
-				const original = shortened
-					? ` (the player took ${fmtDuration(items.reduce((sum, item) => sum + item.SourceWaitSeconds, 0))}; ${shortened} wait${shortened === 1 ? "" : "s"} shortened)` : "";
-				$("sched-preview-summary").textContent = view.Count
-					? `${view.Count} achievement${view.Count === 1 ? "" : "s"} to unlock over about ${fmtDuration(view.TotalRemainingSeconds)}${original}${skipped ? `; skipped: ${skipped}` : ""}.`
-					: `Nothing to schedule${skipped ? ` (skipped: ${skipped})` : ""}. The player has no unlocks you're missing.`;
-				$("sched-start").disabled = $("sched-save").disabled = view.Count === 0;
-				this.renderPreviewItems();
+				this.previewUrl = request.ProfileUrl;
 				$("sched-preview-box").hidden = false;
+				this.renderPreview();
 			} catch (error) {
 				toast(error.message, true);
 			} finally {
@@ -1923,7 +1960,12 @@
 		},
 
 		async save(start) {
-			if (start && !confirm("Start this schedule? Achievements will be unlocked on this bot's account. The first one unlocks right away, or, if this bot is already running a schedule, as soon as its turn in the bot's queue comes. It keeps running inside ASF, also after restarts, until you pause or delete it. Automated unlocks may break leaderboard rules.")) return;
+			// The first wait is 0 unless it was edited
+			const firstWait = this.preview && this.preview.Items.length ? this.preview.Items[0].WaitSeconds : 0;
+			const first = firstWait
+				? `The first one unlocks ${fmtWait(firstWait)} after it starts, which, if this bot is already running a schedule, is when its turn in the bot's queue comes.`
+				: "The first one unlocks right away, or, if this bot is already running a schedule, as soon as its turn in the bot's queue comes.";
+			if (start && !confirm(`Start this schedule? Achievements will be unlocked on this bot's account. ${first} It keeps running inside ASF, also after restarts, until you pause or delete it. Automated unlocks may break leaderboard rules.`)) return;
 			if (this.view && !confirm("This replaces the current schedule for this game. Continue?")) return;
 			let alongside;
 			if (start) {
@@ -2104,10 +2146,12 @@
 	// it follows its row by the achievement's ID, and closes if the wait can't be edited any more.
 	const waitEditor = {
 		item: null,
+		preview: false, // the item is in the preview's list, not the saved schedule's
 		fields: [["wait-hours", 3600], ["wait-minutes", 60], ["wait-seconds", 1]],
 
-		open(item) {
+		open(item, preview) {
 			this.item = item;
+			this.preview = preview;
 			$("wait-title").textContent = `Wait before ${item.Name}`;
 			$("wait-automatic").hidden = !item.Edited;
 			$("wait-automatic").textContent = `Use automatic (${fmtWait(item.AutomaticWaitSeconds)})`;
@@ -2115,7 +2159,7 @@
 			this.fill(item.WaitSeconds);
 			$("wait-dialog").showModal();
 			this.sync();
-			const row = schedule.itemRow(item.Id);
+			const row = schedule.itemRow(item.Id, preview);
 			if (row && this.isSheet()) {
 				// The sheet mustn't cover its row: make room below the list for as long as it's open, and scroll the row clear
 				document.body.style.paddingBottom = `${$("wait-dialog").offsetHeight + 16}px`;
@@ -2156,7 +2200,7 @@
 
 		changed() {
 			for (const [id] of this.fields) $(id).style.width = `${Math.max(1, $(id).value.length)}ch`;
-			const view = schedule.view;
+			const view = this.preview ? schedule.preview : schedule.view;
 			const seconds = this.seconds();
 			const first = view.Items[0].Id === this.item.Id;
 			const problem = seconds === null ? "Whole numbers only."
@@ -2173,9 +2217,9 @@
 
 		// After the list is redrawn: find the row again, mark it and move the panel to it
 		sync() {
-			for (const row of document.querySelectorAll("#sched-items .row.editing")) row.classList.remove("editing");
+			for (const row of document.querySelectorAll("#tab-schedule .row.editing")) row.classList.remove("editing");
 			if (!$("wait-dialog").open) return;
-			const row = schedule.editable() ? schedule.itemRow(this.item.Id) : null;
+			const row = schedule.editable(this.preview) ? schedule.itemRow(this.item.Id, this.preview) : null;
 			if (!row || !row.querySelector(".sam-wait")) {
 				this.close();
 				return;
@@ -2202,7 +2246,7 @@
 				return;
 			}
 			$("wait-save").disabled = $("wait-automatic").disabled = true;
-			const saved = await schedule.setWait(item.Id, seconds);
+			const saved = await schedule.setWait(item.Id, seconds, this.preview);
 			$("wait-save").disabled = $("wait-automatic").disabled = false;
 			if (saved) this.close();
 		}
@@ -2217,14 +2261,16 @@
 			itemSort.by = by;
 			renderSort();
 			schedule.renderItems();
-			schedule.renderPreviewItems();
+			schedule.renderItems(true);
 		});
 	}
-	$("sched-reset-waits").addEventListener("click", () => {
-		const edited = schedule.view.Items.filter((item) => item.Edited && item.State !== "done").length;
-		if (edited > 1 && !confirm(`Put all ${edited} edited waits back to automatic?`)) return;
-		schedule.setWait(null, null);
-	});
+	for (const [id, preview] of [["sched-reset-waits", false], ["sched-preview-reset-waits", true]]) {
+		$(id).addEventListener("click", () => {
+			const edited = schedule.editedCount(preview);
+			if (edited > 1 && !confirm(`Put all ${edited} edited waits back to automatic?`)) return;
+			schedule.setWait(null, null, preview);
+		});
+	}
 	for (const [id] of waitEditor.fields) {
 		$(id).addEventListener("input", () => waitEditor.changed());
 		$(id).addEventListener("focus", () => $(id).select());
@@ -2244,7 +2290,7 @@
 	$("wait-dialog").addEventListener("close", () => {
 		document.body.style.paddingBottom = "";
 		waitEditor.sync();
-		if (waitEditor.item) schedule.focusWait(waitEditor.item.Id);
+		if (waitEditor.item) schedule.focusWait(waitEditor.item.Id, waitEditor.preview);
 	});
 	window.addEventListener("resize", () => waitEditor.sync());
 	window.addEventListener("scroll", () => { if ($("wait-dialog").open) waitEditor.sync(); }, { capture: true, passive: true });
