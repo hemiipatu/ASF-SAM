@@ -3,6 +3,7 @@
 // Contains the Font Awesome Free "trophy" icon (Fonticons, Inc., CC BY 4.0). See THIRD-PARTY-NOTICES.md.
 // Loaded into ASF-ui's page by ASFSamPlugin. Adds:
 //  - a "SAM" entry in the side menu that shows the SAM page inside ASF-ui's content area (URL hash #sam)
+//  - side menu groups that fold, so the menu fits the window with more entries in it (see the end of this file)
 //  - an achievements button on every bot card that opens SAM for that bot (#sam=<bot>)
 //  - SAM's commands in the Commands page's Tab autocomplete, "help <command>" and "commands" list
 // Everything is best effort: if ASF-ui's markup isn't what we expect, nothing is changed.
@@ -404,4 +405,112 @@
 		addCommands();
 		sync();
 	} catch { /* leave ASF-ui alone */ }
+})();
+
+// ---------- side menu groups that fold ----------
+// ASF-ui's side menu can't scroll, so with plugin entries added its last lines can end up below the window. Clicking a
+// heading (Control, Config, Statistics) folds its group, and Config starts folded while everything doesn't fit.
+// Self-contained, so more than one plugin can carry the same block: the first one on the page does the work for all.
+(() => {
+	const root = document.documentElement;
+	if (root.dataset.asfMenuFolds) return;
+	root.dataset.asfMenuFolds = "1";
+
+	const STORE = "asf-menu-folds"; // group number -> folded, only where the user's choice differs from the automatic one
+	const CONFIG = 1; // the second group, the least used one
+	const WIDE = ".app:not(.app--small-navigation)"; // the icon-only menu has no headings to click
+
+	const style = document.createElement("style");
+	style.textContent = `
+		${WIDE} .side-navigation { overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--color-text-disabled) transparent; }
+		${WIDE} .side-navigation > .navigation-category { flex-shrink: 0; }
+		.navigation-category__title[aria-expanded] { box-sizing: border-box; width: 100%; cursor: pointer; user-select: none; }
+		.navigation-category__title[aria-expanded]:hover { color: var(--color-text-secondary); }
+		.navigation-category__title[aria-expanded]:focus-visible { outline: 2px solid var(--color-theme); outline-offset: -2px; }
+		.navigation-category__title[aria-expanded]::after { content: ""; flex: none; width: .4em; height: .4em; margin: -.2em .2em 0 auto; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+		.navigation-category__title[aria-expanded="false"]::after { margin-top: 0; transform: rotate(-45deg); }
+		${WIDE} .navigation-category[data-folded] > :not(.navigation-category__title) { display: none !important; }
+		html:not(.freebies-embedded):not(.sam-embedded) .navigation-category[data-folded]:has(.navigation-link--active) > .navigation-category__title,
+		.navigation-category[data-folded]:has(.freebies-active, .sam-active) > .navigation-category__title { box-shadow: inset 3px 0 var(--color-theme); }
+	`;
+	document.head.appendChild(style);
+
+	let choices = {};
+	try {
+		choices = JSON.parse(localStorage.getItem(STORE)) || {};
+	} catch { /* no storage: choices last until the page is reloaded */ }
+
+	const groupsOf = (nav) => [...nav.children].filter((group) => group.classList.contains("navigation-category"));
+	const automatic = new Map(); // group number -> folded, if it were up to us
+	let observed = null;
+	let last = "";
+
+	function fold(group, folded) {
+		if (group.hasAttribute("data-folded") !== folded) group.toggleAttribute("data-folded", folded);
+		const title = group.querySelector(".navigation-category__title");
+		if (!title) return;
+		if (title.getAttribute("role") !== "button") {
+			title.setAttribute("role", "button");
+			title.tabIndex = 0;
+		}
+		if (title.getAttribute("aria-expanded") !== String(!folded)) title.setAttribute("aria-expanded", String(!folded));
+	}
+
+	const stateOf = (nav) => [nav.clientHeight, nav.clientWidth, nav.querySelectorAll(".navigation-link").length, nav.querySelectorAll("[aria-expanded]").length, JSON.stringify(choices)].join();
+
+	function apply() {
+		const nav = document.querySelector(".side-navigation");
+		if (!nav) return;
+		if (nav !== observed) {
+			observed = nav;
+			sizes.disconnect();
+			sizes.observe(nav);
+		}
+		const groups = groupsOf(nav);
+		if (groups.length === 0) return;
+
+		// Measuring lays out the menu, so only do it when something that matters has changed
+		if (stateOf(nav) === last) return;
+
+		groups.forEach((group, index) => fold(group, choices[index] === true));
+		automatic.clear();
+		if (groups.length > CONFIG && nav.scrollHeight > nav.clientHeight) automatic.set(CONFIG, true);
+		if (choices[CONFIG] === undefined && automatic.get(CONFIG)) fold(groups[CONFIG], true);
+		last = stateOf(nav);
+	}
+
+	const sizes = new ResizeObserver(apply);
+
+	function toggle(event) {
+		const title = event.target.closest && event.target.closest(".side-navigation .navigation-category__title[aria-expanded]");
+		if (!title) return;
+		if (event.type === "keydown") {
+			if (event.key !== "Enter" && event.key !== " ") return;
+			event.preventDefault();
+		}
+		const group = title.parentElement;
+		const index = groupsOf(group.parentElement).indexOf(group);
+		if (index < 0) return;
+		const folded = !group.hasAttribute("data-folded");
+		if (folded === Boolean(automatic.get(index))) delete choices[index]; else choices[index] = folded;
+		try {
+			localStorage.setItem(STORE, JSON.stringify(choices));
+		} catch { /* no storage */ }
+		apply();
+		title.scrollIntoView({ block: "nearest" });
+	}
+	document.addEventListener("click", toggle);
+	document.addEventListener("keydown", toggle);
+
+	// ASF-ui draws the menu after logging in, and plugins add their entries after that
+	let queued = false;
+	new MutationObserver(() => {
+		if (queued) return;
+		queued = true;
+		requestAnimationFrame(() => {
+			queued = false;
+			apply();
+		});
+	}).observe(document.body, { childList: true, subtree: true });
+	apply();
 })();
