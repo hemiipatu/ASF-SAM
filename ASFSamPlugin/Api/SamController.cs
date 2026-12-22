@@ -435,10 +435,8 @@ public sealed class SamController : ArchiController {
 		if (request.Waits is { Count: > 0 }) {
 			Dictionary<string, long> waits = new(StringComparer.OrdinalIgnoreCase);
 
-			foreach (SamScheduleWaitRequest wait in request.Waits) {
-				if (!string.IsNullOrEmpty(wait?.Id) && wait.Seconds.HasValue) {
-					waits[wait.Id] = wait.Seconds.Value;
-				}
+			foreach (SamScheduleWaitRequest wait in request.Waits.Where(static wait => !string.IsNullOrEmpty(wait?.Id) && wait.Seconds.HasValue)) {
+				waits[wait.Id!] = wait.Seconds!.Value;
 			}
 
 			string? waitFailure = schedule.ApplyEditedWaits(waits);
