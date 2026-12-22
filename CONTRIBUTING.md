@@ -49,8 +49,19 @@ the `?v=` asset versions in `www/index.html` (the build fails if they disagree).
 
 Make every change on `master` first. If ASF 6 users need it too, cherry-pick the squash commit onto a branch from
 `asf-v6` and open a pull request against `asf-v6`. Each branch keeps its own ASF submodule, target framework and
-version series, so never merge one branch into the other. The first number of `<Version>` is always the branch's ASF
-major version, so a zip's version shows which ASF it is for.
+version series, so never merge one branch into the other.
+
+## Version numbers
+
+| Number | Example: 7.1.0.17 | Meaning |
+| :--- | :--- | :--- |
+| First | 7 | The ASF major version the zip is for: 7 for ASF 7, 6 for ASF 6 |
+| Second | 1 | The version of the SAM plugin itself: this is the first |
+| Third | 0 | Goes up for major changes or releases of the plugin |
+| Fourth | 17 | Goes up for minor changes |
+
+Each branch's version goes up on its own, only when that branch changes, so the two don't have to match. 7.1.0.17 and
+6.1.0.17 were given the same last three numbers because their features were identical.
 
 ## Releases
 
