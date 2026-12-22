@@ -25,6 +25,10 @@ public sealed class ScheduledAchievement {
 	/// <summary>Exact gap after the previous entry in the source's timeline (0 for the first entry).</summary>
 	[JsonInclude]
 	public long WaitTicks { get; set; }
+
+	/// <summary>A wait the user set for this entry, used as it is instead of the break and speed settings; null = automatic. Files from before it existed load as null.</summary>
+	[JsonInclude]
+	public long? EditedWaitTicks { get; set; }
 }
 
 public sealed class ExcludedAchievement {
@@ -42,6 +46,11 @@ public sealed class ExcludedAchievement {
 public sealed class AchievementSchedule {
 	/// <summary>Limits for the timing settings (same as SAM).</summary>
 	internal const double MaxSpeedFactor = 1000.0;
+
+	/// <summary>Limits for edited waits (same as SAM). The first entry may be 0; the others keep a gap, so Steam isn't sent one unlock right after another.</summary>
+	internal const long MinEditedWaitSeconds = 5;
+
+	internal const long MaxEditedWaitSeconds = 3650L * 24 * 60 * 60;
 
 	[JsonInclude]
 	public uint AppID { get; set; }
@@ -119,7 +128,10 @@ public sealed class AchievementSchedule {
 
 	internal bool IsQueued => (QueueOrder > 0) && !Active && !IsComplete;
 
-	internal long EffectiveWaitTicks(int index) {
+	internal long EffectiveWaitTicks(int index) => Items[index].EditedWaitTicks ?? AutomaticWaitTicks(index);
+
+	/// <summary>The entry's wait from the source's gap and the break and speed settings, whether or not the user edited it.</summary>
+	internal long AutomaticWaitTicks(int index) {
 		long gap = Items[index].WaitTicks;
 
 		if ((BreakThresholdTicks > 0) && (gap > BreakThresholdTicks)) {
@@ -133,6 +145,18 @@ public sealed class AchievementSchedule {
 		(BreakThresholdTicks >= 0) && (BreakTicks >= 0) &&
 		((BreakThresholdTicks == 0) || (BreakTicks <= BreakThresholdTicks)) &&
 		(SpeedFactor >= 1.0) && (SpeedFactor <= MaxSpeedFactor);
+
+	internal static bool IsValidEditedWait(int index, long seconds) => (seconds >= (index == 0 ? 0 : MinEditedWaitSeconds)) && (seconds <= MaxEditedWaitSeconds);
+
+	internal bool HasValidEditedWaits() {
+		for (int i = 0; i < Items.Count; i++) {
+			if ((Items[i].EditedWaitTicks is long ticks) && !IsValidEditedWait(i, ticks / TimeSpan.TicksPerSecond)) {
+				return false;
+			}
+		}
+
+		return true;
+	}
 
 	internal long RemainingTicks => IsComplete ? 0 : Math.Max(0, EffectiveWaitTicks(Position) - ElapsedTicks);
 }

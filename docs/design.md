@@ -62,6 +62,12 @@ offline `#898989`.
   `Sync`, in the same step), and holds it while the running schedule is paused or stopped by an error. Run now and
   Move up/down renumber the queue 1, 2, 3...; the API's `QueuePosition` is the 1-based place. Move up from place 1
   hands over to Run now, and Move down on the lane's running schedule runs the first queued one the same way.
+- Edited waits: `ScheduledAchievement.EditedWaitTicks` (null = automatic, as in files from before it) wins over the break and
+  speed settings in `EffectiveWaitTicks`; `WaitTicks` stays the source's exact gap. `ScheduleManager.SetWait`
+  (`POST .../Schedule/Wait`) refuses a running schedule, one whose unlock is still on its way to Steam, and unlocked entries.
+  `ElapsedTicks` is kept, so time already waited counts towards the new wait.
+- The page edits them in `#wait-dialog` (`waitEditor`), a modal dialog placed by the row, or along the bottom on phones. The
+  top layer keeps it clear of the rows' `contain: paint`. The list can be redrawn under it, so it finds its row by ID.
 - Each bot's schedule mode (`queue`, the default; `parallel`; `ask`) is stored in ASF in `schedules/bots.settings`
   (not `.json`, so the schedule loader skips it) and sent as `ScheduleMode` in the bots list. Starts and resumes take
   an optional `Alongside`; with `ask` the page shows the Queue it / Run alongside dialog only when the bot is running
@@ -73,6 +79,9 @@ offline `#898989`.
   `Schedules?bot=<name>`, so a long list isn't loaded for one bot.
 - Each bot's last games list is saved in `localStorage` as `sam-games:<bot>` and shown at once on the next visit,
   while a fresh one loads.
+- The library's progress in the title box (`renderOverall`) is worked out from the same list: every game with `Total` above
+  0 and a known `Unlocked`, whatever the filters hide. The ring is an SVG circle with `pathLength="100"`, so its dash is the
+  percentage.
 - Game art (grid cards, the game page's logo, schedule rows) sits on a tile with the game's initial, which shows at
   once; the art fades in over it when it loads (no fade if it came from the cache). Games whose art failed are saved
   in `localStorage` as `sam-art-missing` (AppID → time), so their tile shows without asking Steam again. They are
@@ -94,6 +103,11 @@ offline `#898989`.
 - Motion: grid changes (hide completed, hide no achievements, sorting) slide cards with FLIP; a new view or clicked tab fades and slides in
   over 200 ms (deeper from the right, back from the left) while the old one goes at once. Nothing animates under
   `prefers-reduced-motion`.
+- **Commit changes** and Ctrl+S open `#commit-dialog` (`confirmCommit`), which lists `achChanges` and `statChanges`; only
+  its confirm button calls `commit()`. `beforeunload` asks while anything is pending, except between a successful commit
+  and the reload that clears it (`state.committed`). Leaving SAM for another ASF-ui page doesn't ask: the frame is kept.
+- Keyboard shortcuts are one `keydown` listener on the page, off while a dialog is open. The page takes focus when it opens
+  or is shown again, as keys pressed in ASF-ui itself never reach the frame.
 - Saved settings in `localStorage` (JSON encoded): `asf-ui:layout:theme`, `asf-ui:layout:dark-mode`,
   `asf-ui:ipc-password`.
 - Side menu: `.side-navigation .navigation-category .navigation-link` with `.navigation-link__icon svg` and

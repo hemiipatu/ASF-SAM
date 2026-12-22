@@ -18,7 +18,7 @@
 bot's existing connection, so no Steam client is needed, and it adds a **SAM** page to ASF's web interface (ASF-ui) that
 looks and behaves like the rest of ASF-ui.
 
-![SAM's games list inside ASF-ui: each game's art, achievement progress, search, sorting, Hide completed and Hide no achievements](docs/images/games-list.png)
+![SAM's games list inside ASF-ui: a ring with the library's overall progress, each game's art, achievement progress, search, sorting, Hide completed and Hide no achievements](docs/images/games-list.png)
 
 More screenshots, including dark mode, ASF-ui's theme colours, stats and schedules, are in the [Gallery](docs/GALLERY.md).
 
@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 6.1.0.11 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 6.1.0.12 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -99,18 +99,34 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
 | Open SAM | **SAM** in ASF-ui's side menu, or the trophy button on a bot card (opens SAM for that bot) |
 | Switch bot | Bot picker at the top of the SAM page |
 | Find a game | Type in **Search games**; type an app ID and choose **Open AppID** for games not in the list |
+| See your overall progress | The ring beside the title adds up the achievements the bot has unlocked across every game whose progress Steam reports, hidden ones too, with how many games are complete |
 | Hide games | **Hide completed** hides games with every achievement unlocked. **Hide no achievements** (on until you switch it off) hides soundtracks, tools, free licences and other apps Steam reports without achievements. Both are remembered, and an exact AppID search still finds a hidden game |
 | Open a game | Choose its card. The game's box shows its art, AppID and how many achievements are unlocked, with a progress bar, and the **Achievements**, **Stats** and **Schedule** tabs along its bottom edge (the arrow keys move between tabs) |
-| Lock or unlock achievements | Tick them, or use **Lock**, **Invert** or **Unlock** (they apply to the achievements shown; the number says how many change), then **Commit changes** |
+| Lock or unlock achievements | Tick them, or use **Lock**, **Invert** or **Unlock** (they apply to the achievements shown; the number says how many change), then **Commit changes**. It lists every change, shown or hidden by a filter, and sends them once you confirm |
 | Show only some achievements | The **All**, **Locked** and **Unlocked** filter, or type in **Filter achievements** (matches names, API names and descriptions) |
 | Group achievements by DLC | **By DLC** (shown for games whose achievements Steam splits into sets) lists the base game first, then each DLC under its own heading with its progress, as the Steam library does. The page remembers the choice. Achievements in DLC the bot doesn't own, and archived ones, are marked **can't unlock**: Steam refuses them, so they stay locked and schedules skip them |
 | Edit statistics | **Stats** tab, tick the confirmation box, edit values, then **Commit changes** |
-| Undo changes before committing | **Discard** |
+| Undo changes before committing | **Discard**. Leaving the game, refreshing, and closing the browser tab also ask before dropping them |
 | Reset a game | **Reset…**: unprotected stats go back to their defaults, optionally also locking unprotected achievements |
 | Reload from Steam | Refresh button (↻) |
 | Schedule unlocks | **Schedule** tab (see [Scheduling Achievements](#scheduling-achievements)) |
 | See all schedules | **Schedules** button at the top of the SAM page; **Show** picks all bots or one bot |
+| Use the keyboard | **Ctrl+/** or **Keyboard shortcuts** at the bottom of the page lists the keys (see [Keyboard shortcuts](#keyboard-shortcuts)) |
 | Use commands | Send `samhelp` to a bot or in ASF's console/Commands page |
+
+#### Keyboard shortcuts
+
+| Key | What it does |
+|-----|--------------|
+| **Ctrl+F** | Goes to the games search or the achievement filter; pressed again there, the browser's own Find opens |
+| **Esc** | Clears the search or filter |
+| **Enter** | Opens the selected game, or a typed AppID |
+| **Space** | Ticks or unticks the selected achievement |
+| **←** **→** | Move between the **Achievements**, **Stats** and **Schedule** tabs |
+| **Ctrl+S** | Commits changes (asks first) |
+| **Ctrl+/** | Lists the shortcuts |
+
+On a Mac, use **Cmd** instead of **Ctrl**.
 
 #### Commands
 
@@ -145,6 +161,9 @@ Scheduling unlocks a game's achievements at the same pace as another player.
 - Achievements the bot already has, protected ones, ones in DLC the bot doesn't own, archived ones, and ones without a recorded unlock time are skipped. Simultaneous unlocks are ordered by achievement ID.
 - **Breaks**: gaps longer than a threshold (default 6 hours) can be replaced with a short break (default 10 minutes).
 - **Speed**: all other gaps can be sped up by a multiplier (1 = real time, up to 1000).
+- When either shortens a wait, the preview also says how long the player really took.
+- **Single waits**: while a schedule is paused or queued, choose a wait in **Unlock order** to set it yourself (at least 5 seconds; the first may be 0). An edited wait replaces the break and speed settings, turns blue and shows the original. **Use automatic** puts one back, **Reset edited waits** all of them. Time already waited still counts. Unlocked achievements and the order can't be edited.
+- **Order**, **Name** and **Wait** sort the list (choose the active one again to reverse it). Only the view changes: each achievement keeps its number.
 
 #### Running and resuming
 
