@@ -66,6 +66,9 @@ offline `#898989`.
   speed settings in `EffectiveWaitTicks`; `WaitTicks` stays the source's exact gap. `ScheduleManager.SetWait`
   (`POST .../Schedule/Wait`) refuses a running schedule, one whose unlock is still on its way to Steam, and unlocked entries.
   `ElapsedTicks` is kept, so time already waited counts towards the new wait.
+- Waits edited in the preview live on the page (`schedule.preview`) until saving or loading the player again sends them as
+  `Waits`. The server builds the schedule afresh both times, then sets them with `ApplyEditedWaits`: same limits, and entries
+  that dropped out since are skipped. They are only sent for the player they were made for.
 - The page edits them in `#wait-dialog` (`waitEditor`), a modal dialog placed by the row, or along the bottom on phones. The
   top layer keeps it clear of the rows' `contain: paint`. The list can be redrawn under it, so it finds its row by ID.
 - Each bot's schedule mode (`queue`, the default; `parallel`; `ask`) is stored in ASF in `schedules/bots.settings`

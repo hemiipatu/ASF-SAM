@@ -130,7 +130,7 @@ A started schedule keeps running inside ASF, through restarts, and only counts t
 
 ### Change a single wait
 
-Pause a schedule to set one achievement's wait yourself. The panel shows when the whole schedule would then be done.
+Set one achievement's wait yourself, in the preview before saving or on a paused schedule. The panel shows when the whole schedule would then be done.
 
 ![A paused schedule with the panel for one wait open: hours, minutes and seconds in one box, common waits, Use automatic and Save](images/gallery/edit-wait.png)
 
