@@ -62,6 +62,12 @@ offline `#898989`.
   `Sync`, in the same step), and holds it while the running schedule is paused or stopped by an error. Run now and
   Move up/down renumber the queue 1, 2, 3...; the API's `QueuePosition` is the 1-based place. Move up from place 1
   hands over to Run now, and Move down on the lane's running schedule runs the first queued one the same way.
+- Edited waits: `ScheduledAchievement.EditedWaitTicks` (null = automatic, as in files from before it) wins over the break and
+  speed settings in `EffectiveWaitTicks`; `WaitTicks` stays the source's exact gap. `ScheduleManager.SetWait`
+  (`POST .../Schedule/Wait`) refuses a running schedule, one whose unlock is still on its way to Steam, and unlocked entries.
+  `ElapsedTicks` is kept, so time already waited counts towards the new wait.
+- The page edits them in `#wait-dialog` (`waitEditor`), a modal dialog placed by the row, or along the bottom on phones. The
+  top layer keeps it clear of the rows' `contain: paint`. The list can be redrawn under it, so it finds its row by ID.
 - Each bot's schedule mode (`queue`, the default; `parallel`; `ask`) is stored in ASF in `schedules/bots.settings`
   (not `.json`, so the schedule loader skips it) and sent as `ScheduleMode` in the bots list. Starts and resumes take
   an optional `Alongside`; with `ask` the page shows the Queue it / Run alongside dialog only when the bot is running

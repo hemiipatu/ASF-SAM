@@ -6,11 +6,11 @@
 	<title>ASF | SAM</title>
 	<!-- Same web font as ASF-ui -->
 	<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600" rel="stylesheet">
-	<link rel="stylesheet" href="style.css?v=7.1.0.12">
+	<link rel="stylesheet" href="style.css?v=7.1.0.15">
 	<!-- Before <body>: applies ASF-ui's theme and dark mode before the first paint -->
-	<script src="theme.js?v=7.1.0.12"></script>
-	<script src="icons.js?v=7.1.0.12"></script>
-	<script src="tooltip.js?v=7.1.0.12"></script>
+	<script src="theme.js?v=7.1.0.15"></script>
+	<script src="icons.js?v=7.1.0.15"></script>
+	<script src="tooltip.js?v=7.1.0.15"></script>
 </head>
 <body>
 	<main class="main-container">
@@ -120,7 +120,15 @@
 						<p id="sched-error" class="form-item__error" hidden></p>
 					</div>
 					<div class="container">
-						<h3 class="subtitle">Unlock order</h3>
+						<div class="sam-list-head">
+							<h3 class="subtitle">Unlock order</h3>
+							<button id="sched-reset-waits" type="button" class="sam-link" hidden></button>
+							<div class="sam-segmented" role="group" aria-label="Sort by">
+								<button type="button" class="chip" data-sort="order" title="Sort by unlock order"></button>
+								<button type="button" class="chip" data-sort="name" title="Sort by name"></button>
+								<button type="button" class="chip" data-sort="wait" title="Sort by wait"></button>
+							</div>
+						</div>
 						<ol id="sched-items" class="list"></ol>
 						<details id="sched-excluded-box" class="form-item__description">
 							<summary id="sched-excluded-title"></summary>
@@ -180,7 +188,14 @@
 							</div>
 						</div>
 						<div class="container">
-							<h3 class="subtitle">Preview</h3>
+							<div class="sam-list-head">
+								<h3 class="subtitle">Preview</h3>
+								<div class="sam-segmented" role="group" aria-label="Sort by">
+									<button type="button" class="chip" data-sort="order" title="Sort by unlock order"></button>
+									<button type="button" class="chip" data-sort="name" title="Sort by name"></button>
+									<button type="button" class="chip" data-sort="wait" title="Sort by wait"></button>
+								</div>
+							</div>
 							<ol id="sched-preview-items" class="list"></ol>
 						</div>
 					</div>
@@ -236,6 +251,30 @@
 		</form>
 	</dialog>
 
+	<!-- One wait of a paused schedule: under its row, or along the bottom of a phone's screen (placed by waitEditor) -->
+	<dialog id="wait-dialog" aria-labelledby="wait-title">
+		<form id="wait-form" novalidate>
+			<h3 id="wait-title"></h3>
+			<p id="wait-note" class="form-item__description" aria-live="polite"></p>
+			<div class="sam-duration" role="group" aria-label="Wait">
+				<label><input id="wait-hours" type="number" min="0" max="87600" step="1" inputmode="numeric" aria-label="Hours"><span>h</span></label>
+				<label><input id="wait-minutes" type="number" min="0" step="1" inputmode="numeric" aria-label="Minutes"><span>min</span></label>
+				<label><input id="wait-seconds" type="number" min="0" step="1" inputmode="numeric" aria-label="Seconds"><span>s</span></label>
+			</div>
+			<div class="sam-quick" role="group" aria-label="Common waits">
+				<button type="button" data-seconds="300">5m</button>
+				<button type="button" data-seconds="900">15m</button>
+				<button type="button" data-seconds="1800">30m</button>
+				<button type="button" data-seconds="3600">1h</button>
+				<button type="button" data-seconds="7200">2h</button>
+			</div>
+			<div class="sam-duration__foot">
+				<button id="wait-automatic" type="button" class="sam-link"></button>
+				<button id="wait-save" type="submit" class="button button--confirm">Save</button>
+			</div>
+		</form>
+	</dialog>
+
 	<dialog id="reset-dialog">
 		<form method="dialog">
 			<h3 class="subtitle">Reset <span id="reset-game"></span>?</h3>
@@ -250,6 +289,6 @@
 
 	<div id="toast" class="sam-toast" role="status" aria-live="polite" hidden></div>
 
-	<script src="app.js?v=7.1.0.12"></script>
+	<script src="app.js?v=7.1.0.15"></script>
 </body>
 </html>

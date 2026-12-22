@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 7.1.0.12 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 7.1.0.15 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -145,6 +145,9 @@ Scheduling unlocks a game's achievements at the same pace as another player.
 - Achievements the bot already has, protected ones, ones in DLC the bot doesn't own, archived ones, and ones without a recorded unlock time are skipped. Simultaneous unlocks are ordered by achievement ID.
 - **Breaks**: gaps longer than a threshold (default 6 hours) can be replaced with a short break (default 10 minutes).
 - **Speed**: all other gaps can be sped up by a multiplier (1 = real time, up to 1000).
+- When either shortens a wait, the preview also says how long the player really took.
+- **Single waits**: while a schedule is paused or queued, choose a wait in **Unlock order** to set it yourself (at least 5 seconds; the first may be 0). An edited wait replaces the break and speed settings, turns blue and shows the original. **Use automatic** puts one back, **Reset edited waits** all of them. Time already waited still counts. Unlocked achievements and the order can't be edited.
+- **Order**, **Name** and **Wait** sort the list (choose the active one again to reverse it). Only the view changes: each achievement keeps its number.
 
 #### Running and resuming
 
