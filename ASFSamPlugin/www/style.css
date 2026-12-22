@@ -543,8 +543,59 @@ kbd {
 body.embedded #home-asf { display: none; }
 body.embedded .main-container { padding-top: 1em; }
 
+/* Schedule lists: heading, Reset edited waits and the sort on one line */
+.sam-list-head { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5em .75em; margin-bottom: 1em; }
+.sam-list-head .subtitle { margin: 0 auto 0 0; }
+#wait-dialog .sam-link, #sched-reset-waits { font-size: .9375em; }
+
+/* A wait that can be edited: plain text with a small icon, tinted when pointed at or open */
+.sam-wait {
+	display: inline-flex; align-items: center; gap: .5em; min-height: 2.2em; margin: -.3em -.5em -.3em 0; padding: 0 .5em;
+	border: 0; border-radius: .1875em; background: none; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.sam-wait .icon { color: var(--color-theme); font-size: .9em; opacity: .75; }
+.sam-wait:hover, .row.editing .sam-wait { background: color-mix(in srgb, var(--color-theme) 14%, transparent); }
+.sam-wait:focus-visible { outline: 2px solid var(--color-theme); outline-offset: -2px; }
+.wait.edited { color: var(--color-theme); font-weight: 600; }
+.wait.edited .muted { font-weight: 400; }
+.app--dark-mode .wait.edited, .app--dark-mode .sam-wait .icon { color: var(--color-theme-light); }
+.sam-wait + .muted { padding-right: 1.4em; }
+.row.editing { border-color: var(--color-theme); }
+
+/* The panel it opens */
+#wait-dialog { position: fixed; inset: auto; width: 21.5em; max-width: calc(100vw - 16px); margin: 0; padding: 0; box-shadow: 0 8px 28px rgba(0, 0, 0, .28), 0 0 0 1px rgba(127, 127, 127, .18); }
+#wait-dialog::backdrop { background: transparent; }
+#wait-form { padding: 1em; }
+#wait-form h3 { margin: 0; font-size: 1em; overflow-wrap: anywhere; }
+#wait-note { min-height: 1.35em; margin: .1em 0 .8em; }
+#wait-note.error { color: var(--color-button-cancel); }
+.app--dark-mode #wait-note.error { color: var(--color-text-info); }
+/* Hours, minutes and seconds in one box; the part being typed in is tinted and underlined */
+.sam-duration { display: flex; background: var(--color-background); border: 1px solid rgba(127, 127, 127, .25); border-radius: .1875em; overflow: hidden; }
+.sam-duration label { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; justify-content: center; gap: .3em; padding: .55em .25em; border-bottom: 2px solid transparent; cursor: text; }
+.sam-duration label + label { border-left: 1px solid rgba(127, 127, 127, .22); }
+.sam-duration label:focus-within { border-bottom-color: var(--color-theme); background: color-mix(in srgb, var(--color-theme) 9%, transparent); }
+.sam-duration input[type="number"] {
+	width: 1ch; max-width: 75%; padding: 0; border: 0; outline: 0; background: none; color: inherit; text-align: right;
+	font: inherit; font-size: 1.45em; font-weight: 600; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield;
+}
+.sam-duration input::-webkit-inner-spin-button, .sam-duration input::-webkit-outer-spin-button { appearance: none; -webkit-appearance: none; margin: 0; }
+.sam-duration span { color: var(--color-text-dark); font-size: .85em; }
+.sam-quick { display: flex; gap: .35em; margin: .6em 0 1em; }
+.sam-quick button { flex: 1; height: 2.3em; padding: 0; border: 0; border-radius: .1875em; background: var(--color-background); color: inherit; font: inherit; font-size: .875em; cursor: pointer; }
+.sam-quick button:hover { background: color-mix(in srgb, var(--color-theme) 18%, var(--color-background)); }
+.sam-quick button:focus-visible { outline: 2px solid var(--color-theme); outline-offset: -2px; }
+.sam-duration__foot { display: flex; align-items: center; justify-content: space-between; gap: .5em; }
+.sam-duration__foot .sam-link { padding-left: 0; }
+.sam-duration__foot .button { margin: 0 0 0 auto; }
+
 /* ASF-ui's breakpoints */
 @media screen and (max-width: 530px) {
+	/* The wait panel rises from the bottom, with taller buttons */
+	#wait-dialog { inset: auto 0 0 !important; width: auto; max-width: none; border-radius: 10px 10px 0 0; }
+	#wait-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+	.sam-duration label { padding-top: .75em; padding-bottom: .75em; }
+	.sam-quick button { height: 3.1em; }
 	.form-item--config { grid-template-areas: "label" "value" "description"; grid-template-columns: 1fr; }
 	.form-item--config > .form-item__label { height: auto; margin-bottom: 4px; }
 	.sam-label { display: none; }

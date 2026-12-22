@@ -104,7 +104,7 @@ internal static class ScheduleManager {
 			try {
 				AchievementSchedule? schedule = File.ReadAllText(file).ToJsonObject<AchievementSchedule>();
 
-				if ((schedule == null) || (schedule.AppID == 0) || string.IsNullOrEmpty(schedule.BotName) || !schedule.HasValidSettings()) {
+				if ((schedule == null) || (schedule.AppID == 0) || string.IsNullOrEmpty(schedule.BotName) || !schedule.HasValidSettings() || !schedule.HasValidEditedWaits()) {
 					ASF.ArchiLogger.LogGenericWarning($"SamPlugin: ignoring invalid schedule file {file}");
 
 					continue;
@@ -247,6 +247,66 @@ internal static class ScheduleManager {
 				schedule.QueueOrder = 0;
 			}
 
+			Save(schedule);
+
+			return null;
+		}
+	}
+
+	/// <summary>
+	///     Sets one entry's wait, or puts it back to automatic (seconds null); without an id, every remaining entry goes back
+	///     to automatic. Only while the schedule isn't running, and never for an entry that's already unlocked.
+	/// </summary>
+	internal static string? SetWait(string botName, uint appID, string? id, long? seconds) {
+		lock (Sync) {
+			string key = Key(botName, appID);
+
+			if (!Schedules.TryGetValue(key, out AchievementSchedule? schedule)) {
+				return "There's no schedule for this game.";
+			}
+
+			if (schedule.IsComplete) {
+				return "The schedule is already complete.";
+			}
+
+			if (schedule.Active) {
+				return "Pause the schedule before editing its waits.";
+			}
+
+			// Paused while an unlock was on its way to Steam
+			if (Busy.Contains(key)) {
+				return "The schedule is unlocking an achievement right now, try again in a moment.";
+			}
+
+			if (string.IsNullOrEmpty(id)) {
+				if (seconds.HasValue) {
+					return "Say which achievement's wait to change.";
+				}
+
+				for (int i = schedule.Position; i < schedule.Items.Count; i++) {
+					schedule.Items[i].EditedWaitTicks = null;
+				}
+
+				Save(schedule);
+
+				return null;
+			}
+
+			int index = schedule.Items.FindIndex(item => string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase));
+
+			if (index < 0) {
+				return "That achievement isn't in this schedule.";
+			}
+
+			if (index < schedule.Position) {
+				return "That achievement is already unlocked.";
+			}
+
+			if (seconds.HasValue && !AchievementSchedule.IsValidEditedWait(index, seconds.Value)) {
+				return index == 0 ? "The wait must be between 0 seconds and 3650 days." : $"The wait must be between {AchievementSchedule.MinEditedWaitSeconds} seconds and 3650 days.";
+			}
+
+			schedule.Items[index].EditedWaitTicks = seconds * TimeSpan.TicksPerSecond;
 			Save(schedule);
 
 			return null;

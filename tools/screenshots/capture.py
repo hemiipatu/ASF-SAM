@@ -246,6 +246,22 @@ def gallery(browser):
     settle(page, 800)
     shot(page, "gallery/running-schedule")
 
+    # Paused, with one wait edited and its panel open
+    frame.locator("#sched-pause").click()
+    frame.locator("#toast").wait_for(state="hidden", timeout=15000)
+    row = frame.locator("#sched-items li", has_text="Orchard Keeper")
+    row.locator(".sam-wait").click()
+    frame.locator("#wait-minutes").fill("20")
+    frame.locator("#wait-hours").fill("0")
+    frame.locator("#wait-save").click()
+    frame.locator("#sched-items .wait.edited").wait_for()
+    row.locator(".sam-wait").click()
+    page.mouse.move(1, VIEWPORT["height"] - 1)
+    settle(page, 600)
+    shot(page, "gallery/edit-wait")
+    frame.locator("#wait-dialog").press("Escape")
+    frame.locator("#sched-resume").click()
+
     # Ask each time: starting a schedule while the bot's queue is busy
     page.request.post(f"{BASE}/Api/SAM/Alpha/ScheduleMode", data={"Mode": "ask"})
     page.close()

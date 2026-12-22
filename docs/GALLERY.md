@@ -128,6 +128,12 @@ A started schedule keeps running inside ASF, through restarts, and only counts t
 
 ![A running schedule on its game's Schedule tab: 3 of 6 unlocked, the next in 2h 14m, and Pause, New schedule and Delete](images/gallery/running-schedule.png)
 
+### Change a single wait
+
+Pause a schedule to set one achievement's wait yourself. The panel shows when the whole schedule would then be done.
+
+![A paused schedule with the panel for one wait open: hours, minutes and seconds in one box, common waits, Use automatic and Save](images/gallery/edit-wait.png)
+
 ### One game at a time, or several
 
 Each bot queues its schedules so it plays one game at a time, like a person would, or runs several at once.
