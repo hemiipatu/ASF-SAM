@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "7.1.0.13";
+	const PAGE_VERSION = "7.1.0.14";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -413,6 +413,7 @@
 		state.gamesLoading = false;
 		state.gamesRefreshing = false;
 		state.gamesNote = "";
+		renderOverall();
 		if (!state.bot) {
 			fill($("games"));
 			busy(false);
@@ -564,6 +565,7 @@
 
 	// animate: slide the grid into its new layout (the hide completed toggle, a sort change); otherwise it changes at once
 	function renderGames(animate = false) {
+		renderOverall();
 		const grid = $("games");
 		const before = animate && !reducedMotion() ? captureLayout(grid) : null;
 		settleAnimations();
@@ -612,6 +614,32 @@
 		fill(grid, ...shown.map(gameCard));
 		if (focused && focused.isConnected) focused.focus({ preventScroll: true });
 		if (before) playLayoutChange(grid, before);
+	}
+
+	// The bot's whole library, in the title box: every game with achievements whose progress is known, hidden ones too
+	let ringFilled = false; // the ring fills from empty the first time only
+
+	function renderOverall() {
+		const known = state.games.filter((game) => game.Total > 0 && typeof game.Unlocked === "number");
+		$("overall").hidden = state.view !== "games" || known.length === 0;
+		if (known.length === 0) return;
+
+		const unlocked = known.reduce((sum, game) => sum + game.Unlocked, 0);
+		const total = known.reduce((sum, game) => sum + game.Total, 0);
+		const share = 100 * unlocked / total;
+		$("overall-percent").textContent = `${Math.floor(share)}%`;
+		$("overall-unlocked").textContent = unlocked.toLocaleString();
+		$("overall-total").textContent = total.toLocaleString();
+		$("overall-complete").textContent = known.filter(isComplete).length.toLocaleString();
+		$("overall-games").textContent = known.length.toLocaleString();
+
+		const ring = $("overall-ring");
+		ring.classList.toggle("empty", unlocked === 0);
+		ring.style.strokeDasharray = `${share} 100`;
+		if (!ringFilled && !$("overall").hidden) {
+			ringFilled = true;
+			if (!reducedMotion()) ring.animate([{ strokeDasharray: "0 100" }, { strokeDasharray: `${share} 100` }], { duration: 700, easing: MOTION.easing });
+		}
 	}
 
 	// ---------- grid animation (FLIP: measure, change, then animate from the old place to the new one) ----------
@@ -1249,6 +1277,7 @@
 		$("schedules-view").hidden = view !== "schedules";
 		$("actions").hidden = !inGame || state.tab === "schedule";
 		$("back").hidden = view === "games";
+		renderOverall();
 		$("title").textContent = inGame && state.game ? state.game.name : view === "schedules" ? "Schedules" : "SAM";
 		if (!inGame) {
 			state.game = null;

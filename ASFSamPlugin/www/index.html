@@ -6,11 +6,11 @@
 	<title>ASF | SAM</title>
 	<!-- Same web font as ASF-ui -->
 	<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600" rel="stylesheet">
-	<link rel="stylesheet" href="style.css?v=7.1.0.13">
+	<link rel="stylesheet" href="style.css?v=7.1.0.14">
 	<!-- Before <body>: applies ASF-ui's theme and dark mode before the first paint -->
-	<script src="theme.js?v=7.1.0.13"></script>
-	<script src="icons.js?v=7.1.0.13"></script>
-	<script src="tooltip.js?v=7.1.0.13"></script>
+	<script src="theme.js?v=7.1.0.14"></script>
+	<script src="icons.js?v=7.1.0.14"></script>
+	<script src="tooltip.js?v=7.1.0.14"></script>
 </head>
 <body>
 	<main class="main-container">
@@ -18,6 +18,15 @@
 		<div class="container sam-header">
 			<button id="back" class="sam-ghost sam-ghost--confirm sam-back" type="button" title="Back" aria-label="Back" hidden><span class="icon" data-icon="chevron-left"></span></button>
 			<h2 id="title" class="title sam-title">SAM</h2>
+			<!-- The bot's whole library: filled by renderOverall(), only on the games list -->
+			<div id="overall" class="sam-overall" hidden>
+				<div class="sam-ring" aria-hidden="true">
+					<svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="26"/><circle id="overall-ring" class="value" cx="29" cy="29" r="26" pathLength="100"/></svg>
+					<b id="overall-percent"></b>
+				</div>
+				<p class="sam-figure"><strong><span id="overall-unlocked"></span> <small>of <span id="overall-total"></span></small></strong> achievements</p>
+				<p class="sam-figure"><strong><span class="icon" data-icon="trophy"></span><span id="overall-complete"></span> <small>of <span id="overall-games"></span></small></strong> games complete</p>
+			</div>
 			<div class="sam-header__tools">
 				<label class="sr" for="bot">Bot</label>
 				<select id="bot" class="form-item__input sam-select" title="Bot"></select>
@@ -281,6 +290,6 @@
 
 	<div id="toast" class="sam-toast" role="status" aria-live="polite" hidden></div>
 
-	<script src="app.js?v=7.1.0.13"></script>
+	<script src="app.js?v=7.1.0.14"></script>
 </body>
 </html>

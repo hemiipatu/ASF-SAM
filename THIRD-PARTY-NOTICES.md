@@ -74,7 +74,7 @@ freely, subject to the following restrictions:
 - **Used in this project:** `ASFSamPlugin/www/icons.js` contains the SVG path data of these solid icons, taken from
   the copy bundled in ASF-ui: `angle-down`, `ban`, `chevron-left`, `circle-check`, `circle-xmark`, `clock`, `eye`,
   `eye-slash`, `gamepad`, `hourglass-half`, `key`, `lock`, `pause`, `play`, `plus`, `rotate-left`, `rotate-right`, `spinner`,
-  `square`, `trash`, `users`, `xmark`. `ASFSamPlugin/www/asf-ui-menu.js` contains the `trophy` icon path
+  `square`, `trash`, `users`, `xmark`. `ASFSamPlugin/www/asf-ui-menu.js` and `icons.js` contain the `trophy` icon path
   (Font Awesome 5 Free, solid).
 - **Modifications:** none to the icon shapes; they are embedded as inline SVG. `angle-down` is also shown rotated
   by CSS as an up arrow.
