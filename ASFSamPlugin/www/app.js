@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "6.1.0.11";
+	const PAGE_VERSION = "6.1.0.12";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -35,6 +35,7 @@
 		achFilter: "all",
 		achChanges: new Map(), // apiName -> desired unlocked
 		statChanges: new Map(), // name -> desired value
+		committed: false, // sent to Steam, but still listed as pending until the game reloads
 		tab: "achievements",
 		view: "games"
 	};
@@ -412,6 +413,7 @@
 		state.gamesLoading = false;
 		state.gamesRefreshing = false;
 		state.gamesNote = "";
+		renderOverall();
 		if (!state.bot) {
 			fill($("games"));
 			busy(false);
@@ -563,6 +565,7 @@
 
 	// animate: slide the grid into its new layout (the hide completed toggle, a sort change); otherwise it changes at once
 	function renderGames(animate = false) {
+		renderOverall();
 		const grid = $("games");
 		const before = animate && !reducedMotion() ? captureLayout(grid) : null;
 		settleAnimations();
@@ -611,6 +614,32 @@
 		fill(grid, ...shown.map(gameCard));
 		if (focused && focused.isConnected) focused.focus({ preventScroll: true });
 		if (before) playLayoutChange(grid, before);
+	}
+
+	// The bot's whole library, in the title box: every game with achievements whose progress is known, hidden ones too
+	let ringFilled = false; // the ring fills from empty the first time only
+
+	function renderOverall() {
+		const known = state.games.filter((game) => game.Total > 0 && typeof game.Unlocked === "number");
+		$("overall").hidden = state.view !== "games" || known.length === 0;
+		if (known.length === 0) return;
+
+		const unlocked = known.reduce((sum, game) => sum + game.Unlocked, 0);
+		const total = known.reduce((sum, game) => sum + game.Total, 0);
+		const share = 100 * unlocked / total;
+		$("overall-percent").textContent = `${Math.floor(share)}%`;
+		$("overall-unlocked").textContent = unlocked.toLocaleString();
+		$("overall-total").textContent = total.toLocaleString();
+		$("overall-complete").textContent = known.filter(isComplete).length.toLocaleString();
+		$("overall-games").textContent = known.length.toLocaleString();
+
+		const ring = $("overall-ring");
+		ring.classList.toggle("empty", unlocked === 0);
+		ring.style.strokeDasharray = `${share} 100`;
+		if (!ringFilled && !$("overall").hidden) {
+			ringFilled = true;
+			if (!reducedMotion()) ring.animate([{ strokeDasharray: "0 100" }, { strokeDasharray: `${share} 100` }], { duration: 700, easing: MOTION.easing });
+		}
 	}
 
 	// ---------- grid animation (FLIP: measure, change, then animate from the old place to the new one) ----------
@@ -1129,11 +1158,46 @@
 		renderPending();
 	}
 
+	const pendingCount = () => state.achChanges.size + state.statChanges.size;
+	const changesText = (count) => `${count} change${count === 1 ? "" : "s"}`;
+
 	function renderPending() {
-		const count = state.achChanges.size + state.statChanges.size;
+		const count = pendingCount();
 		$("pending").textContent = count ? `${count} pending change${count === 1 ? "" : "s"}` : "No changes";
 		$("commit").disabled = count === 0;
 		$("discard").disabled = count === 0;
+	}
+
+	// Every pending change, shown or hidden by a filter: achievements in the game's order, then stats with old and new value
+	function changeRows() {
+		const row = (name, ...to) => el("div", { class: "row" }, el("span", { class: "sam-change__name" }, name), el("span", { class: "sam-change__to" }, ...to));
+		const achievements = state.game.achievements.filter((achievement) => state.achChanges.has(achievement.ApiName))
+			.map((achievement) => row(achievement.Name || achievement.ApiName, state.achChanges.get(achievement.ApiName) ? "Unlock" : "Lock"));
+		const stats = state.game.stats.filter((stat) => state.statChanges.has(stat.Name))
+			.map((stat) => row(stat.DisplayName || stat.Name, `${stat.Value ?? "not set"} → `, el("b", {}, String(state.statChanges.get(stat.Name)))));
+		return [
+			...(achievements.length ? [el("h4", {}, "Achievements"), ...achievements] : []),
+			...(stats.length ? [el("h4", {}, "Stats"), ...stats] : [])
+		];
+	}
+
+	// Commit changes: list them first, and send them only when confirmed
+	function confirmCommit() {
+		const count = pendingCount();
+		const dialog = $("commit-dialog");
+		if (!state.game || !count || $("commit").disabled || dialog.open) return;
+		const game = state.game;
+		$("commit-title").textContent = `Commit ${changesText(count)} to ${game.name}?`;
+		$("commit-list").replaceChildren(...changeRows());
+		$("commit-note").textContent = `${count === 1 ? "It shows" : "They show"} on ${state.bot}'s Steam profile straight away.`;
+		$("commit-ok").textContent = `Commit ${changesText(count)}`;
+		dialog.returnValue = "";
+		dialog.addEventListener("close", () => {
+			// The browser's Back can leave the game while this is open
+			if (dialog.returnValue === "ok" && state.game === game) commit();
+		}, { once: true });
+		dialog.showModal();
+		$("commit-list").scrollTop = 0;
 	}
 
 	async function commit() {
@@ -1147,12 +1211,14 @@
 		try {
 			const json = await api(`/${encodeURIComponent(state.bot)}/Games/${state.game.appID}`, { method: "POST", body });
 			toast(json.Message || "Saved.");
+			state.committed = true;
 			await sleep(SETTLE_MS);
 		} catch (error) {
 			toast(error.message, true);
 		} finally {
 			busy(false);
 			await reloadGame();
+			state.committed = false;
 		}
 	}
 
@@ -1211,6 +1277,7 @@
 		$("schedules-view").hidden = view !== "schedules";
 		$("actions").hidden = !inGame || state.tab === "schedule";
 		$("back").hidden = view === "games";
+		renderOverall();
 		$("title").textContent = inGame && state.game ? state.game.name : view === "schedules" ? "Schedules" : "SAM";
 		if (!inGame) {
 			state.game = null;
@@ -1447,10 +1514,10 @@
 	$("open-appid").addEventListener("click", openAppID);
 	$("ach-search").addEventListener("input", () => renderAchievements());
 
-	for (const chip of document.querySelectorAll(".chip")) {
+	for (const chip of document.querySelectorAll(".chip[data-filter]")) {
 		chip.addEventListener("click", () => {
 			state.achFilter = chip.dataset.filter;
-			for (const other of document.querySelectorAll(".chip")) {
+			for (const other of document.querySelectorAll(".chip[data-filter]")) {
 				other.classList.toggle("active", other === chip);
 				other.setAttribute("aria-pressed", String(other === chip));
 			}
@@ -1481,12 +1548,60 @@
 	$("unlock-all").addEventListener("click", () => bulk("unlock"));
 	$("invert").addEventListener("click", () => bulk("invert"));
 	$("stats-ack").addEventListener("change", applyStatsLock);
-	$("commit").addEventListener("click", commit);
+	$("commit").addEventListener("click", confirmCommit);
 	$("reset").addEventListener("click", reset);
 	$("discard").addEventListener("click", () => {
 		state.achChanges.clear();
 		state.statChanges.clear();
 		renderGame();
+	});
+
+	// Closing or reloading the browser tab: the browser asks first, in its own words, while changes are pending.
+	// Moving around ASF-ui only hides this page, which keeps them.
+	window.addEventListener("beforeunload", (event) => {
+		if (pendingCount() && !state.committed) event.preventDefault();
+	});
+
+	// ---------- keyboard shortcuts ----------
+	const openKeys = () => $("keys-dialog").showModal();
+	$("open-keys").addEventListener("click", openKeys);
+
+	// The open view's search or filter box, if it has one
+	const searchBox = () => state.view === "games" ? $("game-search")
+		: state.view === "game" && state.tab === "achievements" ? $("ach-search") : null;
+
+	document.addEventListener("keydown", (event) => {
+		if (event.defaultPrevented || event.isComposing || event.altKey || document.querySelector("dialog[open]")) return;
+		const box = searchBox();
+
+		if (event.key === "Escape") {
+			const focused = document.activeElement;
+			// Another field's Esc is its own
+			if (!box || !box.value || (focused !== box && focused.matches("input:not([type=checkbox]), select"))) return;
+			event.preventDefault();
+			box.value = "";
+			box.dispatchEvent(new Event("input"));
+			return;
+		}
+
+		if (!event.ctrlKey && !event.metaKey) return;
+		const key = event.key.toLowerCase();
+		if (key === "/") {
+			event.preventDefault();
+			openKeys();
+		} else if (event.shiftKey) {
+			// Ctrl+Shift+F and Ctrl+Shift+S are the browser's
+		} else if (key === "f" && box && document.activeElement !== box) {
+			event.preventDefault();
+			box.focus();
+			box.select();
+		} else if (key === "s" && state.view === "game") {
+			event.preventDefault();
+			if (state.tab === "schedule") return;
+			// A stat still being typed counts once its field loses focus
+			if (document.activeElement.closest("#stats")) document.activeElement.blur();
+			confirmCommit();
+		}
 	});
 
 	// ---------- scheduling ----------
@@ -1513,16 +1628,47 @@
 		return { text: view.Alongside ? "Running alongside" : "Running", cls: "running" };
 	}
 
-	function itemRows(items) {
-		return items.map((item, index) => el("li", { class: `row ${item.State}` },
+	// How both schedule lists are sorted. Only the view changes: every row keeps its number in the unlock order.
+	const itemSort = { by: "order", descending: false };
+	const SORT_LABELS = { order: "Order", name: "Name", wait: "Wait" };
+
+	function sortedItems(items) {
+		const rows = items.map((item, index) => ({ item, index }));
+		const compare = {
+			order: (a, b) => a.index - b.index,
+			name: (a, b) => a.item.Name.localeCompare(b.item.Name, undefined, { sensitivity: "base", numeric: true }),
+			wait: (a, b) => a.item.WaitSeconds - b.item.WaitSeconds
+		}[itemSort.by];
+		return rows.sort((a, b) => (itemSort.descending ? -1 : 1) * compare(a, b) || a.index - b.index);
+	}
+
+	function renderSort() {
+		for (const chip of document.querySelectorAll(".chip[data-sort]")) {
+			const active = chip.dataset.sort === itemSort.by;
+			const arrow = active && (itemSort.by !== "order" || itemSort.descending) ? (itemSort.descending ? " ▼" : " ▲") : "";
+			chip.textContent = SORT_LABELS[chip.dataset.sort] + arrow;
+			chip.classList.toggle("active", active);
+			chip.setAttribute("aria-pressed", String(active));
+		}
+	}
+
+	// "20m", "2h 30m": without the zero parts fmtDuration pads with
+	const fmtWait = (seconds) => fmtDuration(seconds).replace(/ 00[ms]$/, "");
+
+	// onEdit: the schedule's waits can be edited, so each one still to come opens the editor
+	function itemRows(items, onEdit = null) {
+		return sortedItems(items).map(({ item, index }) => el("li", { class: `row ${item.State}`, "data-item": item.Id },
 			el("div", { class: "text" },
 				el("div", { class: "name" }, `${index + 1}. ${item.Name}`,
 					item.State === "done" ? el("span", { class: "badge" }, "unlocked") : null,
 					item.State === "next" ? el("span", { class: "badge" }, "next") : null),
 				el("div", { class: "meta" }, el("code", {}, item.Id), ` · source unlocked ${fmtTime(item.SourceTime)}`)),
-			el("div", { class: "wait" },
-				index === 0 ? "first" : `+${fmtDuration(item.WaitSeconds)}`,
-				item.WaitSeconds !== item.SourceWaitSeconds ? el("div", { class: "muted" }, `was ${fmtDuration(item.SourceWaitSeconds)}`) : null)));
+			el("div", { class: item.Edited ? "wait edited" : "wait" },
+				onEdit && item.State !== "done"
+					? el("button", { type: "button", class: "sam-wait", title: "Edit this wait", "aria-label": `Edit the wait before ${item.Name}: ${fmtWait(item.WaitSeconds)}`, onclick: () => onEdit(item) },
+						index === 0 && !item.WaitSeconds ? "first" : `+${fmtWait(item.WaitSeconds)}`, icon("pen-to-square"))
+					: index === 0 && !item.WaitSeconds ? "first" : `+${fmtDuration(item.WaitSeconds)}`,
+				item.WaitSeconds !== item.SourceWaitSeconds ? el("div", { class: "muted" }, `was ${item.SourceWaitSeconds ? fmtWait(item.SourceWaitSeconds) : "at once"}`) : null)));
 	}
 
 	const SCHEDULE_ACTIONS = { pause: "Pause", resume: "Resume", runnow: "RunNow", runalongside: "RunAlongside", moveup: "MoveUp", movedown: "MoveDown" };
@@ -1573,6 +1719,7 @@
 		},
 
 		stop() {
+			waitEditor.close();
 			clearInterval(this.timer);
 			clearInterval(this.poll);
 			clearTimeout(this.dueRefresh);
@@ -1657,11 +1804,56 @@
 			$("sched-run-alongside").hidden = !queued;
 			$("sched-unqueue").hidden = !queued;
 			this.renderNext();
-			$("sched-items").replaceChildren(...itemRows(view.Items || []));
+			this.renderItems();
 			const excluded = view.Excluded || [];
 			$("sched-excluded-box").hidden = excluded.length === 0;
 			$("sched-excluded-title").textContent = `${excluded.length} skipped`;
 			$("sched-excluded").replaceChildren(...excluded.map((item) => el("li", {}, `${item.Name} (${reasonText[item.Reason] || item.Reason})`)));
+		},
+
+		// Waits can be edited while the schedule isn't running
+		editable() {
+			return !!this.view && !this.view.Active && this.view.Position < this.view.Count;
+		},
+
+		renderItems() {
+			const items = (this.view && this.view.Items) || [];
+			const editable = this.editable();
+			// A redraw mustn't drop keyboard focus from the wait it was on
+			const focused = document.activeElement.closest("#sched-items .row");
+			$("sched-items").replaceChildren(...itemRows(items, editable ? (item) => waitEditor.open(item) : null));
+			if (focused) this.focusWait(focused.dataset.item);
+			const edited = items.filter((item) => item.Edited && item.State !== "done").length;
+			$("sched-reset-waits").hidden = !editable || edited === 0;
+			$("sched-reset-waits").textContent = `Reset ${edited} edited wait${edited === 1 ? "" : "s"}`;
+			waitEditor.sync();
+		},
+
+		itemRow(id) {
+			return [...$("sched-items").children].find((row) => row.dataset.item === id) || null;
+		},
+
+		focusWait(id) {
+			const row = this.itemRow(id);
+			const button = row && row.querySelector(".sam-wait");
+			if (button) button.focus({ preventScroll: true });
+		},
+
+		renderPreviewItems() {
+			$("sched-preview-items").replaceChildren(...itemRows((this.preview && this.preview.Items) || []));
+		},
+
+		// id: the achievement, or null for all of them; seconds: the new wait, or null for automatic. True when it was saved.
+		async setWait(id, seconds) {
+			try {
+				const json = await api(`${this.path()}/Wait`, { method: "POST", body: { Id: id, Seconds: seconds } });
+				this.view = json.Result;
+				this.renderCurrent();
+				return true;
+			} catch (error) {
+				toast(error.message, true);
+				return false;
+			}
 		},
 
 		renderNext() {
@@ -1711,11 +1903,16 @@
 				for (const item of view.Excluded || []) counts[item.Reason] = (counts[item.Reason] || 0) + 1;
 				const skipped = Object.entries(counts).map(([reason, count]) => `${count} ${reasonText[reason] || reason}`).join(", ");
 				$("sched-preview-title").textContent = `${view.SourceName || "Player"} (${view.SourceID})`;
+				// How long the source player really took, when the break or speed settings make it shorter
+				const items = view.Items || [];
+				const shortened = items.filter((item) => item.WaitSeconds < item.SourceWaitSeconds).length;
+				const original = shortened
+					? ` (the player took ${fmtDuration(items.reduce((sum, item) => sum + item.SourceWaitSeconds, 0))}; ${shortened} wait${shortened === 1 ? "" : "s"} shortened)` : "";
 				$("sched-preview-summary").textContent = view.Count
-					? `${view.Count} achievement${view.Count === 1 ? "" : "s"} to unlock over about ${fmtDuration(view.TotalRemainingSeconds)}${skipped ? `; skipped: ${skipped}` : ""}.`
+					? `${view.Count} achievement${view.Count === 1 ? "" : "s"} to unlock over about ${fmtDuration(view.TotalRemainingSeconds)}${original}${skipped ? `; skipped: ${skipped}` : ""}.`
 					: `Nothing to schedule${skipped ? ` (skipped: ${skipped})` : ""}. The player has no unlocks you're missing.`;
 				$("sched-start").disabled = $("sched-save").disabled = view.Count === 0;
-				$("sched-preview-items").replaceChildren(...itemRows(view.Items || []));
+				this.renderPreviewItems();
 				$("sched-preview-box").hidden = false;
 			} catch (error) {
 				toast(error.message, true);
@@ -1902,6 +2099,156 @@
 		}
 	};
 
+	// ---------- editing one wait ----------
+	// A small panel under the row (a sheet along the bottom on phones). The list behind it can be redrawn while it's open:
+	// it follows its row by the achievement's ID, and closes if the wait can't be edited any more.
+	const waitEditor = {
+		item: null,
+		fields: [["wait-hours", 3600], ["wait-minutes", 60], ["wait-seconds", 1]],
+
+		open(item) {
+			this.item = item;
+			$("wait-title").textContent = `Wait before ${item.Name}`;
+			$("wait-automatic").hidden = !item.Edited;
+			$("wait-automatic").textContent = `Use automatic (${fmtWait(item.AutomaticWaitSeconds)})`;
+			$("wait-save").disabled = false;
+			this.fill(item.WaitSeconds);
+			$("wait-dialog").showModal();
+			this.sync();
+			const row = schedule.itemRow(item.Id);
+			if (row && this.isSheet()) {
+				// The sheet mustn't cover its row: make room below the list for as long as it's open, and scroll the row clear
+				document.body.style.paddingBottom = `${$("wait-dialog").offsetHeight + 16}px`;
+				const covered = row.getBoundingClientRect().bottom + 12 - $("wait-dialog").getBoundingClientRect().top;
+				if (covered > 0) scrollBox.scrollTop += covered;
+			}
+			const field = $(item.WaitSeconds >= 3600 ? "wait-hours" : "wait-minutes");
+			field.focus();
+			field.select();
+		},
+
+		close() {
+			if ($("wait-dialog").open) $("wait-dialog").close();
+		},
+
+		isSheet: () => window.matchMedia("(max-width: 530px)").matches,
+
+		fill(seconds) {
+			let left = seconds;
+			for (const [id, unit] of this.fields) {
+				$(id).value = Math.floor(left / unit);
+				left %= unit;
+			}
+			this.changed();
+		},
+
+		// The wait typed in, or null when a field isn't a whole number. Any amount fits a field: 90 minutes is fine.
+		seconds() {
+			let total = 0;
+			for (const [id, unit] of this.fields) {
+				const field = $(id);
+				const value = field.value === "" && !field.validity.badInput ? 0 : Number(field.value || NaN);
+				if (!Number.isInteger(value) || value < 0) return null;
+				total += value * unit;
+			}
+			return total;
+		},
+
+		changed() {
+			for (const [id] of this.fields) $(id).style.width = `${Math.max(1, $(id).value.length)}ch`;
+			const view = schedule.view;
+			const seconds = this.seconds();
+			const first = view.Items[0].Id === this.item.Id;
+			const problem = seconds === null ? "Whole numbers only."
+				: !first && seconds < 5 ? "The wait must be at least 5 seconds."
+				: seconds > 3650 * 86400 ? "The wait must be at most 3650 days." : "";
+			// The next achievement may have waited part of its time already, and that still counts
+			const isNext = this.item.State === "next";
+			const waited = isNext ? Math.max(0, this.item.WaitSeconds - view.RemainingSeconds) : 0;
+			const total = view.TotalRemainingSeconds - (isNext ? view.RemainingSeconds : this.item.WaitSeconds) + Math.max(0, (seconds || 0) - waited);
+			$("wait-note").textContent = problem || `All done in about ${fmtWait(total)} of running time${waited ? `, ${fmtWait(waited)} already waited` : ""}`;
+			$("wait-note").classList.toggle("error", !!problem);
+			$("wait-save").disabled = !!problem;
+		},
+
+		// After the list is redrawn: find the row again, mark it and move the panel to it
+		sync() {
+			for (const row of document.querySelectorAll("#sched-items .row.editing")) row.classList.remove("editing");
+			if (!$("wait-dialog").open) return;
+			const row = schedule.editable() ? schedule.itemRow(this.item.Id) : null;
+			if (!row || !row.querySelector(".sam-wait")) {
+				this.close();
+				return;
+			}
+			row.classList.add("editing");
+			this.place(row);
+		},
+
+		// Under the row, or above it when there's no room, and always on screen
+		place(row) {
+			const dialog = $("wait-dialog");
+			const at = row.getBoundingClientRect();
+			const height = dialog.offsetHeight;
+			const below = at.bottom + 4;
+			const top = below + height <= window.innerHeight - 8 ? below : at.top - height - 4;
+			dialog.style.top = `${Math.max(8, Math.min(top, window.innerHeight - height - 8))}px`;
+			dialog.style.left = `${Math.max(8, at.right - dialog.offsetWidth)}px`;
+		},
+
+		async save(seconds) {
+			const item = this.item;
+			if (seconds !== null && item.Edited && seconds === item.WaitSeconds) {
+				this.close();
+				return;
+			}
+			$("wait-save").disabled = $("wait-automatic").disabled = true;
+			const saved = await schedule.setWait(item.Id, seconds);
+			$("wait-save").disabled = $("wait-automatic").disabled = false;
+			if (saved) this.close();
+		}
+	};
+
+	renderSort();
+	for (const chip of document.querySelectorAll(".chip[data-sort]")) {
+		chip.addEventListener("click", () => {
+			const by = chip.dataset.sort;
+			// The longest waits first, names from A; the active one again turns it round
+			itemSort.descending = by === itemSort.by ? !itemSort.descending : by === "wait";
+			itemSort.by = by;
+			renderSort();
+			schedule.renderItems();
+			schedule.renderPreviewItems();
+		});
+	}
+	$("sched-reset-waits").addEventListener("click", () => {
+		const edited = schedule.view.Items.filter((item) => item.Edited && item.State !== "done").length;
+		if (edited > 1 && !confirm(`Put all ${edited} edited waits back to automatic?`)) return;
+		schedule.setWait(null, null);
+	});
+	for (const [id] of waitEditor.fields) {
+		$(id).addEventListener("input", () => waitEditor.changed());
+		$(id).addEventListener("focus", () => $(id).select());
+	}
+	for (const button of document.querySelectorAll(".sam-quick button")) {
+		button.addEventListener("click", () => waitEditor.fill(Number(button.dataset.seconds)));
+	}
+	$("wait-automatic").addEventListener("click", () => waitEditor.save(null));
+	$("wait-form").addEventListener("submit", (event) => {
+		event.preventDefault();
+		if (!$("wait-save").disabled) waitEditor.save(waitEditor.seconds());
+	});
+	// A press outside the panel closes it without saving, as Esc does
+	$("wait-dialog").addEventListener("pointerdown", (event) => {
+		if (event.target === $("wait-dialog")) waitEditor.close();
+	});
+	$("wait-dialog").addEventListener("close", () => {
+		document.body.style.paddingBottom = "";
+		waitEditor.sync();
+		if (waitEditor.item) schedule.focusWait(waitEditor.item.Id);
+	});
+	window.addEventListener("resize", () => waitEditor.sync());
+	window.addEventListener("scroll", () => { if ($("wait-dialog").open) waitEditor.sync(); }, { capture: true, passive: true });
+
 	$("sched-preview").addEventListener("click", () => schedule.loadPreview());
 	$("sched-url").addEventListener("keydown", (event) => { if (event.key === "Enter") schedule.loadPreview(); });
 	$("sched-start").addEventListener("click", () => schedule.save(true));
@@ -1985,6 +2332,7 @@
 			shown(reopened = false) {
 				embedHidden = false;
 				if (reopened) restartHistory();
+				window.focus(); // so the keyboard shortcuts work without a click first
 				if (state.view === "game" && state.tab === "schedule") schedule.load();
 			},
 			// A bot card's SAM button: switch to that bot here instead of reloading the page.
@@ -2003,6 +2351,7 @@
 	if (EMBEDDED) {
 		requestAnimationFrame(() => {
 			try { window.frameElement.dispatchEvent(new Event("sam-ready")); } catch { /* not ASF-ui's frame */ }
+			window.focus();
 		});
 	}
 })();

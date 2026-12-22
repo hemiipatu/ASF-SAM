@@ -194,7 +194,9 @@ def schedule_items(app_id, bot_name, position):
             "Name": achievement["Name"],
             "SourceTime": source_time,
             "State": "done" if index < position else "next" if index == position else "pending",
-            "WaitSeconds": wait,
+            "AutomaticWaitSeconds": wait,
+            "Edited": (bot_name, app_id, achievement["ApiName"]) in EDITED_WAITS,
+            "WaitSeconds": EDITED_WAITS.get((bot_name, app_id, achievement["ApiName"]), wait),
             "SourceWaitSeconds": source_wait,
         })
     return items
@@ -217,8 +219,14 @@ SCHEDULES = [
 ]
 
 
+# (bot, app ID) of the schedules paused in this run, and the waits edited in it: (bot, app ID, achievement) -> seconds
+PAUSED = set()
+EDITED_WAITS = {}
+
+
 def schedule_view(entry, with_items):
     bot_name, app_id, position, active, queue_place, alongside, remaining = entry
+    active = active and (bot_name, app_id) not in PAUSED
     items = schedule_items(app_id, bot_name, position)
     position = min(position, len(items))
     complete = position >= len(items)
@@ -459,6 +467,20 @@ class Handler(SimpleHTTPRequestHandler):
                 entry = next((s for s in SCHEDULES if s[0].lower() == bot_name.lower() and s[1] == app_id), None)
                 return self.send_result(schedule_view(entry, True) if entry else None)
             return self.send_result(preview_view(bot_name, app_id))
+        if rest in (["Schedule", "Pause"], ["Schedule", "Resume"]):
+            (PAUSED.add if rest[1] == "Pause" else PAUSED.discard)((bot_name, app_id))
+            return self.send_result(None, message="Paused." if rest[1] == "Pause" else "Started.")
+        if rest == ["Schedule", "Wait"]:
+            body = self.body_json()
+            for item in schedule_items(app_id, bot_name, 0):
+                key = (bot_name, app_id, item["Id"])
+                if body.get("Id") in (None, item["Id"]):
+                    if body.get("Seconds") is None:
+                        EDITED_WAITS.pop(key, None)
+                    else:
+                        EDITED_WAITS[key] = body["Seconds"]
+            entry = next(s for s in SCHEDULES if s[0] == bot_name and s[1] == app_id)
+            return self.send_result(schedule_view(entry, True))
         if rest == ["Schedule", "Preview"]:
             return self.send_result(preview_view(bot_name, app_id))
         return self.send_result(None)

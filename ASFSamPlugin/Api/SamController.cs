@@ -288,6 +288,21 @@ public sealed class SamController : ArchiController {
 		return Ok(new GenericResponse(failure == null, failure ?? "Paused."));
 	}
 
+	/// <summary>Sets one achievement's wait in a schedule that isn't running, or puts one or all of them back to automatic.</summary>
+	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/Wait")]
+	[ProducesResponseType<GenericResponse<SamScheduleView>>((int) HttpStatusCode.OK)]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.BadRequest)]
+	public ActionResult<GenericResponse> ScheduleWaitPost(string botName, uint appID, [FromBody] SamScheduleWaitRequest request) {
+		ArgumentNullException.ThrowIfNull(request);
+
+		string? failure = ScheduleManager.SetWait(botName, appID, request.Id, request.Seconds);
+		AchievementSchedule? schedule = ScheduleManager.Get(botName, appID);
+
+		return (failure != null) || (schedule == null)
+			? BadRequest(new GenericResponse(false, failure ?? "There's no schedule for this game."))
+			: Ok(new GenericResponse<SamScheduleView>(SamScheduleView.From(schedule, true)));
+	}
+
 	/// <summary>Runs the schedule, or queues it when the bot is already running another.</summary>
 	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/Resume")]
 	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
@@ -645,6 +660,16 @@ public sealed class SamScheduleModeRequest {
 	public string Mode { get; init; } = "";
 }
 
+public sealed class SamScheduleWaitRequest {
+	/// <summary>The achievement's API name, or null with no Seconds to put every remaining wait back to automatic.</summary>
+	[JsonInclude]
+	public string? Id { get; init; }
+
+	/// <summary>The new wait, or null for automatic.</summary>
+	[JsonInclude]
+	public long? Seconds { get; init; }
+}
+
 public sealed class SamScheduleItemView {
 	[JsonInclude]
 	public string Id { get; init; } = "";
@@ -659,7 +684,15 @@ public sealed class SamScheduleItemView {
 	[JsonInclude]
 	public string State { get; init; } = "";
 
-	/// <summary>Wait after the previous entry, after break/speed adjustment.</summary>
+	/// <summary>What the break and speed settings make of the source's wait, whether or not the user edited it.</summary>
+	[JsonInclude]
+	public long AutomaticWaitSeconds { get; init; }
+
+	/// <summary>The user set this entry's wait.</summary>
+	[JsonInclude]
+	public bool Edited { get; init; }
+
+	/// <summary>Wait after the previous entry: the user's own, or after break/speed adjustment.</summary>
 	[JsonInclude]
 	public long WaitSeconds { get; init; }
 
@@ -755,6 +788,8 @@ public sealed class SamScheduleView {
 						Name = item.Name,
 						SourceTime = item.SourceTime,
 						State = i < schedule.Position ? "done" : i == schedule.Position ? "next" : "pending",
+						AutomaticWaitSeconds = schedule.AutomaticWaitTicks(i) / TimeSpan.TicksPerSecond,
+						Edited = item.EditedWaitTicks.HasValue,
 						WaitSeconds = schedule.EffectiveWaitTicks(i) / TimeSpan.TicksPerSecond,
 						SourceWaitSeconds = item.WaitTicks / TimeSpan.TicksPerSecond
 					}
