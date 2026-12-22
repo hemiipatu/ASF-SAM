@@ -6,11 +6,11 @@
 	<title>ASF | SAM</title>
 	<!-- Same web font as ASF-ui -->
 	<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600" rel="stylesheet">
-	<link rel="stylesheet" href="style.css?v=7.1.0.12">
+	<link rel="stylesheet" href="style.css?v=7.1.0.13">
 	<!-- Before <body>: applies ASF-ui's theme and dark mode before the first paint -->
-	<script src="theme.js?v=7.1.0.12"></script>
-	<script src="icons.js?v=7.1.0.12"></script>
-	<script src="tooltip.js?v=7.1.0.12"></script>
+	<script src="theme.js?v=7.1.0.13"></script>
+	<script src="icons.js?v=7.1.0.13"></script>
+	<script src="tooltip.js?v=7.1.0.13"></script>
 </head>
 <body>
 	<main class="main-container">
@@ -203,6 +203,7 @@
 		</section>
 
 		<p id="version" class="version"></p>
+		<p class="sam-keys-link"><button id="open-keys" type="button" class="sam-link">Keyboard shortcuts</button></p>
 	</main>
 
 	<footer id="actions" class="actions" hidden>
@@ -236,6 +237,36 @@
 		</form>
 	</dialog>
 
+	<dialog id="commit-dialog" class="sam-wide" aria-labelledby="commit-title">
+		<form method="dialog">
+			<h3 id="commit-title" class="subtitle"></h3>
+			<div id="commit-list" class="sam-dialog-list"></div>
+			<p id="commit-note" class="form-item__description"></p>
+			<div class="form-item__buttons sam-dialog-buttons">
+				<button value="cancel" type="submit" class="button">Cancel</button>
+				<button id="commit-ok" value="ok" type="submit" class="button button--confirm"></button>
+			</div>
+		</form>
+	</dialog>
+
+	<dialog id="keys-dialog" class="sam-wide" aria-labelledby="keys-title">
+		<form method="dialog">
+			<h3 id="keys-title" class="subtitle">Keyboard shortcuts</h3>
+			<dl class="sam-dialog-list sam-keys">
+				<div class="row"><dt><kbd>Ctrl</kbd> <kbd>F</kbd></dt><dd>Go to the search or filter box (again: the browser's own Find)</dd></div>
+				<div class="row"><dt><kbd>Esc</kbd></dt><dd>Clear the search or filter</dd></div>
+				<div class="row"><dt><kbd>Enter</kbd></dt><dd>Open the selected game, or a typed AppID</dd></div>
+				<div class="row"><dt><kbd>Space</kbd></dt><dd>Tick or untick the selected achievement</dd></div>
+				<div class="row"><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Move between the Achievements, Stats and Schedule tabs</dd></div>
+				<div class="row"><dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Commit changes (asks first)</dd></div>
+				<div class="row"><dt><kbd>Ctrl</kbd> <kbd>/</kbd></dt><dd>Show this list</dd></div>
+			</dl>
+			<div class="form-item__buttons sam-dialog-buttons">
+				<button type="submit" class="button button--confirm">Close</button>
+			</div>
+		</form>
+	</dialog>
+
 	<dialog id="reset-dialog">
 		<form method="dialog">
 			<h3 class="subtitle">Reset <span id="reset-game"></span>?</h3>
@@ -250,6 +281,6 @@
 
 	<div id="toast" class="sam-toast" role="status" aria-live="polite" hidden></div>
 
-	<script src="app.js?v=7.1.0.12"></script>
+	<script src="app.js?v=7.1.0.13"></script>
 </body>
 </html>

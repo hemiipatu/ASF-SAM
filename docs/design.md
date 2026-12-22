@@ -94,6 +94,11 @@ offline `#898989`.
 - Motion: grid changes (hide completed, hide no achievements, sorting) slide cards with FLIP; a new view or clicked tab fades and slides in
   over 200 ms (deeper from the right, back from the left) while the old one goes at once. Nothing animates under
   `prefers-reduced-motion`.
+- **Commit changes** and Ctrl+S open `#commit-dialog` (`confirmCommit`), which lists `achChanges` and `statChanges`; only
+  its confirm button calls `commit()`. `beforeunload` asks while anything is pending, except between a successful commit
+  and the reload that clears it (`state.committed`). Leaving SAM for another ASF-ui page doesn't ask: the frame is kept.
+- Keyboard shortcuts are one `keydown` listener on the page, off while a dialog is open. The page takes focus when it opens
+  or is shown again, as keys pressed in ASF-ui itself never reach the frame.
 - Saved settings in `localStorage` (JSON encoded): `asf-ui:layout:theme`, `asf-ui:layout:dark-mode`,
   `asf-ui:ipc-password`.
 - Side menu: `.side-navigation .navigation-category .navigation-link` with `.navigation-link__icon svg` and
