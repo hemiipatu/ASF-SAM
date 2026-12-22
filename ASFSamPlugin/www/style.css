@@ -546,7 +546,7 @@ body.embedded .main-container { padding-top: 1em; }
 /* Schedule lists: heading, Reset edited waits and the sort on one line */
 .sam-list-head { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5em .75em; margin-bottom: 1em; }
 .sam-list-head .subtitle { margin: 0 auto 0 0; }
-#wait-dialog .sam-link, #sched-reset-waits { font-size: .9375em; }
+#wait-dialog .sam-link, #sched-reset-waits, #sched-preview-reset-waits { font-size: .9375em; }
 
 /* A wait that can be edited: plain text with a small icon, tinted when pointed at or open */
 .sam-wait {
