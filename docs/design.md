@@ -73,6 +73,9 @@ offline `#898989`.
   `InFarmingQueue` is kept in the schedule's file, as ASF keeps its queue over restarts too; the pause isn't, as ASF
   doesn't keep that either. A pause the user makes while a schedule's game is being played can't be told from ours, so it
   is lifted when the schedule ends.
+- On hold: `GamePlayer.Holds` stops a schedule's clock in `TickCore` while Steam reports the account in use, and until the
+  game is farmed or played again (states `in-use` and `resuming`), so nothing unlocks in the minute ASF waits. Only for
+  schedules that play their game. It isn't saved: after a restart Steam says again whether the account is in use.
 - The Schedule tab and page: `headline(view)` is the one line that counts down, `timelineRows` draws every timeline. Clock
   times show only while the clock runs; otherwise the waits do. `settingsChanged` works out a loaded player's waits as
   `AutomaticWaitTicks` does, so change both together. The Schedules page refreshes every 15 s, but not while one of its
