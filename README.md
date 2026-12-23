@@ -27,7 +27,7 @@ More screenshots, including dark mode, ASF-ui's theme colours, stats and schedul
 1. **Lists each bot's games**, with logos, search, achievement completion, sorting (by name or by completion), options to hide completed games and games without achievements, and opens any app by its ID
 2. **Locks and unlocks achievements** and edits statistics, one at a time or in bulk, then commits them in one write
 3. **Schedules unlocks** at the same pace as another player's recorded unlock times, ported from SAM's scheduler
-4. **Fits into ASF-ui**: a SAM menu entry, menu groups that fold so everything stays in reach, a trophy button on every bot card, ASF-ui's theme, dark mode, icons and tooltips, and its IPC password
+4. **Fits into ASF-ui**: a SAM menu entry, a side menu with one group open at a time so everything stays in reach, a trophy button on every bot card, ASF-ui's theme, dark mode, icons and tooltips, and its IPC password
 5. **Adds chat/console commands** (`samlist`, `samunlock`, `samlock`, `samschedule`, `samhelp`) for quick changes without the page
 
 ## ⚙️ Requirements
@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 6.1.0.18 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 6.1.0.19 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -97,6 +97,8 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
 | Task | How |
 |------|-----|
 | Open SAM | **SAM** in ASF-ui's side menu, or the trophy button on a bot card (opens SAM for that bot) |
+| Open ASF-ui on SAM | **UI Config** > **Default page** > **SAM**, then **Save** |
+| List SAM inside the menu's **Plugins** entry | **UI Config** > **Plugin pages** > **Inside Plugins**, then **Save** |
 | Switch bot | Bot picker at the top of the SAM page |
 | Find a game | Type in **Search games**; type an app ID and choose **Open AppID** for games not in the list |
 | See your overall progress | The ring beside the title adds up the achievements the bot has unlocked across every game whose progress Steam reports, hidden ones too, with how many games are complete |
