@@ -115,6 +115,11 @@ offline `#898989`.
   `asf-ui:ipc-password`.
 - Side menu: `.side-navigation .navigation-category .navigation-link` with `.navigation-link__icon svg` and
   `.navigation-link__name`; active state `.navigation-link--active`.
+- Groups in the side menu: `.navigation-category` with `.navigation-category__title`; the statistics are
+  `.navigation-category--pull-bottom`, and the icon-only menu is `.app--small-navigation`. The block at the end of
+  `asf-ui-menu.js` keeps one group open at a time. ASF-Freebies carries the same block, so change both together.
+- UI Config: `select#defaultView` in a `.form-item`, saved with `.button--confirm`. ASF-ui resets a default page it doesn't
+  know to Bots, so a plugin page is kept in `asf-plugin-menu` (`localStorage`) and opened over ASF-ui's own default page.
 - Content area: `.app > .content` (grid with areas `main` and `footer`), pages render as `.content > main`.
 - Bot cards: `.bot` with `.bot__actions`, `.bot__action`, `img.bot__avatar[alt=<bot name>]`,
   `.bot__status-property--name`.

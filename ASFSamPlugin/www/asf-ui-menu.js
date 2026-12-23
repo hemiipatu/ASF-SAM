@@ -3,7 +3,7 @@
 // Contains the Font Awesome Free "trophy" icon (Fonticons, Inc., CC BY 4.0). See THIRD-PARTY-NOTICES.md.
 // Loaded into ASF-ui's page by ASFSamPlugin. Adds:
 //  - a "SAM" entry in the side menu that shows the SAM page inside ASF-ui's content area (URL hash #sam)
-//  - side menu groups that fold, so the menu fits the window with more entries in it (see the end of this file)
+//  - a side menu with one group open at a time, and UI Config settings for plugin pages (see the end of this file)
 //  - an achievements button on every bot card that opens SAM for that bot (#sam=<bot>)
 //  - SAM's commands in the Commands page's Tab autocomplete, "help <command>" and "commands" list
 // Everything is best effort: if ASF-ui's markup isn't what we expect, nothing is changed.
@@ -407,110 +407,312 @@
 	} catch { /* leave ASF-ui alone */ }
 })();
 
-// ---------- side menu groups that fold ----------
-// ASF-ui's side menu can't scroll, so with plugin entries added its last lines can end up below the window. Clicking a
-// heading (Control, Config, Statistics) folds its group, and Config starts folded while everything doesn't fit.
+// ---------- side menu and plugin pages ----------
+// ASF-ui's side menu can't scroll, so with plugin entries added its last lines can end up below the window. Here one group
+// is open at a time, a group that is still too long scrolls by itself, and the statistics always stay in the window.
+// Also adds plugin pages to UI Config: as the default page, and listed under Control or inside the Plugins entry.
+// A plugin page is a menu entry with the id "<name>-asf-menu-link" that shows on the URL hash #<name>.
 // Self-contained, so more than one plugin can carry the same block: the first one on the page does the work for all.
 (() => {
 	const root = document.documentElement;
-	if (root.dataset.asfMenuFolds) return;
-	root.dataset.asfMenuFolds = "1";
+	if (root.dataset.asfPluginMenu) return;
+	root.dataset.asfPluginMenu = "1";
+	const older = Boolean(root.dataset.asfMenuFolds); // another plugin's older block (menu groups that fold) runs already
+	root.dataset.asfMenuFolds = "1"; // and one that loads later leaves the menu to this block
 
-	const STORE = "asf-menu-folds"; // group number -> folded, only where the user's choice differs from the automatic one
-	const CONFIG = 1; // the second group, the least used one
-	const WIDE = ".app:not(.app--small-navigation)"; // the icon-only menu has no headings to click
+	const STORE = "asf-plugin-menu"; // { page, inside, open, last }, set on UI Config (page, inside) or by use (open, last)
+	const TIME = 260;
+	const EASE = "cubic-bezier(.4, 0, .2, 1)";
+	const WIDE = ".app:not(.app--small-navigation)";
+	const SMALL = ".app--small-navigation"; // icons only: no headings, and names pop out sideways, so nothing may scroll
+	const GROUP = ".navigation-category:not(.navigation-category--pull-bottom)";
+	const TITLE = ".navigation-category__title";
+	const PAGE_LINK = ".side-navigation [id$='-asf-menu-link']";
 
 	const style = document.createElement("style");
 	style.textContent = `
-		${WIDE} .side-navigation { overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--color-text-disabled) transparent; }
-		${WIDE} .side-navigation > .navigation-category { flex-shrink: 0; }
-		.navigation-category__title[aria-expanded] { box-sizing: border-box; width: 100%; cursor: pointer; user-select: none; }
-		.navigation-category__title[aria-expanded]:hover { color: var(--color-text-secondary); }
-		.navigation-category__title[aria-expanded]:focus-visible { outline: 2px solid var(--color-theme); outline-offset: -2px; }
-		.navigation-category__title[aria-expanded]::after { content: ""; flex: none; width: .4em; height: .4em; margin: -.2em .2em 0 auto; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-		.navigation-category__title[aria-expanded="false"]::after { margin-top: 0; transform: rotate(-45deg); }
-		${WIDE} .navigation-category[data-folded] > :not(.navigation-category__title) { display: none !important; }
-		html:not(.freebies-embedded):not(.sam-embedded) .navigation-category[data-folded]:has(.navigation-link--active) > .navigation-category__title,
-		.navigation-category[data-folded]:has(.freebies-active, .sam-active) > .navigation-category__title { box-shadow: inset 3px 0 var(--color-theme); }
+		.side-navigation > .navigation-category--pull-bottom { flex: none; }
+		${WIDE} .side-navigation { overflow: hidden; }
+		${WIDE} .side-navigation > ${GROUP} { flex: 0 1 auto; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--color-text-disabled) transparent; }
+		${WIDE} .side-navigation > ${GROUP}:is([data-shut], [data-moving]) { flex: none; overflow: hidden; }
+		${WIDE} .side-navigation > ${GROUP} > ${TITLE} { position: sticky; top: 0; z-index: 1; }
+		${WIDE} .side-navigation > ${GROUP}[data-shut]:not([data-moving]) > :not(${TITLE}) { display: none !important; }
+		${GROUP} > ${TITLE}[aria-expanded] { box-sizing: border-box; width: 100%; cursor: pointer; user-select: none; }
+		${GROUP} > ${TITLE}[aria-expanded]:hover { color: var(--color-text-secondary); }
+		${GROUP} > ${TITLE}[aria-expanded]:focus-visible, .asf-plugin-arrow:focus-visible { outline: 2px solid var(--color-theme); outline-offset: -2px; }
+		${GROUP} > ${TITLE}[aria-expanded]::after, .asf-plugin-arrow::after { content: ""; flex: none; width: .4em; height: .4em; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform ${TIME}ms ${EASE}; }
+		${GROUP} > ${TITLE}[aria-expanded]::after { margin: 0 .2em 0 auto; }
+		${GROUP}[data-shut] > ${TITLE}::after, .asf-plugin-arrow[aria-expanded="false"]::after { transform: rotate(-45deg); }
+		.asf-plugin-arrow { display: flex; align-items: center; align-self: stretch; margin: 0 -1.2em 0 auto; padding: 0 1.05em; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+		.asf-plugin-list { overflow: hidden; }
+		${WIDE} .asf-plugin-list[data-shut]:not([data-moving]) { display: none; }
+		${WIDE} .asf-plugin-list .navigation-link { box-sizing: border-box; padding-left: 2.1em; }
+		${SMALL} .side-navigation > ${GROUP} { display: flex; flex-direction: column; min-height: 0; }
+		${SMALL} .side-navigation > ${GROUP} .navigation-link { flex: 0 1 2.9em; min-height: 1.4em; padding-block: 0; }
+		${SMALL} .asf-plugin-list { display: contents; }
+		${SMALL} .asf-plugin-arrow { display: none; }
+		@media (prefers-reduced-motion: reduce) { ${GROUP} > ${TITLE}::after, .asf-plugin-arrow::after { transition: none !important; } }
 	`;
 	document.head.appendChild(style);
 
-	let choices = {};
+	let saved = {};
 	try {
-		choices = JSON.parse(localStorage.getItem(STORE)) || {};
-	} catch { /* no storage: choices last until the page is reloaded */ }
-
-	const groupsOf = (nav) => [...nav.children].filter((group) => group.classList.contains("navigation-category"));
-	const automatic = new Map(); // group number -> folded, if it were up to us
-	let observed = null;
-	let last = "";
-
-	function fold(group, folded) {
-		if (group.hasAttribute("data-folded") !== folded) group.toggleAttribute("data-folded", folded);
-		const title = group.querySelector(".navigation-category__title");
-		if (!title) return;
-		if (title.getAttribute("role") !== "button") {
-			title.setAttribute("role", "button");
-			title.tabIndex = 0;
-		}
-		if (title.getAttribute("aria-expanded") !== String(!folded)) title.setAttribute("aria-expanded", String(!folded));
+		saved = JSON.parse(localStorage.getItem(STORE)) || {};
+		localStorage.removeItem("asf-menu-folds"); // the older block's choices
+	} catch { /* no storage: ASF-ui's own settings need it too */ }
+	function save(changes) {
+		Object.assign(saved, changes);
+		try {
+			localStorage.setItem(STORE, JSON.stringify(saved));
+		} catch { /* no storage */ }
 	}
 
-	const stateOf = (nav) => [nav.clientHeight, nav.clientWidth, nav.querySelectorAll(".navigation-link").length, nav.querySelectorAll("[aria-expanded]").length, JSON.stringify(choices)].join();
+	// The plugin pages in the menu: name for the URL hash -> menu entry
+	const pages = () => new Map([...document.querySelectorAll(PAGE_LINK)].map((link) => [link.id.slice(0, -"-asf-menu-link".length), link]));
+	const isOn = (page) => location.hash === `#${page}` || location.hash.startsWith(`#${page}=`);
 
+	// ---------- opening and closing ----------
+	const calm = matchMedia("(prefers-reduced-motion: reduce)");
+	const running = new Map(); // element -> its animation
+	const heightOf = (element) => element.getBoundingClientRect().height;
+
+	// Changes which elements are shut, then moves every height with the same timing, so nothing below them jumps
+	function change(elements, isShut, animate) {
+		const before = elements.map(heightOf);
+		elements.forEach((element) => {
+			if (running.has(element)) running.get(element).cancel();
+			running.delete(element);
+			element.removeAttribute("data-moving");
+			element.toggleAttribute("data-shut", isShut(element));
+		});
+		if (!animate || calm.matches) return;
+		const after = elements.map(heightOf);
+		elements.forEach((element, index) => {
+			if (Math.abs(before[index] - after[index]) < 1) return;
+			element.setAttribute("data-moving", "");
+			const move = element.animate([{ height: `${before[index]}px` }, { height: `${after[index]}px` }], { duration: TIME, easing: EASE });
+			running.set(element, move);
+			move.onfinish = () => {
+				running.delete(element);
+				element.removeAttribute("data-moving");
+			};
+		});
+	}
+
+	const groupsOf = (nav) => [...nav.children].filter((element) => element.matches(GROUP) && element.querySelector(TITLE));
+
+	// Opens one group and shuts all others (or shuts them all, without a group)
+	function openGroup(nav, open, animate) {
+		const groups = groupsOf(nav);
+		change(groups, (group) => group !== open, animate);
+		for (const group of groups) {
+			const title = group.querySelector(TITLE);
+			title.setAttribute("role", "button");
+			title.tabIndex = 0;
+			title.setAttribute("aria-expanded", String(group === open));
+		}
+	}
+
+	function openList(open, animate) {
+		const list = document.querySelector(".asf-plugin-list");
+		const arrow = document.querySelector(".asf-plugin-arrow");
+		if (!list || !arrow) return;
+		change([list], () => !open, animate);
+		arrow.setAttribute("aria-expanded", String(open));
+	}
+
+	function onMenu(event) {
+		const target = event.target;
+		if (!target.closest || (event.type === "keydown" && event.key !== "Enter" && event.key !== " ")) return;
+		const arrow = target.closest(".asf-plugin-arrow");
+		if (arrow) {
+			// The arrow sits in the Plugins link: neither ASF-ui nor a plugin may take this for a click on the link
+			event.stopImmediatePropagation();
+			if (event.type === "keydown") return; // the browser turns the key into a click
+			event.preventDefault();
+			const open = arrow.getAttribute("aria-expanded") !== "true";
+			openList(open, true);
+			save({ open });
+			return;
+		}
+		const title = target.closest(`.side-navigation ${TITLE}[aria-expanded]`);
+		if (!title) return;
+		if (older) event.stopImmediatePropagation();
+		const group = title.parentElement;
+		if (!group.matches(GROUP)) return;
+		if (event.type === "keydown") event.preventDefault();
+		settled = true;
+		openGroup(group.parentElement, group.hasAttribute("data-shut") ? group : null, true);
+	}
+	window.addEventListener("click", onMenu, true);
+	window.addEventListener("keydown", onMenu, true);
+
+	// ASF-ui draws the menu after logging in: start with the group of the page that is open. Plugin pages show on a hash
+	// over another page, and their entries are in the first group.
+	let settled = false; // the first group to show is decided, by the page or by a click
+	function startMenu(nav) {
+		if (older) document.querySelectorAll("style").forEach((element) => {
+			if (element.textContent.includes("[data-folded]")) element.remove();
+		});
+		const groups = groupsOf(nav);
+		if (groups.length < 2) return;
+		const drawn = !groups.every((group) => group.querySelector(TITLE).hasAttribute("aria-expanded"));
+		if (drawn) settled = false;
+		if (settled) return;
+		// The current page's entry is marked a moment after the menu is drawn
+		const current = location.hash ? groups[0] : groups.find((group) => group.querySelector(".navigation-link--active"));
+		if (current) settled = true;
+		if (drawn || current) openGroup(nav, current || groups[0], false);
+	}
+
+	// ---------- plugin pages inside the Plugins entry ----------
+	function placePages(nav) {
+		if (!saved.inside) return;
+		const links = [...pages()];
+		const outside = links.filter(([, link]) => !link.closest(".asf-plugin-list"));
+		if (outside.length === 0) return;
+		let list = nav.querySelector(".asf-plugin-list");
+		if (!list) {
+			const plugins = nav.querySelector(".navigation-link[href$='/plugins']");
+			if (!plugins) return;
+			list = document.createElement("div");
+			list.className = "asf-plugin-list";
+			plugins.after(list);
+			const arrow = document.createElement("button");
+			arrow.type = "button";
+			arrow.className = "asf-plugin-arrow";
+			arrow.setAttribute("aria-label", "Plugin pages");
+			plugins.appendChild(arrow);
+		}
+		list.append(...outside.map(([, link]) => link));
+		openList(Boolean(saved.open) || links.some(([page]) => isOn(page)), false);
+	}
+
+	// ---------- default page ----------
+	// ASF-ui picks its default page when it is opened at its root, and resets one it doesn't know to Bots. So a plugin page
+	// is kept here, and opened over ASF-ui's own default page, which is also what shows once the plugin is gone.
+	let waiting = null; // the plugin page to open, until its entry is in the menu
+	(function findStartPage() {
+		const opened = performance.getEntriesByType("navigation")[0];
+		if (!opened) return;
+		const base = `/${String(window.__BASE_PATH__ || "").replace(/^\/|\/$/g, "")}/`.replace("//", "/");
+		const url = new URL(opened.name);
+		const path = `${url.pathname.replace(/\/$/, "")}/`;
+		if (url.hash || ![base, `${base}home/`, `${base}setup/`].includes(path)) return;
+		let view = null;
+		try {
+			view = JSON.parse(localStorage.getItem("asf-ui:settings:default-view"));
+		} catch { /* not set */ }
+		waiting = saved.page || (view === "_last-visited-page" && saved.last) || null;
+	})();
+	const stopWaiting = () => { waiting = null; };
+	window.addEventListener("pointerdown", stopWaiting, { capture: true, once: true });
+	window.addEventListener("popstate", stopWaiting, { once: true });
+
+	function openStartPage() {
+		if (!waiting) return;
+		const page = waiting;
+		// Not before ASF-ui has opened a page from its menu (setup and welcome aren't in it)
+		if (!pages().has(page) || !document.querySelector(".side-navigation .navigation-link--active")) return;
+		stopWaiting();
+		history.replaceState(history.state, "", `${location.pathname}${location.search}#${page}`);
+		window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+		const nav = document.querySelector(".side-navigation");
+		openGroup(nav, pages().get(page).closest(GROUP), false);
+		openList(true, false);
+	}
+
+	// For ASF-ui's "Last visited page", which only knows its own pages
+	function rememberPage() {
+		if (waiting) return;
+		const last = [...pages().keys()].find(isOn) || null;
+		if (last !== (saved.last || null)) save({ last });
+	}
+	window.addEventListener("hashchange", rememberPage);
+	window.addEventListener("popstate", rememberPage);
+	window.addEventListener("pagehide", rememberPage);
+
+	// ---------- UI Config ----------
+	// Both settings are saved with ASF-ui's own Save button, which then reloads the page
+	let form = null; // { select, page, place, picked }: the Default page list on screen, and what is chosen in it
+	const VALUE = "plugin:";
+
+	function addSettings() {
+		const select = document.querySelector("main select#defaultView");
+		const links = select ? pages() : null;
+		if (!select || links.size === 0) {
+			form = null;
+			return;
+		}
+		if (!form || form.select !== select) form = { select, page: links.has(saved.page) ? saved.page : null, place: null, picked: false };
+
+		for (const [page, link] of links) {
+			if ([...select.options].some((option) => option.value === VALUE + page)) continue;
+			const option = document.createElement("option");
+			option.value = VALUE + page;
+			option.textContent = link.querySelector(".navigation-link__name").textContent.trim();
+			const added = [...select.options].filter((other) => other.value.startsWith(VALUE)).pop();
+			(added || select.options[0]).after(option);
+		}
+		// ASF-ui puts its own choice back when it redraws the list
+		if (form.page && select.value !== VALUE + form.page) select.value = VALUE + form.page;
+
+		const row = select.closest(".form-item");
+		if (!row || document.getElementById("asfPluginPlace")) return;
+		const copy = row.cloneNode(true);
+		const place = copy.querySelector("select");
+		place.id = place.name = "asfPluginPlace";
+		place.replaceChildren(new Option("Under Control", "control"), new Option("Inside Plugins", "inside"));
+		place.value = (form.place || (saved.inside ? "inside" : "control"));
+		place.addEventListener("change", () => { form.place = place.value; });
+		const label = copy.querySelector(".form-item__label");
+		if (label) label.firstChild.textContent = "Plugin pages ";
+		const help = copy.querySelector(".form-item__description");
+		if (help) {
+			(help.firstElementChild || help).textContent = "Decide where the side menu lists the pages that plugins add.";
+			help.style.display = "none";
+			const icon = copy.querySelector(".form-item__description-icon");
+			if (icon) icon.addEventListener("click", () => { help.style.display = help.style.display ? "" : "none"; });
+		}
+		row.after(copy);
+	}
+
+	window.addEventListener("change", (event) => {
+		if (!form || event.target !== form.select) return;
+		const value = form.select.value;
+		form.picked = true;
+		form.page = value.startsWith(VALUE) ? value.slice(VALUE.length) : null;
+		if (form.page) event.stopImmediatePropagation(); // ASF-ui keeps its own page, to fall back on
+	}, true);
+
+	window.addEventListener("click", (event) => {
+		if (!form || !event.target.closest || !event.target.closest("main .button--confirm")) return;
+		if (form.picked) save({ page: form.page }); // else a page whose plugin isn't here now stays chosen
+		if (form.place) save({ inside: form.place === "inside", open: form.place === "inside" });
+	}, true);
+
+	// ---------- keeping up with ASF-ui ----------
 	function apply() {
 		const nav = document.querySelector(".side-navigation");
 		if (!nav) return;
-		if (nav !== observed) {
-			observed = nav;
-			sizes.disconnect();
-			sizes.observe(nav);
-		}
-		const groups = groupsOf(nav);
-		if (groups.length === 0) return;
-
-		// Measuring lays out the menu, so only do it when something that matters has changed
-		if (stateOf(nav) === last) return;
-
-		groups.forEach((group, index) => fold(group, choices[index] === true));
-		automatic.clear();
-		if (groups.length > CONFIG && nav.scrollHeight > nav.clientHeight) automatic.set(CONFIG, true);
-		if (choices[CONFIG] === undefined && automatic.get(CONFIG)) fold(groups[CONFIG], true);
-		last = stateOf(nav);
+		startMenu(nav);
+		placePages(nav);
+		openStartPage();
+		rememberPage();
+		addSettings();
 	}
-
-	const sizes = new ResizeObserver(apply);
-
-	function toggle(event) {
-		const title = event.target.closest && event.target.closest(".side-navigation .navigation-category__title[aria-expanded]");
-		if (!title) return;
-		if (event.type === "keydown") {
-			if (event.key !== "Enter" && event.key !== " ") return;
-			event.preventDefault();
-		}
-		const group = title.parentElement;
-		const index = groupsOf(group.parentElement).indexOf(group);
-		if (index < 0) return;
-		const folded = !group.hasAttribute("data-folded");
-		if (folded === Boolean(automatic.get(index))) delete choices[index]; else choices[index] = folded;
-		try {
-			localStorage.setItem(STORE, JSON.stringify(choices));
-		} catch { /* no storage */ }
-		apply();
-		title.scrollIntoView({ block: "nearest" });
-	}
-	document.addEventListener("click", toggle);
-	document.addEventListener("keydown", toggle);
-
-	// ASF-ui draws the menu after logging in, and plugins add their entries after that
 	let queued = false;
 	new MutationObserver(() => {
 		if (queued) return;
 		queued = true;
 		requestAnimationFrame(() => {
 			queued = false;
-			apply();
+			try {
+				apply();
+			} catch { /* leave ASF-ui alone */ }
 		});
 	}).observe(document.body, { childList: true, subtree: true });
-	apply();
+	try {
+		apply();
+	} catch { /* leave ASF-ui alone */ }
 })();
