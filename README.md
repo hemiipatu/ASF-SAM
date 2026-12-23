@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 6.1.0.19 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 6.1.0.20 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -112,7 +112,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
 | Reset a game | **Reset…**: unprotected stats go back to their defaults, optionally also locking unprotected achievements |
 | Reload from Steam | Refresh button (↻) |
 | Schedule unlocks | **Schedule** tab (see [Scheduling Achievements](#scheduling-achievements)) |
-| See all schedules | **Schedules** button at the top of the SAM page; **Show** picks all bots or one bot |
+| See all schedules | **Schedules** button at the top of the SAM page; the list beside its title picks all bots or one bot |
 | Use the keyboard | **Ctrl+/** or **Keyboard shortcuts** at the bottom of the page lists the keys (see [Keyboard shortcuts](#keyboard-shortcuts)) |
 | Use commands | Send `samhelp` to a bot or in ASF's console/Commands page |
 
@@ -152,8 +152,8 @@ name, the parameters show as a hint, and `help <command>` describes it.
 Scheduling unlocks a game's achievements at the same pace as another player.
 
 1. Open a game and select the **Schedule** tab.
-2. Enter a Steam Community or Steam Hunters profile URL (`/id/...` or `/profiles/...`) and choose **Load player**. Custom URLs are resolved through Steam Community. The preview shows the player's name and Steam ID.
-3. Review the scheduled and skipped achievements, then choose **Save & start** (or **Save paused**). **Pause**, **Start / resume** and **Delete** control it afterwards.
+2. Enter a Steam Community or Steam Hunters profile URL (`/id/...` or `/profiles/...`) and choose **Load player**. Custom URLs are resolved through Steam Community.
+3. Review the timeline, which shows when each achievement would unlock, then choose **Save & start** (or **Save paused**). **Pause** and **Resume** control it afterwards; **More** holds **Replace schedule** and **Delete**.
 
 ![A game's Schedule tab with a player loaded: 10 achievements over about 10 hours, the skipped ones, and each unlock's wait, with a 30-hour gap shortened to a 10-minute break](docs/images/schedule-preview.png)
 
@@ -161,11 +161,24 @@ Scheduling unlocks a game's achievements at the same pace as another player.
 
 - The first achievement unlocks immediately. Later ones follow the source player's intervals, including time spent on skipped achievements.
 - Achievements the bot already has, protected ones, ones in DLC the bot doesn't own, archived ones, and ones without a recorded unlock time are skipped. Simultaneous unlocks are ordered by achievement ID.
-- **Breaks**: gaps longer than a threshold (default 6 hours) can be replaced with a short break (default 10 minutes).
-- **Speed**: all other gaps can be sped up by a multiplier (1 = real time, up to 1000).
-- When either shortens a wait, the preview also says how long the player really took.
-- **Single waits**: choose a wait in the **Preview** before saving, or in **Unlock order** while the schedule is paused or queued, to set it yourself (at least 5 seconds; the first may be 0). An edited wait replaces the break and speed settings, turns blue and shows the original. **Use automatic** puts one back, **Reset edited waits** all of them. Loading the same player again, such as with another speed, keeps edits made in the preview. Time already waited still counts. Unlocked achievements and the order can't be edited.
-- **Order**, **Name** and **Wait** sort the list (choose the active one again to reverse it). Only the view changes: each achievement keeps its number.
+- **Shorten long breaks**: waits longer than a limit (6 hours unless changed) become a short one (10 minutes). Both are set in days, hours and minutes.
+- **Speed**: all other waits can be sped up by a multiplier (1 = real time, up to 1000).
+- Changing either updates a loaded player's timeline at once, which also says how long the player really took.
+- **Single waits**: choose the pencil beside an achievement, before saving or while the schedule is paused or queued, to set its wait yourself (at least 5 seconds; the first may be 0). An edited wait replaces the break and speed settings, turns blue and shows the original. **Use automatic** puts one back, **Reset edited waits** all of them. Edits made before saving are kept when the settings change or the same player is loaded again. Time already waited still counts. Unlocked achievements and the order can't be edited.
+
+#### Playing the game
+
+**Play this game while the schedule runs** (on for new schedules, off for ones saved before it existed) has ASF play the game while its achievements unlock. It can be changed at any time.
+
+1. The game goes to the front of the bot's farming queue (as `fqadd` does), so ASF farms its cards first, if it has any.
+2. Once it has no cards left, ASF keeps playing it (as `play` does) until the schedule finishes.
+3. When the schedule finishes, is paused or deleted, or stops at an error, the game is taken out of the farming queue again, unless you had put it there yourself, and ASF's normal farming resumes.
+
+- The bot's other games wait meanwhile, as Steam only drops cards for the game being farmed. Other bots carry on.
+- Schedules running at the same time on one bot are played together (up to 32 games), once their cards are farmed one after the other.
+- If you have paused farming in ASF, the plugin leaves it paused and doesn't play. The page says so.
+- While the account is used elsewhere, or after a reconnect, it waits and then plays again.
+- Achievements unlock on time whether or not the game is being played.
 
 #### Running and resuming
 
@@ -173,12 +186,12 @@ A started schedule runs inside ASF until it is paused, deleted, completed, or st
 
 - Waiting time only counts while the schedule is running **and** its bot is online. Time while ASF is closed or the bot is offline does not count, so there is no burst of catch-up unlocks.
 - Schedules are saved after every unlock (and every 30 seconds while their time is counting) and resume automatically after ASF restarts.
-- A Steam error pauses the schedule and shows the error; **Start / resume** clears it.
+- A Steam error stops the schedule and shows the error; **Resume** clears it.
 - Before each unlock the bot's state is re-read; an achievement that is already unlocked is simply skipped.
 
 #### Queue or run several at once
 
-Each bot has a setting, at the top of its group on the **Schedules** page, for what happens when you start a schedule while it's already running one:
+Each bot has a setting, **Run schedules** on its card on the **Schedules** page, for what happens when you start a schedule while it's already running one:
 
 | Setting | Starting another schedule |
 | :--- | :--- |
@@ -186,13 +199,15 @@ Each bot has a setting, at the top of its group on the **Schedules** page, for w
 | **Several at once** | Runs it alongside the queue |
 | **Ask each time** | Asks whether to **Queue it** or **Run alongside** |
 
-![The Schedules page: Alpha runs one game with two queued behind it (One at a time), Beta runs two side by side (Several at once) and has one complete](docs/images/schedules.png)
+![The Schedules page: Alpha farms a game's cards while its achievements unlock, with two games up next and when they start; Beta plays one game, and an error has stopped another](docs/images/schedules.png)
+
+The page starts with the next unlock of any bot, then has a card per bot: what it's doing, its running, paused and stopped schedules, when the queued ones are likely to start, and the finished ones.
 
 - The queue runs one schedule at a time. When it completes or is deleted, the first queued one starts by itself, and its first achievement unlocks right away.
 - Schedules run **alongside** sit outside the queue: they don't hold it up, and finishing them doesn't move it on. So a bot can work through its queue while one or more other games run next to it.
 - **Pausing** the running schedule, or a Steam error, holds the queue until it's resumed. **Pausing** a queued schedule takes it out of the queue.
-- Queued games have **Move up**, **Move down** (on the **Schedules** page), **Run alongside** and **Run now**. **Run alongside** starts it next to the queue; **Run now** takes the queue's place and puts the queue's running schedule back at the front, where it left off.
-- On the **Schedules** page, **Move up** on the first queued game moves it to the top and starts it, like **Run now**, after asking. **Move down** on the queue's running game swaps it back: the first queued game runs and the other returns to number 1.
+- Queued games have **Run now** and, under **More**, **Run alongside** and **Take out of queue**; the **Schedules** page adds **Move up** and **Move down**. **Run alongside** starts it next to the queue; **Run now** takes the queue's place and puts the queue's running schedule back at the front, where it left off.
+- On the **Schedules** page, **Move down** on the queue's running game swaps it, after asking: the first queued game runs and the other returns to number 1.
 - Switching a bot to **Several at once** starts its whole queue alongside. Switching back to **One at a time** leaves running schedules running; only new starts are queued.
 - Different bots always run side by side. The setting is kept in `schedules\bots.settings`.
 
@@ -264,6 +279,7 @@ If the plugin folder isn't writable, `schedules\` and `asf-ui\` are created in `
 
 - `ScheduleBuilder`: resolves profiles and builds the schedule with SAM's timing rules
 - `ScheduleManager`: runs, saves and resumes schedules
+- `GamePlayer`: plays the games of running schedules with ASF's farming queue, Play and Resume, and undoes it afterwards
 
 ### 6. **AsfUiMenu** and **www\** - Web interface
 

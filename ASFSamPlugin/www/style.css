@@ -96,11 +96,6 @@ a { text-decoration: none; color: var(--color-theme); }
 .form-item__confirmation { margin-bottom: 1em; }
 .form-item__buttons { align-items: center; display: flex; flex-wrap: wrap; gap: .5em; }
 
-/* ASF-ui config pages: label | value on one row, description underneath the value */
-.form-item--config { display: grid; grid-column-gap: 1em; grid-template-areas: "label value" ". description"; grid-template-columns: minmax(min-content, var(--label-width, 9em)) 1fr; grid-template-rows: auto auto; }
-.form-item--config > .form-item__label { grid-area: label; height: 2.66667em; margin-bottom: 0; }
-.form-item--config > .form-item__value { grid-area: value; min-width: 0; }
-.form-item--config > .form-item__description { grid-area: description; margin-top: .35em; }
 
 .pull-right { margin-left: auto !important; }
 
@@ -169,8 +164,8 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 
 
 .sam-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5em; }
-/* A card or schedule row fading out after the layout changed, placed where it was (see playLayoutChange in app.js) */
-.sam-grid > .sam-leaving, #schedules > .sam-leaving, #achievements > .sam-leaving { position: absolute; margin: 0; pointer-events: none; z-index: 1; }
+/* A card or achievement row fading out after the layout changed, placed where it was (see playLayoutChange in app.js) */
+.sam-grid > .sam-leaving, #achievements > .sam-leaving { position: absolute; margin: 0; pointer-events: none; z-index: 1; }
 
 .card {
 	contain: layout paint;
@@ -215,8 +210,6 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 .sam-art--card .sam-art__letter { font-size: 2.5em; }
 .sam-art--logo { max-width: 40vw; border-radius: 2px; }
 .sam-art--logo .sam-art__letter { font-size: 3em; }
-.sam-art--row { width: 92px; border-radius: 2px; }
-.sam-art--row .sam-art__letter { font-size: 1.25em; }
 .sam-art--icon { width: 48px; aspect-ratio: 1; border-radius: 2px; }
 .sam-art--icon .sam-art__letter { font-size: 1.25em; }
 /* A locked achievement whose grey icon is missing shows its colour icon greyed */
@@ -237,7 +230,7 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 
 /* Loading placeholders: grey bones in the shape of cards and rows, with a shimmer.
    Translucent grey, so they sit on light and dark surfaces alike. */
-.sam-skeleton, #schedules .sam-skeleton { cursor: default; pointer-events: none; }
+.sam-skeleton { cursor: default; pointer-events: none; }
 .sam-skeleton.card:hover { border-color: var(--color-border); }
 .sam-bone {
 	display: block;
@@ -248,7 +241,7 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 }
 .sam-bone--image { width: 100%; aspect-ratio: 460 / 215; border-radius: 0; }
 .sam-bone--icon { width: 48px; height: 48px; flex: none; }
-.sam-bone--header { width: 92px; height: 43px; flex: none; }
+.sam-bone--name { width: 9em; height: 1.4em; }
 .sam-bone--line { height: .8em; width: 85%; margin: .3em 0; }
 .sam-bone--short { width: 50%; height: .7em; }
 .card.sam-skeleton span { display: block; padding: .5em .6em; }
@@ -377,9 +370,8 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 .muted { color: var(--color-text-dark); }
 li.muted, li.error-text { padding: .5em .75em; }
 .row .wait { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; font-size: .85em; }
-#schedules, #achievements { position: relative; }
+#achievements { position: relative; }
 #achievements .row { transition: border-color .25s, background-color .25s; }
-#schedules .row { cursor: pointer; }
 
 .badge {
 	display: inline-block;
@@ -393,27 +385,11 @@ li.muted, li.error-text { padding: .5em .75em; }
 	vertical-align: middle;
 }
 
-.state-pill { font-size: .8em; padding: .1em .6em; border-radius: 2px; background: var(--color-status-offline); color: #fff; white-space: nowrap; }
-.state-pill.running { background: var(--color-status-farming); }
-.state-pill.error { background: var(--color-button-cancel); }
-.state-pill.queued { background: var(--color-theme); }
-/* Schedules page: one group per bot (its running schedule, then its queue), with queue buttons on queued rows */
-#schedules .sam-group { display: flex; align-items: center; justify-content: space-between; gap: .75em; padding: .9em .75em .3em; font-weight: 600; color: var(--color-text-dark); cursor: default; }
-.sam-schedules-head { display: flex; align-items: center; justify-content: space-between; gap: .5em 1.5em; flex-wrap: wrap; margin-bottom: .25em; }
-.sam-note { flex: 1 1 20em; margin: 0; font-size: .9375em; color: var(--color-text-dark); }
-.sam-schedules-show { display: flex; align-items: center; gap: .5em; margin-left: auto; }
-.sam-schedules-show .form-item__label { margin: 0; }
-#schedules .sam-mode { width: auto; height: 2em; font-weight: 400; }
-#schedules .sam-group:first-child { padding-top: .2em; }
 /* Achievements grouped by DLC: one heading per Steam achievement set, with its unlocked count */
 #achievements .sam-set { display: flex; align-items: center; justify-content: space-between; gap: .75em; padding: .9em .75em .3em; font-weight: 600; color: var(--color-text-dark); }
 #achievements .sam-set:first-child { padding-top: .2em; }
 #achievements .sam-set .badge { margin-left: .5em; }
 .sam-set__count { font-variant-numeric: tabular-nums; font-weight: 400; }
-.sam-queue-buttons { display: inline-flex; gap: .3em; flex: none; }
-.sam-queue-button { justify-content: center; width: 2.2em; padding: 0; }
-.sam-queue-button > .icon { margin-right: 0; }
-.sam-flip svg { transform: rotate(180deg); }
 
 .sam-warn {
 	display: flex; gap: .6em; align-items: center; padding: .75em; border-radius: 2px; cursor: pointer;
@@ -448,15 +424,10 @@ input[type="checkbox"]:hover:not(:disabled) { border-color: var(--color-theme); 
 input[type="checkbox"]:focus-visible { outline: 2px solid var(--color-theme); outline-offset: 2px; }
 input[type="checkbox"]:disabled { cursor: not-allowed; opacity: .6; }
 
-/* A row of inputs and text, all on the inputs' 2.66667em line */
-.sam-fields { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; min-height: 2.66667em; }
-.sam-fields > span, .sam-fields > label { line-height: 2.66667em; white-space: nowrap; }
-.sam-number { width: 5.5em; flex: none; }
 /* Numbers sit in the middle of their box. The left padding matches the spin buttons on the right,
    so the value is centred in the whole box, not just in the space beside the arrows. */
 input[type="number"] { text-align: center; padding-left: calc(8px + 1em); }
 
-.sched-head { display: flex; gap: 1em; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
 .progress { height: 6px; border-radius: 2px; background: var(--color-background); overflow: hidden; margin-top: 1em; }
 .progress div { height: 100%; width: 0; background: var(--color-theme); transition: width .3s; }
 .error-text { color: var(--color-button-cancel); }
@@ -543,9 +514,6 @@ kbd {
 body.embedded #home-asf { display: none; }
 body.embedded .main-container { padding-top: 1em; }
 
-/* Schedule lists: heading, Reset edited waits and the sort on one line */
-.sam-list-head { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5em .75em; margin-bottom: 1em; }
-.sam-list-head .subtitle { margin: 0 auto 0 0; }
 #wait-dialog .sam-link, #sched-reset-waits, #sched-preview-reset-waits { font-size: .9375em; }
 
 /* A wait that can be edited: plain text with a small icon, tinted when pointed at or open */
@@ -554,13 +522,10 @@ body.embedded .main-container { padding-top: 1em; }
 	border: 0; border-radius: .1875em; background: none; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer;
 }
 .sam-wait .icon { color: var(--color-theme); font-size: .9em; opacity: .75; }
-.sam-wait:hover, .row.editing .sam-wait { background: color-mix(in srgb, var(--color-theme) 14%, transparent); }
+.sam-wait:hover, li.editing .sam-wait { background: color-mix(in srgb, var(--color-theme) 14%, transparent); }
 .sam-wait:focus-visible { outline: 2px solid var(--color-theme); outline-offset: -2px; }
 .wait.edited { color: var(--color-theme); font-weight: 600; }
-.wait.edited .muted { font-weight: 400; }
 .app--dark-mode .wait.edited, .app--dark-mode .sam-wait .icon { color: var(--color-theme-light); }
-.sam-wait + .muted { padding-right: 1.4em; }
-.row.editing { border-color: var(--color-theme); }
 
 /* The panel it opens */
 #wait-dialog { position: fixed; inset: auto; width: 21.5em; max-width: calc(100vw - 16px); margin: 0; padding: 0; box-shadow: 0 8px 28px rgba(0, 0, 0, .28), 0 0 0 1px rgba(127, 127, 127, .18); }
@@ -589,6 +554,127 @@ body.embedded .main-container { padding-top: 1em; }
 .sam-duration__foot .sam-link { padding-left: 0; }
 .sam-duration__foot .button { margin: 0 0 0 auto; }
 
+/* ---------- schedules ---------- */
+/* What happens next, then the details, with the buttons beside them */
+.sched-head { display: flex; gap: .85em 1em; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.sched-head > div:first-child { flex: 1 1 16em; min-width: 0; }
+.sched-title { margin: 0; font-size: 1.45em; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sched-sub { margin: .25em 0 0; font-size: .9375em; overflow-wrap: anywhere; }
+.sched-buttons { display: flex; gap: .5em; }
+.sched-buttons .button { margin: 0; white-space: nowrap; }
+.sched-play { margin-top: 1em; padding-top: .85em; border-top: 1px solid rgba(127, 127, 127, .2); }
+.sched-play .sam-check { margin: 0 0 .2em; }
+.sched-play .form-item__description { margin: 0; padding-left: 1.72em; }
+.sched-plan { margin-top: 1.1em; padding-top: 1.1em; border-top: 1px solid rgba(127, 127, 127, .2); }
+.sched-player { display: flex; gap: .5em; }
+.sched-player .form-item__input { flex: 1; min-width: 0; }
+.sched-player .button { flex: none; margin: 0; white-space: nowrap; }
+.sched-find { display: inline-block; margin-top: .5em; font-size: .9375em; }
+#sched-form .form-item { margin-bottom: 0; }
+#sched-problem { margin: .75em 0 0; }
+#sched-reset-waits, #sched-preview-reset-waits { display: block; margin: 0 0 .5em auto; }
+
+/* Breaks and speed: three equal boxes over the full width, their values in the middle */
+.sched-settings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35em 1.6em; align-items: end; margin-top: 1em; padding-top: 1em; border-top: 1px solid rgba(127, 127, 127, .2); }
+.sched-settings__breaks { grid-column: 1 / 3; display: flex; align-items: center; gap: .5em; font-weight: 600; font-size: .9375em; cursor: pointer; }
+.sched-settings__speed { margin: 0; font-size: .9375em; align-self: center; }
+.sched-field__label { margin: .35em 0 .3em; font-size: .9em; }
+.sched-settings.no-breaks .sched-field:not(.sched-field--speed) { opacity: .45; }
+.sched-settings .sam-duration { height: 2.9em; }
+/* Digits have no descenders, so they need a little more room above to look centred */
+.sched-settings .sam-duration label { flex-wrap: wrap; align-content: center; padding: 3.5px 0 0; border-top: 2px solid transparent; line-height: 1; }
+.sched-settings .sam-duration input[type="number"] { height: 1em; max-width: none; font-size: 1.2em; line-height: 1; }
+.sched-settings .sam-duration input:disabled { cursor: not-allowed; }
+.sched-settings .sam-duration span { line-height: 1; }
+
+/* The timeline: time, a dot on the line, what happens, and the wait before it */
+.sam-timeline { margin: 0; padding: 0; list-style: none; }
+.sam-timeline li { position: relative; display: grid; grid-template-columns: 7.2em 1.4em minmax(0, 1fr) auto; gap: .8em; align-items: center; min-height: 3em; }
+.sam-timeline li::before { content: ""; position: absolute; left: 8.7em; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(127, 127, 127, .35); }
+.sam-timeline li:first-child::before { top: 50%; }
+.sam-timeline li:last-child::before { bottom: 50%; }
+.sam-timeline li:only-child::before { display: none; }
+.sam-timeline li.past::before { background: var(--color-theme); }
+.sam-timeline__time { text-align: right; font-size: .9375em; font-variant-numeric: tabular-nums; }
+.sam-timeline__dot { position: relative; justify-self: center; box-sizing: border-box; width: .8em; height: .8em; border-radius: 50%; border: 2px solid rgba(127, 127, 127, .7); background: var(--color-background-light); }
+.sam-timeline b { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.sam-timeline .past .sam-timeline__dot { background: var(--color-theme); border-color: var(--color-theme); }
+.sam-timeline .past .sam-timeline__time, .sam-timeline .past b { opacity: .7; }
+.sam-timeline .next .sam-timeline__dot { border-color: var(--color-theme); }
+.sam-timeline > .next b { color: var(--color-theme); }
+.app--dark-mode .sam-timeline > .next b { color: var(--color-theme-light); }
+.sam-timeline .day, .sam-timeline .fold, .sam-timeline .now { min-height: 2.4em; }
+.sam-timeline .day { font-size: .9em; font-weight: 600; }
+/* Its columns are measured in the smaller text, so the line has to be too */
+.sam-timeline .day { grid-template-columns: 8em 1.5556em minmax(0, 1fr) auto; gap: .8889em; }
+.sam-timeline .day::before { left: 9.6667em; }
+.sam-timeline .fold .sam-link { justify-self: start; padding: .3em 0; font-size: .9375em; }
+.sam-timeline .fold .icon { margin-right: .45em; vertical-align: -.125em; transition: transform .2s; }
+.sam-timeline .fold [aria-expanded="true"] .icon { transform: rotate(180deg); }
+.sam-timeline .now { font-weight: 600; }
+.sam-timeline .now .sam-timeline__dot { width: 1em; height: 1em; background: var(--color-status-farming); border-color: var(--color-status-farming); }
+.sam-timeline .now.stopped .sam-timeline__dot { background: var(--color-status-offline); border-color: var(--color-status-offline); }
+.sam-timeline .now.error .sam-timeline__dot { background: var(--color-button-cancel); border-color: var(--color-button-cancel); }
+.sam-timeline .past + .now::before { background: linear-gradient(var(--color-theme) 50%, rgba(127, 127, 127, .35) 50%); }
+.sam-timeline .wait { font-size: .875em; font-variant-numeric: tabular-nums; text-align: right; }
+/* An edited wait is blue in the time column too, where a schedule that isn't running shows it */
+.sam-timeline li:has(.wait.edited) .sam-timeline__time { color: var(--color-theme); font-weight: 600; }
+.app--dark-mode .sam-timeline li:has(.wait.edited) .sam-timeline__time { color: var(--color-theme-light); }
+.sam-timeline li.editing { background: color-mix(in srgb, var(--color-theme) 9%, transparent); }
+
+/* Something folded away under one line */
+.sam-fold { margin-top: .75em; font-size: .9375em; }
+.sam-fold summary { padding: .3em 0; color: var(--color-theme); cursor: pointer; }
+.app--dark-mode .sam-fold summary { color: var(--color-theme-light); }
+.sam-fold summary:focus-visible { outline: 2px solid var(--color-theme); }
+.sam-fold ul { margin: .25em 0 0; padding-left: 1.5em; }
+
+/* More: a button with a menu under it */
+.sam-more { position: relative; display: inline-flex; }
+.sam-more .button > .icon, .sam-more .sam-ghost > .icon { margin: 0 0 0 .45em; }
+.sam-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 9; min-width: 11em; padding: .3em 0; border-radius: 3px; background: var(--color-background-light); box-shadow: 0 6px 20px rgba(0, 0, 0, .28), 0 0 0 1px rgba(127, 127, 127, .25); }
+.sam-menu.up { top: auto; bottom: calc(100% + 4px); }
+.sam-menu button { display: block; width: 100%; padding: .55em 1em; border: 0; background: none; color: inherit; font: inherit; font-size: .9375em; text-align: left; white-space: nowrap; cursor: pointer; }
+.sam-menu button:hover, .sam-menu button:focus-visible { outline: 0; background: color-mix(in srgb, var(--color-theme) 16%, transparent); }
+.sam-menu .danger { color: var(--color-button-cancel); }
+.app--dark-mode .sam-menu .danger, .app--dark-mode .error-text { color: color-mix(in srgb, var(--color-button-cancel) 55%, #fff); }
+
+/* Schedules page: a card per bot, with its schedules, its queue and the finished ones */
+.sam-summary { flex: 1 0 100%; margin-top: .2em; padding-top: .8em; border-top: 1px solid rgba(127, 127, 127, .2); }
+.sam-summary:empty { display: none; }
+.sam-summary .sched-title { font-size: 1.25em; }
+.sam-summary .sched-sub { margin-top: .15em; }
+.sam-bot__head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6em 1em; margin-bottom: .9em; }
+.sam-bot__head h3 { margin: 0; font-size: 1.3em; }
+.sam-bot__head p { margin: .15em 0 0; font-size: .9em; }
+.sam-bot__head label { display: flex; align-items: center; gap: .6em; font-size: .9375em; }
+.sam-bot__head select { height: 2.2em; }
+.sam-dot { display: inline-block; width: .65em; height: .65em; margin-right: .45em; border-radius: 50%; background: var(--color-status-farming); }
+.sam-dot.offline { background: var(--color-status-offline); }
+.sam-run { display: grid; grid-template-columns: 138px minmax(0, 1fr) auto; grid-template-areas: "art text buttons" "art progress buttons"; gap: .5em 1.1em; align-items: center; margin-bottom: .4em; padding: .8em; border: 1px solid transparent; border-radius: 3px; background: var(--color-background); }
+.sam-run.stopped { border-color: var(--color-button-cancel); }
+.sam-run > .sam-art { grid-area: art; }
+.sam-run__text { grid-area: text; align-self: end; }
+.sam-run__text p { margin: .1em 0 0; font-size: .9375em; font-variant-numeric: tabular-nums; }
+.sam-run__progress { grid-area: progress; align-self: start; display: flex; align-items: center; flex-wrap: wrap; gap: .3em .8em; font-size: .875em; font-variant-numeric: tabular-nums; }
+.sam-run__progress .progress { flex: 1 1 8em; max-width: 20em; margin: 0; background: rgba(127, 127, 127, .28); }
+.sam-run__buttons { display: flex; gap: .4em; }
+.sam-run__buttons .sam-ghost { white-space: nowrap; }
+.sam-run > .sam-run__buttons { grid-area: buttons; }
+.sam-art--run { width: 138px; border-radius: 2px; }
+.sam-art--run .sam-art__letter { font-size: 1.75em; }
+.sam-art--queue { width: 69px; border-radius: 2px; }
+.sam-game-link { max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; font-size: 1.05em; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.sam-game-link:hover { color: var(--color-theme); text-decoration: underline; }
+.sam-game-link:focus-visible { outline: 2px solid var(--color-theme); outline-offset: 2px; border-radius: 1px; }
+.sam-queue { margin-top: 1.1em; }
+.sam-queue h4 { margin: 0 0 .2em; font-size: .9375em; }
+.sam-queue .sam-timeline li { grid-template-columns: 8.2em 1.4em 69px minmax(0, 1fr) auto; min-height: 3.7em; }
+.sam-queue .sam-timeline li::before { left: 9.7em; }
+.sam-queue__text small { display: block; font-size: .875em; }
+.sam-finished { display: flex; align-items: center; gap: .3em 1em; flex-wrap: wrap; padding: .4em 0; }
+.sam-finished > span:not(.sam-more) { flex: 1; }
+
 /* ASF-ui's breakpoints */
 @media screen and (max-width: 530px) {
 	/* The wait panel rises from the bottom, with taller buttons */
@@ -596,8 +682,6 @@ body.embedded .main-container { padding-top: 1em; }
 	#wait-dialog::backdrop { background: rgba(0, 0, 0, .45); }
 	.sam-duration label { padding-top: .75em; padding-bottom: .75em; }
 	.sam-quick button { height: 3.1em; }
-	.form-item--config { grid-template-areas: "label" "value" "description"; grid-template-columns: 1fr; }
-	.form-item--config > .form-item__label { height: auto; margin-bottom: 4px; }
 	.sam-label { display: none; }
 	/* Header tools on one full-width line: the bot list takes what the buttons leave */
 	.sam-header__tools { flex: 1 1 100%; flex-wrap: nowrap; min-width: 0; }
@@ -631,10 +715,32 @@ body.embedded .main-container { padding-top: 1em; }
 	.sam-tabs .tab { flex: 1 1 auto; min-width: 0; justify-content: center; padding-left: .5em; padding-right: .5em; }
 	.sam-segmented { display: flex; width: 100%; }
 	.sam-segmented .chip { flex: 1 1 auto; min-width: 0; justify-content: center; }
-	/* Schedules page: art and text on the first line, queue buttons and status on a second */
-	#schedules .row { flex-wrap: wrap; row-gap: .5em; }
-	#schedules .row > .text { flex: 1 1 calc(100% - 92px - .75em); }
-	#schedules .row > .state-pill { margin-left: auto; }
+	/* Schedules: one column of settings, the timeline without the waits, and buttons sharing the width */
+	.sched-settings { grid-template-columns: minmax(0, 1fr); }
+	.sched-settings__breaks { grid-column: 1; }
+	.sched-settings__speed { margin-top: 1.1em; }
+	.sched-field:not(.sched-field--speed) { order: -1; }
+	.sched-settings__breaks { order: -2; }
+	.sched-buttons { width: 100%; }
+	.sched-buttons > *, .sched-buttons .sam-more .button { flex: 1; }
+	.sched-player { flex-wrap: wrap; }
+	.sched-player .form-item__input { flex: 1 1 10em; }
+	.sam-timeline li { grid-template-columns: 3.9em 1.1em minmax(0, 1fr) auto; gap: .55em; }
+	.sam-timeline li::before { left: 5em; }
+	.sam-timeline .day { grid-template-columns: 4.3333em 1.2222em minmax(0, 1fr); gap: .6111em; }
+	.sam-timeline .day::before { left: 5.5556em; }
+	.sam-timeline .wait__text { display: none; }
+	.sam-timeline .sam-wait { width: 2.6em; min-height: 2.6em; margin: 0; justify-content: center; }
+	.sam-run { grid-template-columns: 92px minmax(0, 1fr); grid-template-areas: "art text" "progress progress" "buttons buttons"; align-items: start; }
+	.sam-run > .sam-art { width: 92px; }
+	.sam-run__text { align-self: center; }
+	.sam-run__progress .progress { flex-basis: 100%; max-width: none; order: 1; }
+	.sam-run > .sam-run__buttons > *, .sam-run > .sam-run__buttons .sam-more .sam-ghost { flex: 1; justify-content: center; }
+	/* Run now is in the queue's More menu here */
+	.sam-queue .sam-timeline li { grid-template-columns: 4.4em 1.1em minmax(0, 1fr) auto; padding: .45em 0; }
+	.sam-queue .sam-timeline li::before { left: 5.5em; }
+	.sam-queue .sam-art, .sam-queue .sam-run__buttons > .sam-ghost, .sam-queue__text small span { display: none; }
+}
 }
 
 @media screen and (max-width: 400px) {
@@ -656,5 +762,5 @@ body.embedded .main-container { padding-top: 1em; }
 
 /* After the rules above, so it wins over their transitions */
 @media (prefers-reduced-motion: reduce) {
-	input[type="checkbox"], input[type="checkbox"]::after, .sam-warn, #stats .row, #achievements .row, .row input[type="number"], .tab, .sam-ring .value { transition: none; }
+	input[type="checkbox"], input[type="checkbox"]::after, .sam-warn, #stats .row, #achievements .row, .row input[type="number"], .tab, .sam-ring .value, .sam-timeline .fold .icon { transition: none; }
 }

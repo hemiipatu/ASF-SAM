@@ -44,7 +44,7 @@ The games list, a game and the Schedules page all fit a phone's screen.
 <p>
 <img src="images/gallery/phone-games.png" alt="SAM's games list on a phone, two games per row" width="260">
 <img src="images/gallery/phone-game.png" alt="A game on a phone: its art and progress bar beside each other, the Achievements, Stats and Schedule tabs, and Lock, Invert and Unlock sharing one line" width="260">
-<img src="images/gallery/phone-schedules.png" alt="The Schedules page on a phone: each queued game's buttons and status on a second line under it" width="260">
+<img src="images/gallery/phone-schedules.png" alt="The Schedules page on a phone: a bot's card with its running schedule, its buttons and what's up next" width="260">
 </p>
 
 ---
@@ -118,15 +118,16 @@ can't go down, and protected ones can't be changed.
 ### Copy a real player's pace
 
 Load any Steam Community or Steam Hunters profile, and SAM builds a schedule from that player's unlock times. Long
-breaks can be shortened and everything else sped up, and the preview shows exactly what will happen.
+breaks can be shortened and everything else sped up, and the timeline shows when each achievement would unlock.
 
 ![A game's Schedule tab with a player loaded: 10 achievements over about 10 hours, the skipped ones, and each unlock's wait, with a 30-hour gap shortened to a 10-minute break](images/schedule-preview.png)
 
 ### Runs inside ASF
 
-A started schedule keeps running inside ASF, through restarts, and only counts time while its bot is online.
+A started schedule keeps running inside ASF, through restarts, and only counts time while its bot is online. ASF farms the
+game's cards first, then keeps playing it until the schedule finishes.
 
-![A running schedule on its game's Schedule tab: 3 of 6 unlocked, the next in 2h 14m, and Pause, New schedule and Delete](images/gallery/running-schedule.png)
+![A running schedule on its game's Schedule tab: 3 of 6 unlocked, the next in 2h 14m, its cards being farmed meanwhile, and the times of the others](images/gallery/running-schedule.png)
 
 ### Change a single wait
 
@@ -138,7 +139,7 @@ Set one achievement's wait yourself, in the preview before saving or on a paused
 
 Each bot queues its schedules so it plays one game at a time, like a person would, or runs several at once.
 
-![The Schedules page: Alpha runs one game with two queued behind it (One at a time), Beta runs two side by side (Several at once) and has one complete](images/schedules.png)
+![The Schedules page: Alpha farms a game's cards while its achievements unlock, with two games up next and when they start; Beta plays one game, and an error has stopped another](images/schedules.png)
 
 ![Ask each time: starting a schedule while the bot's queue is busy asks whether to queue it or run it alongside](images/gallery/ask-each-time.png)
 
