@@ -29,6 +29,10 @@ public sealed class ScheduledAchievement {
 	/// <summary>A wait the user set for this entry, used as it is instead of the break and speed settings; null = automatic. Files from before it existed load as null.</summary>
 	[JsonInclude]
 	public long? EditedWaitTicks { get; set; }
+
+	/// <summary>When the schedule unlocked it; null while it's still to come, and for unlocks from before this was kept.</summary>
+	[JsonInclude]
+	public DateTime? UnlockedUtc { get; set; }
 }
 
 public sealed class ExcludedAchievement {
@@ -118,6 +122,16 @@ public sealed class AchievementSchedule {
 	/// </summary>
 	[JsonInclude]
 	public bool Alongside { get; set; }
+
+	/// <summary>Play the game while the schedule runs, its cards first (see <see cref="GamePlayer" />). Files from before it existed load as false.</summary>
+	[JsonInclude]
+	public bool PlayWhileRunning { get; set; }
+
+	/// <summary>The plugin put the game in ASF's farming queue, so it takes it out again. Kept in the file, as ASF keeps its queue over restarts too.</summary>
+	[JsonInclude]
+	public bool InFarmingQueue { get; set; }
+
+	internal bool WantsToPlay => PlayWhileRunning && IsRunning;
 
 	internal bool IsComplete => Position >= Items.Count;
 
