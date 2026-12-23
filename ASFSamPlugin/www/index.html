@@ -6,11 +6,11 @@
 	<title>ASF | SAM</title>
 	<!-- Same web font as ASF-ui -->
 	<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600" rel="stylesheet">
-	<link rel="stylesheet" href="style.css?v=7.1.0.19">
+	<link rel="stylesheet" href="style.css?v=7.1.0.20">
 	<!-- Before <body>: applies ASF-ui's theme and dark mode before the first paint -->
-	<script src="theme.js?v=7.1.0.19"></script>
-	<script src="icons.js?v=7.1.0.19"></script>
-	<script src="tooltip.js?v=7.1.0.19"></script>
+	<script src="theme.js?v=7.1.0.20"></script>
+	<script src="icons.js?v=7.1.0.20"></script>
+	<script src="tooltip.js?v=7.1.0.20"></script>
 </head>
 <body>
 	<main class="main-container">
@@ -30,12 +30,15 @@
 			<div class="sam-header__tools">
 				<label class="sr" for="bot">Bot</label>
 				<select id="bot" class="form-item__input sam-select" title="Bot"></select>
+				<select id="schedules-show" class="form-item__input sam-select" aria-label="Show the schedules of" hidden></select>
 				<div class="button-group">
 					<button id="open-schedules" class="button" type="button" title="All schedules"><span class="icon" data-icon="clock"></span><span class="sam-label">Schedules</span></button>
 					<button id="refresh" class="button icon-only" type="button" title="Refresh"><span class="icon" data-icon="rotate-right"></span></button>
 				</div>
 				<a id="home-asf" class="button button--link" href="/" title="Back to ASF's web interface">ASF</a>
 			</div>
+			<!-- Every bot's schedules in two lines: filled by schedule.renderSummary(), only on the Schedules page -->
+			<div id="schedules-summary" class="sam-summary" hidden></div>
 		</div>
 
 		<!-- Games list -->
@@ -111,37 +114,28 @@
 					<div class="container">
 						<div class="sched-head">
 							<div>
-								<div class="name" id="sched-state"></div>
-								<div class="form-item__description" id="sched-source"></div>
+								<p id="sched-title" class="sched-title"></p>
+								<p id="sched-sub" class="sched-sub"></p>
 							</div>
-							<div class="form-item__buttons">
-								<button id="sched-resume" type="button" class="button button--confirm"><span class="icon" data-icon="play"></span>Start / resume</button>
+							<div class="sched-buttons">
+								<button id="sched-resume" type="button" class="button button--confirm"><span class="icon" data-icon="play"></span>Resume</button>
 								<button id="sched-run-now" type="button" class="button button--confirm" title="Run this schedule now in the queue's place; the queue's running schedule goes back to the front of the queue"><span class="icon" data-icon="play"></span>Run now</button>
-								<button id="sched-run-alongside" type="button" class="button" title="Start this schedule now, next to the queue's running schedule; the rest of the queue keeps its order"><span class="icon" data-icon="plus"></span>Run alongside</button>
 								<button id="sched-pause" type="button" class="button"><span class="icon" data-icon="pause"></span>Pause</button>
-								<button id="sched-unqueue" type="button" class="button" title="Take this schedule out of the queue; it stays paused until you start it"><span class="icon" data-icon="xmark"></span>Take out of queue</button>
 								<button id="sched-new" type="button" class="button"><span class="icon" data-icon="plus"></span>New schedule</button>
-								<button id="sched-delete" type="button" class="button button--cancel"><span class="icon" data-icon="trash"></span>Delete</button>
+								<span id="sched-more"></span>
 							</div>
 						</div>
-						<div class="progress"><div id="sched-bar"></div></div>
-						<p id="sched-next"></p>
-						<p id="sched-error" class="form-item__error" hidden></p>
+						<div id="sched-play-box" class="sched-play">
+							<label class="sam-check"><input id="sched-play" type="checkbox" aria-describedby="sched-play-note">Play this game while the schedule runs</label>
+							<p id="sched-play-note" class="form-item__description" aria-live="polite"></p>
+						</div>
 					</div>
 					<div class="container">
-						<div class="sam-list-head">
-							<h3 class="subtitle">Unlock order</h3>
-							<button id="sched-reset-waits" type="button" class="sam-link" hidden></button>
-							<div class="sam-segmented" role="group" aria-label="Sort by">
-								<button type="button" class="chip" data-sort="order" title="Sort by unlock order"></button>
-								<button type="button" class="chip" data-sort="name" title="Sort by name"></button>
-								<button type="button" class="chip" data-sort="wait" title="Sort by wait"></button>
-							</div>
-						</div>
-						<ol id="sched-items" class="list"></ol>
-						<details id="sched-excluded-box" class="form-item__description">
-							<summary id="sched-excluded-title"></summary>
-							<ul id="sched-excluded"></ul>
+						<button id="sched-reset-waits" type="button" class="sam-link" hidden></button>
+						<ol id="sched-items" class="sam-timeline"></ol>
+						<details id="sched-excluded-box" class="sam-fold">
+							<summary></summary>
+							<ul></ul>
 						</details>
 					</div>
 				</div>
@@ -149,82 +143,74 @@
 				<!-- New schedule -->
 				<div id="sched-form" hidden>
 					<div class="container">
-						<h3 class="subtitle">New schedule</h3>
-						<p class="form-item__description">Copy another player's unlock order and timing. The first achievement unlocks right away, the rest follow the gaps between that player's unlocks. Achievements this bot already has and protected ones are skipped.</p>
-						<!-- Same label | value grid as ASF-ui's config pages (form-item--config) -->
-						<div class="form-item form-item--config">
-							<label class="form-item__label" for="sched-url">Player profile</label>
-							<div class="form-item__value sam-inline">
-								<input id="sched-url" class="form-item__input" type="url" placeholder="https://steamcommunity.com/id/name or https://steamhunters.com/profiles/7656…" autocomplete="off">
-								<a id="sched-perfect" class="button" href="https://steamhunters.com/" target="_blank" rel="noopener" title="Open the players who completed this game on Steam Hunters, then copy one's profile URL here"><span class="icon" data-icon="users"></span>Find players</a>
-							</div>
-						</div>
-						<div class="form-item form-item--config">
-							<label class="form-item__label" for="sched-break">Breaks</label>
-							<div class="form-item__value sam-fields">
-								<input id="sched-break" type="checkbox" checked>
-								<label for="sched-break">Gaps over</label>
-								<input id="sched-threshold" class="form-item__input sam-number" type="number" min="0.1" max="8760" step="0.1" value="6" aria-label="Break threshold in hours">
-								<span>hours become</span>
-								<input id="sched-break-minutes" class="form-item__input sam-number" type="number" min="0" max="10080" step="1" value="10" aria-label="Break length in minutes">
-								<span>minutes</span>
-							</div>
-							<div class="form-item__description">Long gaps usually mean the player stopped playing; replay them as a short break instead.</div>
-						</div>
-						<div class="form-item form-item--config">
-							<label class="form-item__label" for="sched-speed">Speed</label>
-							<div class="form-item__value sam-fields">
-								<input id="sched-speed" class="form-item__input sam-number" type="number" min="1" max="1000" step="0.1" value="1">
-								<span>&times; faster for all other gaps</span>
-							</div>
-							<div class="form-item__description">1 replays the player's real timing.</div>
-						</div>
-						<div class="form-item form-item--config">
-							<span></span>
-							<div class="form-item__value form-item__buttons">
-								<button id="sched-preview" type="button" class="button button--confirm">Load player</button>
+						<div class="form-item">
+							<label class="form-item__label" for="sched-url">Copy this player's unlock times</label>
+							<div class="sched-player">
+								<input id="sched-url" class="form-item__input" type="url" placeholder="Steam Community or Steam Hunters profile URL" autocomplete="off">
+								<button id="sched-preview" type="button" class="button">Load player</button>
 								<button id="sched-cancel" type="button" class="button" hidden>Cancel</button>
 							</div>
+							<a id="sched-perfect" class="sched-find" href="https://steamhunters.com/" target="_blank" rel="noopener" title="Open the players who completed this game on Steam Hunters, then copy one's profile URL here">Find players who completed this game</a>
+						</div>
+						<div id="sched-settings" class="sched-settings">
+							<label class="sched-settings__breaks"><input id="sched-break" type="checkbox" checked>Shorten long breaks</label>
+							<h4 class="sched-settings__speed">Speed</h4>
+							<div class="sched-field" role="group" aria-labelledby="sched-over-label">
+								<div id="sched-over-label" class="sched-field__label">When a wait is longer than</div>
+								<div class="sam-duration">
+									<label><input id="sched-over-days" type="number" min="0" step="1" value="0" inputmode="numeric" aria-label="Days"><span>d</span></label>
+									<label><input id="sched-over-hours" type="number" min="0" step="1" value="6" inputmode="numeric" aria-label="Hours"><span>h</span></label>
+									<label><input id="sched-over-minutes" type="number" min="0" step="1" value="0" inputmode="numeric" aria-label="Minutes"><span>min</span></label>
+								</div>
+							</div>
+							<div class="sched-field" role="group" aria-labelledby="sched-short-label">
+								<div id="sched-short-label" class="sched-field__label">Wait this long instead</div>
+								<div class="sam-duration">
+									<label><input id="sched-short-days" type="number" min="0" step="1" value="0" inputmode="numeric" aria-label="Days"><span>d</span></label>
+									<label><input id="sched-short-hours" type="number" min="0" step="1" value="0" inputmode="numeric" aria-label="Hours"><span>h</span></label>
+									<label><input id="sched-short-minutes" type="number" min="0" step="1" value="10" inputmode="numeric" aria-label="Minutes"><span>min</span></label>
+								</div>
+							</div>
+							<div class="sched-field sched-field--speed">
+								<div id="sched-speed-label" class="sched-field__label"></div>
+								<div class="sam-duration">
+									<label><input id="sched-speed" type="number" min="1" max="1000" step="any" value="1" inputmode="decimal" aria-labelledby="sched-speed-label sched-speed-unit"><span id="sched-speed-unit"></span></label>
+								</div>
+							</div>
+						</div>
+						<p id="sched-problem" class="form-item__error" role="alert" hidden></p>
+						<div class="sched-play">
+							<label class="sam-check"><input id="sched-play-new" type="checkbox" aria-describedby="sched-play-new-note" checked>Play this game while the schedule runs</label>
+							<p id="sched-play-new-note" class="form-item__description">Farms its cards first, then keeps playing. Other farming waits until this finishes.</p>
 						</div>
 					</div>
-					<div id="sched-preview-box" hidden>
-						<div class="container">
-							<div class="name" id="sched-preview-title"></div>
-							<p class="form-item__description" id="sched-preview-summary"></p>
-							<div class="form-item__buttons">
+					<div id="sched-preview-box" class="container" hidden>
+						<div class="sched-head">
+							<div>
+								<p id="sched-preview-title" class="sched-title"></p>
+								<p id="sched-preview-sub" class="sched-sub"></p>
+							</div>
+							<div class="sched-buttons">
 								<button id="sched-start" type="button" class="button button--confirm"><span class="icon" data-icon="play"></span>Save &amp; start</button>
 								<button id="sched-save" type="button" class="button">Save paused</button>
 							</div>
 						</div>
-						<div class="container">
-							<div class="sam-list-head">
-								<h3 class="subtitle">Preview</h3>
-								<button id="sched-preview-reset-waits" type="button" class="sam-link" hidden></button>
-								<div class="sam-segmented" role="group" aria-label="Sort by">
-									<button type="button" class="chip" data-sort="order" title="Sort by unlock order"></button>
-									<button type="button" class="chip" data-sort="name" title="Sort by name"></button>
-									<button type="button" class="chip" data-sort="wait" title="Sort by wait"></button>
-								</div>
-							</div>
-							<ol id="sched-preview-items" class="list"></ol>
+						<div class="sched-plan">
+							<button id="sched-preview-reset-waits" type="button" class="sam-link" hidden></button>
+							<ol id="sched-preview-items" class="sam-timeline"></ol>
+							<details id="sched-preview-excluded-box" class="sam-fold">
+								<summary></summary>
+								<ul></ul>
+							</details>
 						</div>
 					</div>
 				</div>
 			</div>
 		</section>
 
-		<!-- All schedules -->
+		<!-- All schedules: one card per bot -->
 		<section id="schedules-view" hidden>
-			<div class="container">
-				<div class="sam-schedules-head">
-					<p class="sam-note">Schedules run inside ASF. Time only counts while a schedule is running and its bot is online.</p>
-					<div class="sam-schedules-show">
-						<label for="schedules-show" class="form-item__label">Show</label>
-						<select id="schedules-show" class="form-item__input sam-select" title="Show every bot's schedules on one page, or one bot's"></select>
-					</div>
-				</div>
-				<ul id="schedules" class="list"></ul>
-			</div>
+			<div id="schedules"></div>
 		</section>
 
 		<p id="version" class="version"></p>
@@ -330,6 +316,6 @@
 
 	<div id="toast" class="sam-toast" role="status" aria-live="polite" hidden></div>
 
-	<script src="app.js?v=7.1.0.19"></script>
+	<script src="app.js?v=7.1.0.20"></script>
 </body>
 </html>

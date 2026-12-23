@@ -26,7 +26,7 @@ namespace ASFSamPlugin;
 ///     samlock [bots] &lt;appID&gt; &lt;apiName[,apiName...]|all&gt;
 /// </summary>
 [Export(typeof(IPlugin))]
-internal sealed partial class SamPlugin : IBot, IBotCommand, IBotSteamClient, IGitHubPluginUpdates, IWebInterface {
+internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand, IBotSteamClient, IGitHubPluginUpdates, IWebInterface {
 	private static readonly ConcurrentDictionary<Bot, UserStatsHandler> Handlers = new();
 
 	[JsonInclude]
@@ -70,6 +70,19 @@ internal sealed partial class SamPlugin : IBot, IBotCommand, IBotSteamClient, IG
 
 		return Task.CompletedTask;
 	}
+
+	/// <summary>Farmed everything, or there was nothing to farm.</summary>
+	public Task OnBotFarmingFinished(Bot bot, bool farmedSomething, CancellationToken cancellationToken = default) => OnBotFarmingStarted(bot, cancellationToken);
+
+	public Task OnBotFarmingStarted(Bot bot, CancellationToken cancellationToken = default) {
+		ArgumentNullException.ThrowIfNull(bot);
+
+		Scheduling.GamePlayer.OnFarmingKnown(bot);
+
+		return Task.CompletedTask;
+	}
+
+	public Task OnBotFarmingStopped(Bot bot, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
 	public Task OnBotSteamCallbacksInit(Bot bot, CallbackManager callbackManager, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
