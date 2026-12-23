@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "6.1.0.19";
+	const PAGE_VERSION = "6.1.0.20";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -344,9 +344,12 @@
 		row: () => el("li", { class: "row sam-skeleton" },
 			bone("sam-bone--icon"),
 			el("div", { class: "text" }, bone("sam-bone--line"), bone("sam-bone--line sam-bone--short"))),
-		wideRow: () => el("li", { class: "row sam-skeleton" },
-			bone("sam-bone--header"),
-			el("div", { class: "text" }, bone("sam-bone--line"), bone("sam-bone--line sam-bone--short")))
+		bot: () => el("div", { class: "container sam-bot sam-skeleton" },
+			el("div", { class: "sam-bot__head" }, bone("sam-bone--name")),
+			el("div", { class: "sam-run" },
+				el("span", { class: "sam-art sam-art--run" }, bone("sam-bone--image")),
+				el("div", { class: "sam-run__text" }, bone("sam-bone--line sam-bone--short")),
+				el("div", { class: "sam-run__progress" }, bone("sam-bone--line"))))
 	};
 
 	function showSkeleton(list, kind, count) {
@@ -676,7 +679,7 @@
 		}
 	}
 
-	// A list rebuilt from new elements (the schedules list) gives them a data-key: a new element takes the place of the
+	// A list rebuilt from new elements (the achievements by DLC) gives them a data-key: a new element takes the place of the
 	// old one with the same key, so it slides instead of one fading out and another fading in
 	function playLayoutChange(grid, before) {
 		const box = grid.getBoundingClientRect();
@@ -873,6 +876,10 @@
 			$("sched-url").value = "";
 			$("sched-perfect").href = `https://steamhunters.com/apps/${appID}/users?state=perfect`;
 			$("sched-preview-box").hidden = true;
+			$("sched-play-new").checked = true;
+			schedule.showDone = false;
+			// Until this game's schedule has loaded, not the last game's
+			$("sched-current").hidden = $("sched-form").hidden = true;
 		}
 		showView("game");
 		selectTab("achievements");
@@ -1277,12 +1284,13 @@
 		$("schedules-view").hidden = view !== "schedules";
 		$("actions").hidden = !inGame || state.tab === "schedule";
 		$("back").hidden = view === "games";
+		// The Schedules page has its own choice of bot, and all of them
+		$("bot").hidden = $("open-schedules").hidden = view === "schedules";
+		$("schedules-show").hidden = $("schedules-summary").hidden = view !== "schedules";
 		renderOverall();
 		$("title").textContent = inGame && state.game ? state.game.name : view === "schedules" ? "Schedules" : "SAM";
-		if (!inGame) {
-			state.game = null;
-			schedule.stop();
-		}
+		schedule.stop();
+		if (!inGame) state.game = null;
 		if (view !== previous) {
 			// A game or the schedules overview opens at the top; back on the list, it's where it was
 			scrollBox.scrollTop = view === "games" ? viewScroll.games || 0 : 0;
@@ -1619,57 +1627,89 @@
 
 	const fmtTime = (unix) => unix ? new Date(unix * 1000).toLocaleString() : "—";
 
-	function stateOf(view) {
-		if (view.Position >= view.Count) return { text: "Complete", cls: "" };
-		if (view.LastError) return { text: "Paused by an error", cls: "error" };
-		if (view.QueuePosition > 0) return { text: `Queued, number ${view.QueuePosition}`, cls: "queued" };
-		if (!view.Active) return { text: "Paused", cls: "" };
-		if (!view.BotOnline) return { text: "Waiting for the bot to come online", cls: "" };
-		return { text: view.Alongside ? "Running alongside" : "Running", cls: "running" };
-	}
-
-	// How both schedule lists are sorted. Only the view changes: every row keeps its number in the unlock order.
-	const itemSort = { by: "order", descending: false };
-	const SORT_LABELS = { order: "Order", name: "Name", wait: "Wait" };
-
-	function sortedItems(items) {
-		const rows = items.map((item, index) => ({ item, index }));
-		const compare = {
-			order: (a, b) => a.index - b.index,
-			name: (a, b) => a.item.Name.localeCompare(b.item.Name, undefined, { sensitivity: "base", numeric: true }),
-			wait: (a, b) => a.item.WaitSeconds - b.item.WaitSeconds
-		}[itemSort.by];
-		return rows.sort((a, b) => (itemSort.descending ? -1 : 1) * compare(a, b) || a.index - b.index);
-	}
-
-	function renderSort() {
-		for (const chip of document.querySelectorAll(".chip[data-sort]")) {
-			const active = chip.dataset.sort === itemSort.by;
-			const arrow = active && (itemSort.by !== "order" || itemSort.descending) ? (itemSort.descending ? " ▼" : " ▲") : "";
-			chip.textContent = SORT_LABELS[chip.dataset.sort] + arrow;
-			chip.classList.toggle("active", active);
-			chip.setAttribute("aria-pressed", String(active));
-		}
-	}
-
 	// "20m", "2h 30m": without the zero parts fmtDuration pads with
-	const fmtWait = (seconds) => fmtDuration(seconds).replace(/ 00[ms]$/, "");
+	const fmtWait = (seconds) => fmtDuration(seconds).replace(/ 00[ms]$/, "").replace(/^(\d+d) 0h$/, "$1");
 
-	// onEdit: the schedule's waits can be edited, so each one still to come opens the editor
-	function itemRows(items, onEdit = null) {
-		return sortedItems(items).map(({ item, index }) => el("li", { class: `row ${item.State}`, "data-item": item.Id },
-			el("div", { class: "text" },
-				el("div", { class: "name" }, `${index + 1}. ${item.Name}`,
-					item.State === "done" ? el("span", { class: "badge" }, "unlocked") : null,
-					item.State === "next" ? el("span", { class: "badge" }, "next") : null),
-				el("div", { class: "meta" }, el("code", {}, item.Id), ` · source unlocked ${fmtTime(item.SourceTime)}`)),
-			el("div", { class: item.Edited ? "wait edited" : "wait" },
-				onEdit && item.State !== "done"
-					? el("button", { type: "button", class: "sam-wait", title: "Edit this wait", "aria-label": `Edit the wait before ${item.Name}: ${fmtWait(item.WaitSeconds)}`, onclick: () => onEdit(item) },
-						index === 0 && !item.WaitSeconds ? "first" : `+${fmtWait(item.WaitSeconds)}`, icon("pen-to-square"))
-					: index === 0 && !item.WaitSeconds ? "first" : `+${fmtDuration(item.WaitSeconds)}`,
-				item.WaitSeconds !== item.SourceWaitSeconds ? el("div", { class: "muted" }, `was ${item.SourceWaitSeconds ? fmtWait(item.SourceWaitSeconds) : "at once"}`) : null)));
+	const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+	const gameName = (view) => view.GameName || `App ${view.AppID}`;
+	const isFinished = (view) => view.Position >= view.Count;
+	const isRunning = (view) => view.Active && !isFinished(view);
+
+	// ---------- days and times ----------
+	const inSeconds = (seconds) => new Date(Date.now() + seconds * 1000);
+	const clockTime = (date) => date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+	function dayName(date) {
+		const midnight = (value) => new Date(value.getFullYear(), value.getMonth(), value.getDate());
+		// Rounded: a day is 23 or 25 hours long when the clocks change
+		const days = Math.round((midnight(date) - midnight(new Date())) / 86400000);
+		const near = { "-1": "Yesterday", 0: "Today", 1: "Tomorrow" }[days];
+		return near || date.toLocaleDateString([], { weekday: "short", day: "numeric", month: "long", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 	}
+
+	// "tomorrow at 02:24", "Sat, 26 December at 02:24"
+	const dayAndTime = (date) => `${dayName(date).replace(/^(Today|Tomorrow|Yesterday)$/, (day) => day.toLowerCase())} at ${clockTime(date)}`;
+
+	// ---------- the timeline ----------
+	// rows: { cls, at: a Date shown as its time (a heading goes in where the day changes), or time: a text, content, end }
+	function timelineRows(rows) {
+		const result = [];
+		let day = dayName(new Date());
+		for (const row of rows) {
+			if (row.at && dayName(row.at) !== day) {
+				day = dayName(row.at);
+				result.push(el("li", { class: `day ${/past/.test(row.cls) ? "past" : ""}` }, el("span"), el("span"), el("span", {}, day)));
+			}
+			result.push(el("li", { class: row.cls || "", "data-item": row.id },
+				el("span", { class: "sam-timeline__time" }, row.at ? clockTime(row.at) : row.time || ""),
+				el("span", { class: "sam-timeline__dot", "aria-hidden": "true" }),
+				row.content, row.end));
+		}
+		return result;
+	}
+
+	// ---------- "More" menus ----------
+	// items() is asked when the menu opens: [{ label, danger, run }], empty places left out. One menu is open at a time.
+	let closeMenu = null;
+
+	function menuButton(cls, label, items) {
+		const button = el("button", { type: "button", class: cls, "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": label }, "More", icon("angle-down"));
+		const box = el("span", { class: "sam-more" }, button);
+		const close = (focus) => {
+			const menu = box.querySelector(".sam-menu");
+			if (menu) menu.remove();
+			button.setAttribute("aria-expanded", "false");
+			closeMenu = null;
+			if (focus) button.focus();
+		};
+		button.addEventListener("click", () => {
+			const wasOpen = button.getAttribute("aria-expanded") === "true";
+			if (closeMenu) closeMenu();
+			if (wasOpen) return;
+			const menu = el("div", { class: "sam-menu", role: "menu" }, ...items().filter(Boolean).map((item) =>
+				el("button", { type: "button", role: "menuitem", tabindex: "-1", class: item.danger ? "danger" : "", onclick: () => { close(true); item.run(); } }, item.label)));
+			box.append(menu);
+			button.setAttribute("aria-expanded", "true");
+			closeMenu = close;
+			menu.firstElementChild.focus({ preventScroll: true });
+			// Above the button when it would run past the bottom
+			if (menu.getBoundingClientRect().bottom > window.innerHeight) menu.classList.add("up");
+		});
+		box.addEventListener("keydown", (event) => {
+			const entries = [...box.querySelectorAll("[role=menuitem]")];
+			if (!entries.length) return;
+			const at = entries.indexOf(document.activeElement);
+			const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: entries.length - 1 }[event.key];
+			if (event.key === "Escape") close(true);
+			else if (event.key === "Tab") close(true);
+			else if (next !== undefined) entries[(next + entries.length) % entries.length].focus();
+			else return;
+			if (event.key !== "Tab") event.preventDefault();
+			event.stopPropagation();
+		});
+		return box;
+	}
+	document.addEventListener("pointerdown", (event) => { if (closeMenu && !event.target.closest(".sam-more")) closeMenu(); });
 
 	const SCHEDULE_ACTIONS = { pause: "Pause", resume: "Resume", runnow: "RunNow", runalongside: "RunAlongside", moveup: "MoveUp", movedown: "MoveDown" };
 
@@ -1679,20 +1719,20 @@
 
 	// Starting a schedule while its bot runs another: the bot's mode decides, or, set to ask, the user does.
 	// Returns undefined (follow the bot's mode), true (run alongside), false (queue) or null (cancelled).
-	async function chooseStart(appID) {
-		if (botMode(state.bot) !== "ask") return undefined;
+	async function chooseStart(appID, botName = state.bot) {
+		if (botMode(botName) !== "ask") return undefined;
 		let running = [];
 		try {
-			const json = await api(`/Schedules?bot=${encodeURIComponent(state.bot)}`);
+			const json = await api(`/Schedules?bot=${encodeURIComponent(botName)}`);
 			// Only the queue's lane matters: schedules running alongside don't hold the queue up
-			running = (json.Result || []).filter((view) => view.BotName === state.bot && view.AppID !== appID && view.Active && !view.Alongside && view.Position < view.Count);
+			running = (json.Result || []).filter((view) => view.BotName === botName && view.AppID !== appID && isRunning(view) && !view.Alongside);
 		} catch {
 			return undefined; // couldn't check: the server queues if the bot is busy
 		}
 		if (running.length === 0) return undefined;
-		const names = running.map((view) => `"${view.GameName || `App ${view.AppID}`}"`).join(", ");
+		const names = running.map((view) => `"${gameName(view)}"`).join(", ");
 		const dialog = $("start-dialog");
-		$("start-dialog-text").textContent = `${state.bot}'s queue is running ${running.length === 1 ? "the schedule for" : "schedules for"} ${names}. `
+		$("start-dialog-text").textContent = `${botName}'s queue is running ${running.length === 1 ? "the schedule for" : "schedules for"} ${names}. `
 			+ "Queue this one to start when its turn comes, or run it alongside the queue now?";
 		dialog.returnValue = "";
 		const answer = await new Promise((resolve) => {
@@ -1702,18 +1742,63 @@
 		return answer === "alongside" ? true : answer === "queue" ? false : null;
 	}
 
-	const reasonText = { "already-unlocked": "already unlocked", "protected": "protected", "unavailable": "DLC not owned or archived", "missing-time": "no unlock time" };
+	const reasonText = { "already-unlocked": "already unlocked", "protected": "protected", "unavailable": "DLC not owned or archived", "missing-time": "without an unlock time" };
 
-	// Only the latest request may fill the schedules list (a quick second Show change)
+	// The skipped achievements, folded under a line that says why
+	function renderExcluded(box, excluded) {
+		box.hidden = excluded.length === 0;
+		const counts = {};
+		for (const item of excluded) counts[item.Reason] = (counts[item.Reason] || 0) + 1;
+		const reasons = Object.entries(counts).map(([reason, count]) => `${count} ${reasonText[reason] || reason}`).join(", ");
+		box.querySelector("summary").textContent = `${excluded.length} skipped: ${reasons}`;
+		box.querySelector("ul").replaceChildren(...excluded.map((item) => el("li", {}, `${item.Name} (${reasonText[item.Reason] || item.Reason})`)));
+	}
+
+	// A Steam error names the achievement it stopped at; the page says that itself
+	const errorText = (view) => view.LastError.startsWith(`${view.NextName}: `) ? view.LastError.slice(view.NextName.length + 2) : view.LastError;
+
+	// What happens next, in one line. It counts down, so it's written again every second.
+	function headline(view) {
+		const wait = fmtDuration(view.RemainingSeconds);
+		if (isFinished(view)) return `All ${view.Count} unlocked`;
+		if (view.LastError) return `Stopped at ${view.NextName}`;
+		if (view.QueuePosition > 0) return view.WaitsFor ? `Starts when ${view.WaitsFor} finishes` : `Number ${view.QueuePosition} in ${view.BotName}'s queue`;
+		if (!view.Active) return view.RemainingSeconds > 0 ? `Paused with ${wait} left until ${view.NextName}` : `Paused, ${view.NextName} is next`;
+		if (!view.BotOnline) return `${view.NextName} unlocks ${view.RemainingSeconds > 0 ? wait : "as soon as"} ${view.RemainingSeconds > 0 ? "after " : ""}${view.BotName} reconnects`;
+		return view.RemainingSeconds > 0 ? `${view.NextName} unlocks in ${wait}` : `Unlocking ${view.NextName}…`;
+	}
+
+	// What the tick box does right now
+	function playNote(view) {
+		if (!view.Play) return "ASF carries on with its normal farming while achievements unlock.";
+		if (view.QueuePosition > 0) return "Starts playing when this schedule does.";
+		if (!view.Active) return `Not playing while ${view.LastError ? "stopped" : "paused"}. ASF is back to its normal farming.`;
+		if (!view.BotOnline) return `Plays again once ${view.BotName} is online.`;
+		switch (view.PlayState) {
+			case "farming": return `Farming its cards now: ${view.CardsLeft} left. Other farming waits until this finishes.`;
+			case "farming-next": return view.CardsLeft > 0
+				? `ASF is farming another game's cards first, then this one's: ${view.CardsLeft} left.`
+				: "Plays once ASF has farmed the cards of the games before it.";
+			case "playing": return "Playing now. Other farming waits until this finishes.";
+			case "in-use": return "Not playing: the account is being used elsewhere. Achievements still unlock on time.";
+			case "paused-in-asf": return "Not playing: farming is paused in ASF. Achievements still unlock on time.";
+			default: return "Checking whether it has cards to farm…";
+		}
+	}
+
+	// Only the latest request may fill the Schedules page (a quick second change of bot)
 	let overviewRequest = 0;
 
 	const schedule = {
 		view: null,
 		preview: null,
 		previewUrl: "", // the player the preview is for: its edited waits aren't sent for another one
+		showDone: false, // the unlocked ones are unfolded
 		timer: 0,
 		poll: 0,
 		dueRefresh: 0,
+		overview: [], // the Schedules page: every schedule shown
+		live: [], // and what to write again every second
 
 		path() {
 			return `/${encodeURIComponent(state.bot)}/Games/${state.game.appID}/Schedule`;
@@ -1727,16 +1812,26 @@
 			this.timer = this.poll = this.dueRefresh = 0;
 		},
 
+		// Whichever of the two pages is open, up to date and counting down again
+		show() {
+			if (state.view === "game" && state.tab === "schedule") this.load();
+			else if (state.view === "schedules") this.loadOverview();
+		},
+
 		async load() {
 			if (!state.game) return;
 			this.stop();
+			const game = state.game;
+			let view = null;
 			try {
-				const json = await api(this.path());
-				this.view = json.Result || null;
+				view = (await api(this.path())).Result || null;
 			} catch (error) {
 				toast(error.message, true);
-				this.view = null;
 			}
+			// Another game, or no game, was opened meanwhile
+			if (state.game !== game || state.tab !== "schedule") return;
+			this.stop();
+			this.view = view;
 			this.render();
 			// Live countdown, re-synced with the server every 15 s
 			this.timer = setInterval(() => this.tick(), 1000);
@@ -1745,8 +1840,10 @@
 
 		async refresh() {
 			if (!state.game || state.tab !== "schedule") return;
+			const game = state.game;
 			try {
 				const json = await api(this.path());
+				if (state.game !== game) return;
 				const before = this.view ? this.view.Position : -1;
 				this.view = json.Result || null;
 				// Don't touch the page while the new-schedule form (and its preview) is in use
@@ -1756,19 +1853,29 @@
 			} catch { /* keep the last state */ }
 		},
 
-		tick() {
-			const view = this.view;
-			if (!view || !view.Active || !view.BotOnline || view.Position >= view.Count) return;
+		// One second less to wait, for a schedule whose clock is running. True when its unlock is due.
+		countDown(view) {
+			if (!isRunning(view) || !view.BotOnline) return false;
 			if (view.RemainingSeconds > 0) view.RemainingSeconds--;
 			if (view.TotalRemainingSeconds > 0) view.TotalRemainingSeconds--;
-			this.renderNext();
-			// Due: ask once for the unlock's result (the countdown stays at 0 until it comes, so don't queue one per second)
-			if (view.RemainingSeconds === 0 && !this.dueRefresh) {
-				this.dueRefresh = setTimeout(() => {
-					this.dueRefresh = 0;
-					this.refresh();
-				}, 2500);
-			}
+			return view.RemainingSeconds === 0;
+		},
+
+		// Due: ask once for the unlock's result (the countdown stays at 0 until it comes, so don't queue one per second)
+		refreshSoon(refresh) {
+			if (this.dueRefresh) return;
+			this.dueRefresh = setTimeout(() => {
+				this.dueRefresh = 0;
+				refresh();
+			}, 2500);
+		},
+
+		tick() {
+			if (!this.view || !isRunning(this.view) || !this.view.BotOnline) return;
+			if (this.countDown(this.view)) this.refreshSoon(() => this.refresh());
+			$("sched-title").textContent = headline(this.view);
+			const next = this.itemRow(this.view.Items[this.view.Position].Id);
+			if (next) next.querySelector(".wait").textContent = `in ${fmtDuration(this.view.RemainingSeconds)}`;
 		},
 
 		render() {
@@ -1786,37 +1893,64 @@
 			}
 		},
 
+		// The form for another schedule, in place of the one shown
+		replace() {
+			this.preview = null;
+			$("sched-current").hidden = true;
+			$("sched-form").hidden = false;
+			$("sched-cancel").hidden = false;
+			$("sched-preview-box").hidden = true;
+			$("sched-url").focus();
+		},
+
 		renderCurrent() {
 			const view = this.view;
 			if (!view) return this.render();
-			const status = stateOf(view);
-			$("sched-state").replaceChildren(`${view.Position}/${view.Count} unlocked · `, el("span", { class: `state-pill ${status.cls}` }, status.text));
-			$("sched-source").replaceChildren("Copying ",
-				el("a", { href: `https://steamcommunity.com/profiles/${view.SourceID}`, target: "_blank", rel: "noopener" }, view.SourceName || String(view.SourceID)),
-				` · speed ×${view.Speed}` + (view.BreakThresholdHours > 0 ? ` · gaps over ${view.BreakThresholdHours}h become ${view.BreakMinutes}m` : ""));
-			$("sched-bar").style.width = `${view.Count ? (100 * view.Position / view.Count) : 0}%`;
-			$("sched-error").hidden = !view.LastError;
-			$("sched-error").textContent = view.LastError ? `Last error: ${view.LastError}` : "";
-			const complete = view.Position >= view.Count;
+			const complete = isFinished(view);
 			const queued = view.QueuePosition > 0;
+			$("sched-title").textContent = headline(view);
+
+			const speed = view.Speed > 1 ? `${view.Speed} × faster` : "real time";
+			const breaks = view.BreakThresholdHours > 0 ? `, waits over ${fmtWait(view.BreakThresholdHours * 3600)} become ${fmtWait(view.BreakMinutes * 60)}` : "";
+			const player = el("a", { href: `https://steamcommunity.com/profiles/${view.SourceID}`, target: "_blank", rel: "noopener", title: `Steam ID ${view.SourceID}. Speed: ${speed}${breaks}.` }, view.SourceName || String(view.SourceID));
+			const done = `${view.Position} of ${view.Count} done`;
+			const total = fmtWait(view.TotalRemainingSeconds);
+			const sub = $("sched-sub");
+			if (complete) sub.replaceChildren(view.CompletedUtc ? `Finished ${dayAndTime(new Date(view.CompletedUtc))}, copying ` : "Copying ", player, ".");
+			else if (view.LastError) sub.replaceChildren(el("span", { class: "error-text" }, errorText(view)), ` ${done}, copying `, player, ".");
+			else if (queued) sub.replaceChildren(`Number ${view.QueuePosition} in ${view.BotName}'s queue. ${plural(view.Count - view.Position, "achievement")} in about ${total}, copying `, player, ".");
+			else if (!view.Active) sub.replaceChildren(`${done}, copying `, player, `. About ${total} to go once you resume.`);
+			else if (!view.BotOnline) sub.replaceChildren(`${done}, copying `, player, `. About ${total} to go; the clock is stopped while ${view.BotName} is offline.`);
+			else sub.replaceChildren(`${done}, copying `, player, `. Finishes ${dayAndTime(inSeconds(view.TotalRemainingSeconds)).replace(" at ", " at about ")}.`);
+
 			$("sched-resume").hidden = view.Active || complete || queued;
-			$("sched-pause").hidden = !view.Active;
+			$("sched-pause").hidden = !isRunning(view);
 			$("sched-run-now").hidden = !queued;
-			$("sched-run-alongside").hidden = !queued;
-			$("sched-unqueue").hidden = !queued;
-			this.renderNext();
+			$("sched-new").hidden = !complete;
+			$("sched-play-box").hidden = complete;
+			$("sched-play").checked = view.Play;
+			$("sched-play-note").textContent = playNote(view);
 			this.renderItems();
-			const excluded = view.Excluded || [];
-			$("sched-excluded-box").hidden = excluded.length === 0;
-			$("sched-excluded-title").textContent = `${excluded.length} skipped`;
-			$("sched-excluded").replaceChildren(...excluded.map((item) => el("li", {}, `${item.Name} (${reasonText[item.Reason] || item.Reason})`)));
+			renderExcluded($("sched-excluded-box"), view.Excluded || []);
+		},
+
+		// The entries of the More menu
+		menu() {
+			const view = this.view;
+			const queued = view.QueuePosition > 0;
+			return [
+				queued && { label: "Run alongside", run: () => this.action("runalongside") },
+				queued && { label: "Take out of queue", run: () => this.action("pause") },
+				!isFinished(view) && { label: "Replace schedule", run: () => this.replace() },
+				{ label: "Delete", danger: true, run: () => this.action("delete") }
+			];
 		},
 
 		// The waits of two lists can be edited: the saved schedule's while it isn't running, and the preview's before it's saved
 		// (preview: true). A preview's edits stay on the page until Save sends them.
 		editable(preview = false) {
 			if (preview) return !!this.preview && !$("sched-form").hidden && !$("sched-preview-box").hidden;
-			return !!this.view && !this.view.Active && this.view.Position < this.view.Count;
+			return !!this.view && !this.view.Active && !isFinished(this.view);
 		},
 
 		list(preview) {
@@ -1828,19 +1962,70 @@
 			return ((view && view.Items) || []).filter((item) => item.Edited && item.State !== "done").length;
 		},
 
+		// An achievement's wait at the end of its row; editable ones open the editor
+		waitCell(item, text, preview, editable) {
+			const was = item.WaitSeconds !== item.SourceWaitSeconds ? `was ${item.SourceWaitSeconds ? fmtWait(item.SourceWaitSeconds) : "at once"}` : "";
+			const label = el("span", { class: "wait__text" }, [text, was].filter(Boolean).join(", "));
+			return el("span", { class: item.Edited ? "wait edited" : "wait" }, editable
+				? el("button", { type: "button", class: "sam-wait", title: "Edit this wait", "aria-label": `Edit the wait before ${item.Name}: ${fmtWait(item.WaitSeconds)}`, onclick: () => waitEditor.open(item, preview) }, label, icon("pen-to-square"))
+				: label);
+		},
+
 		renderItems(preview = false) {
 			const view = preview ? this.preview : this.view;
+			const items = (view && view.Items) || [];
 			const editable = this.editable(preview);
 			const list = this.list(preview);
+			const name = (item) => el("b", { title: `${item.Id}, unlocked by the player ${fmtTime(item.SourceTime)}` }, item.Name);
+			const rows = [];
+
+			// Clock times only while the clock runs (or would, from now, in a preview); otherwise the waits themselves
+			const ticking = preview || (!!view && isRunning(view) && view.BotOnline);
+			const complete = !preview && !!view && isFinished(view);
+			const done = items.filter((item) => item.State === "done");
+			if (done.length && !complete) {
+				rows.push({ cls: "past fold", content: el("button", { type: "button", class: "sam-link", "aria-expanded": String(this.showDone), onclick: () => {
+					this.showDone = !this.showDone;
+					this.renderItems();
+					list.querySelector(".fold button").focus();
+				} }, icon("angle-down"), `${done.length} already unlocked`) });
+			}
+			if (complete || this.showDone) {
+				for (const item of done) rows.push({ cls: "past", at: item.UnlockedUtc ? new Date(item.UnlockedUtc) : null, content: name(item), id: item.Id });
+			}
+			if (!preview && view && !complete && !(view.QueuePosition > 0)) {
+				if (ticking) rows.push({ cls: "now", at: new Date(), content: el("span", {}, "Now") });
+				else rows.push({ cls: view.LastError ? "now stopped error" : "now stopped", content: el("span", {}, view.LastError ? "Stopped" : view.Active ? `${view.BotName} is offline` : "Paused") });
+			}
+
+			let after = 0;
+			items.forEach((item, index) => {
+				if (item.State === "done") return;
+				const next = item.State === "next";
+				const wait = next && !preview ? view.RemainingSeconds : item.WaitSeconds;
+				after += wait;
+				const row = { cls: next ? "next" : "", content: name(item), id: item.Id };
+				if (ticking) {
+					row.at = inSeconds(after);
+					const text = next && !preview ? `in ${fmtDuration(wait)}` : wait === 0 ? "at once" : `${fmtWait(wait)} later`;
+					// The countdown stands alone, as it's written again every second
+					row.end = next && !preview ? el("span", { class: "wait" }, text) : this.waitCell(item, text, preview, editable);
+				} else {
+					row.time = wait === 0 ? "At once" : next ? fmtWait(wait) : `+${fmtWait(wait)}`;
+					row.end = this.waitCell(item, "", preview, editable);
+				}
+				rows.push(row);
+			});
+
 			// A redraw mustn't drop keyboard focus from the wait it was on
-			const focused = document.activeElement.closest(".row");
+			const focused = document.activeElement.closest("[data-item]");
 			const focusedID = focused && list.contains(focused) ? focused.dataset.item : null;
-			list.replaceChildren(...itemRows((view && view.Items) || [], editable ? (item) => waitEditor.open(item, preview) : null));
+			list.replaceChildren(...timelineRows(rows));
 			if (focusedID) this.focusWait(focusedID, preview);
 			const edited = this.editedCount(preview);
 			const reset = $(preview ? "sched-preview-reset-waits" : "sched-reset-waits");
 			reset.hidden = !editable || edited === 0;
-			reset.textContent = `Reset ${edited} edited wait${edited === 1 ? "" : "s"}`;
+			reset.textContent = `Reset ${plural(edited, "edited wait")}`;
 			waitEditor.sync();
 		},
 
@@ -1856,34 +2041,36 @@
 
 		renderPreview() {
 			const view = this.preview;
-			const counts = {};
-			for (const item of view.Excluded || []) counts[item.Reason] = (counts[item.Reason] || 0) + 1;
-			const skipped = Object.entries(counts).map(([reason, count]) => `${count} ${reasonText[reason] || reason}`).join(", ");
-			$("sched-preview-title").textContent = `${view.SourceName || "Player"} (${view.SourceID})`;
-			// How long the source player really took, when the settings or edited waits change it
 			const items = view.Items || [];
-			const shortened = items.filter((item) => !item.Edited && item.WaitSeconds < item.SourceWaitSeconds).length;
-			const edited = this.editedCount(true);
-			const changes = [shortened ? `${shortened} wait${shortened === 1 ? "" : "s"} shortened` : "", edited ? `${edited} edited` : ""].filter(Boolean).join(", ");
-			const original = changes ? ` (the player took ${fmtDuration(items.reduce((sum, item) => sum + item.SourceWaitSeconds, 0))}; ${changes})` : "";
-			$("sched-preview-summary").textContent = view.Count
-				? `${view.Count} achievement${view.Count === 1 ? "" : "s"} to unlock over about ${fmtDuration(view.TotalRemainingSeconds)}${original}${skipped ? `; skipped: ${skipped}` : ""}.`
-				: `Nothing to schedule${skipped ? ` (skipped: ${skipped})` : ""}. The player has no unlocks you're missing.`;
-			$("sched-start").disabled = $("sched-save").disabled = view.Count === 0;
+			const player = el("a", { href: `https://steamcommunity.com/profiles/${view.SourceID}`, target: "_blank", rel: "noopener", title: `Steam ID ${view.SourceID}` }, view.SourceName || String(view.SourceID));
+			// How long the player really took, when the settings or edited waits change it
+			const changed = items.some((item) => item.WaitSeconds !== item.SourceWaitSeconds);
+			const took = fmtWait(items.reduce((sum, item) => sum + item.SourceWaitSeconds, 0));
+			$("sched-preview-title").textContent = view.Count
+				? `${plural(view.Count, "achievement")} in about ${fmtWait(view.TotalRemainingSeconds)}`
+				: "Nothing to schedule";
+			$("sched-preview-sub").replaceChildren(...(!view.Count ? [player, " has no unlocks you're missing."]
+				: changed ? [player, ` took ${took}.`] : ["The same as ", player, "."]));
+			$("sched-start").hidden = $("sched-save").hidden = view.Count === 0;
 			this.renderItems(true);
+			renderExcluded($("sched-preview-excluded-box"), view.Excluded || []);
+		},
+
+		previewTotals() {
+			const view = this.preview;
+			view.RemainingSeconds = view.Items.length ? view.Items[0].WaitSeconds : 0;
+			view.TotalRemainingSeconds = view.Items.reduce((sum, item) => sum + item.WaitSeconds, 0);
+			this.renderPreview();
 		},
 
 		// As setWait, for the preview: nothing to save yet, so only the page changes
 		setPreviewWait(id, seconds) {
-			const view = this.preview;
-			for (const item of view.Items) {
+			for (const item of this.preview.Items) {
 				if (id !== null && item.Id !== id) continue;
 				item.Edited = seconds !== null;
 				item.WaitSeconds = seconds === null ? item.AutomaticWaitSeconds : seconds;
 			}
-			view.RemainingSeconds = view.Items[0].WaitSeconds;
-			view.TotalRemainingSeconds = view.Items.reduce((sum, item) => sum + item.WaitSeconds, 0);
-			this.renderPreview();
+			this.previewTotals();
 			return true;
 		},
 
@@ -1901,36 +2088,78 @@
 			}
 		},
 
-		renderNext() {
-			const view = this.view;
-			if (!view) return;
-			if (view.Position >= view.Count) {
-				$("sched-next").textContent = view.CompletedUtc ? `Finished ${new Date(view.CompletedUtc).toLocaleString()}.` : "Finished.";
-				return;
+		async setPlay(play) {
+			$("sched-play").disabled = true;
+			try {
+				const json = await api(`${this.path()}/Play`, { method: "POST", body: { Play: play } });
+				this.view = json.Result;
+				// ASF needs a moment to switch games
+				setTimeout(() => this.refresh(), 4000);
+			} catch (error) {
+				toast(error.message, true);
 			}
-			const wait = fmtDuration(view.RemainingSeconds);
-			const total = fmtDuration(view.TotalRemainingSeconds);
-			if (view.QueuePosition > 0) {
-				const ahead = view.QueuePosition === 1 ? "the queue's running schedule finishes" : `the queue's running schedule and the ${view.QueuePosition - 1} queued ahead of it finish`;
-				$("sched-next").textContent = `Queued for ${view.BotName}: starts when ${ahead}. Next: ${view.NextName} · about ${total} of running time once it starts.`;
-				return;
+			$("sched-play").disabled = false;
+			this.renderCurrent();
+		},
+
+		// The breaks and speed typed in, in seconds; problem: what's wrong with them, or ""
+		settings() {
+			const number = (id) => {
+				const field = $(id);
+				return field.value === "" && !field.validity.badInput ? 0 : Number(field.value || NaN);
+			};
+			const seconds = (name) => number(`sched-${name}-days`) * 86400 + number(`sched-${name}-hours`) * 3600 + number(`sched-${name}-minutes`) * 60;
+			const breaks = $("sched-break").checked;
+			const over = seconds("over");
+			const short = seconds("short");
+			const speed = number("sched-speed");
+			const whole = (value) => Number.isInteger(value / 60) && value >= 0;
+			const problem = breaks && !(whole(over) && whole(short)) ? "Use whole days, hours and minutes for the breaks."
+				: breaks && over === 0 ? "Say how long a wait has to be before it's shortened."
+				: breaks && over > 365 * 86400 ? "Waits can be shortened from at most 365 days."
+				: breaks && short > over ? "The shorter wait can't be longer than the wait it replaces."
+				: breaks && short > 7 * 86400 ? "The shorter wait can be at most 7 days."
+				: !(speed >= 1 && speed <= 1000) ? "The speed must be between 1 and 1000." : "";
+			return { breaks, over, short, speed, problem };
+		},
+
+		// A setting changed: the labels follow, and so do a loaded player's times, worked out as the server does
+		settingsChanged() {
+			const { breaks, over, short, speed, problem } = this.settings();
+			for (const field of document.querySelectorAll("#sched-settings .sam-duration input")) {
+				const length = Math.max(1, field.value.length);
+				field.style.width = `${field.value.includes(".") ? length - .5 : length}ch`;
+				if (field.id !== "sched-speed") field.disabled = !breaks;
 			}
-			$("sched-next").textContent = view.Active
-				? (view.Alongside ? "Running alongside the queue. " : "") + `Next: ${view.NextName} in ${wait}${view.BotOnline ? "" : " (clock stopped while the bot is offline)"} · all done in about ${total} of running time.`
-				: `Next: ${view.NextName}, ${wait} of waiting left when resumed · about ${total} in total.`;
+			$("sched-settings").classList.toggle("no-breaks", !breaks);
+			$("sched-speed-label").textContent = breaks ? "For all other waits" : "For all waits";
+			$("sched-speed-unit").textContent = speed === 1 ? "× real time" : "× faster";
+			$("sched-problem").hidden = !problem;
+			$("sched-problem").textContent = problem;
+			$("sched-preview").disabled = $("sched-start").disabled = $("sched-save").disabled = !!problem;
+			if (problem || !this.preview) return;
+			for (const item of this.preview.Items) {
+				const wait = item.SourceWaitSeconds;
+				item.AutomaticWaitSeconds = breaks && wait > over ? Math.min(wait, short) : Math.floor(wait / speed);
+				if (!item.Edited) item.WaitSeconds = item.AutomaticWaitSeconds;
+			}
+			this.previewTotals();
 		},
 
 		request(start, alongside) {
 			const url = $("sched-url").value.trim();
+			const { breaks, over, short, speed } = this.settings();
 			const edited = this.preview && url === this.previewUrl ? this.preview.Items.filter((item) => item.Edited) : [];
 			return {
 				Alongside: alongside === undefined ? null : alongside,
 				ProfileUrl: url,
 				GameName: state.game.name,
-				BreakEnabled: $("sched-break").checked,
-				BreakThresholdHours: Number($("sched-threshold").value),
-				BreakMinutes: Number($("sched-break-minutes").value),
-				Speed: Number($("sched-speed").value),
+				BreakEnabled: breaks,
+				// Switched off, the fields may hold anything: leave them out
+				BreakThresholdHours: breaks ? over / 3600 : undefined,
+				BreakMinutes: breaks ? short / 60 : undefined,
+				Play: $("sched-play-new").checked,
+				Speed: speed,
 				Start: start,
 				Waits: edited.map((item) => ({ Id: item.Id, Seconds: item.WaitSeconds }))
 			};
@@ -1941,25 +2170,34 @@
 				toast("Paste the other player's profile URL first.", true);
 				return;
 			}
+			if (this.settings().problem) return;
+			const game = state.game;
 			$("sched-preview").disabled = true;
 			$("sched-preview").textContent = "Loading…";
 			try {
-				// Loading the same player again, such as with another speed, keeps the edited waits
+				// Loading the same player again keeps the edited waits
 				const request = this.request(false);
 				const json = await api(`${this.path()}/Preview`, { method: "POST", body: request });
+				if (state.game !== game) return;
 				this.preview = json.Result;
 				this.previewUrl = request.ProfileUrl;
 				$("sched-preview-box").hidden = false;
+				this.settingsChanged(); // they may have changed while it loaded
 				this.renderPreview();
 			} catch (error) {
 				toast(error.message, true);
 			} finally {
-				$("sched-preview").disabled = false;
+				$("sched-preview").disabled = !!this.settings().problem;
 				$("sched-preview").textContent = "Load player";
 			}
 		},
 
 		async save(start) {
+			// The preview shown is what gets saved: another player has to be loaded first
+			if ($("sched-url").value.trim() !== this.previewUrl) {
+				toast("The profile URL changed: choose Load player first.", true);
+				return;
+			}
 			// The first wait is 0 unless it was edited
 			const firstWait = this.preview && this.preview.Items.length ? this.preview.Items[0].WaitSeconds : 0;
 			const first = firstWait
@@ -1975,6 +2213,7 @@
 			try {
 				const json = await api(this.path(), { method: "POST", body: this.request(start, alongside) });
 				this.view = json.Result;
+				this.showDone = false;
 				toast(!start ? "Schedule saved (paused)."
 					: this.view && this.view.QueuePosition > 0 ? `Schedule queued: ${state.bot} is running another schedule, this one is number ${this.view.QueuePosition} in its queue.`
 					: "Schedule started.");
@@ -1985,8 +2224,8 @@
 			}
 		},
 
-		// kind: pause, resume, runnow, moveup, movedown or delete. path: the schedule's API path (this game's by default).
-		// alongside: for resume, true or false to run alongside or queue (undefined follows the bot's mode).
+		// kind: pause, resume, runnow, runalongside, moveup, movedown or delete. path: the schedule's API path (this game's by
+		// default). alongside: for resume, true or false to run alongside or queue (undefined follows the bot's mode).
 		async send(kind, path = this.path(), alongside = undefined) {
 			if (kind === "delete" && !confirm("Delete this schedule? Achievements it already unlocked stay unlocked. If it's running, the next in the bot's queue starts.")) return;
 			const query = kind === "resume" && alongside !== undefined ? `?alongside=${alongside}` : "";
@@ -2008,6 +2247,7 @@
 			await this.load();
 		},
 
+		// ---------- the Schedules page ----------
 		// Which bots the page shows: "" for all of them, or one bot's name (saved in this browser)
 		showing() {
 			const saved = load(STORE_SCHEDULES_SHOW) || "";
@@ -2020,115 +2260,215 @@
 			select.value = this.showing();
 		},
 
-		// animate: a Show change keeps the rows on screen until the new ones arrive, then slides them into place like the
-		// games grid (rows that stay move, the others fade); otherwise placeholders show while it loads
-		async loadOverview(animate = false) {
-			const list = $("schedules");
+		// quiet: a refresh in the background, which leaves the page alone if it fails, or while one of its menus or lists is in use
+		async loadOverview(quiet = false) {
+			const page = $("schedules");
 			const request = ++overviewRequest;
-			this.renderShow();
+			if (!quiet) this.renderShow();
 			const only = this.showing();
-			// Placeholders only when there are no real rows to keep (the first load, or after an error)
-			const smooth = animate && list.querySelector(":scope > li:not(.sam-skeleton)") !== null;
-			if (smooth) list.setAttribute("aria-busy", "true");
-			else showSkeleton(list, "wideRow", 3);
-			const show = (...rows) => {
-				const before = smooth && !reducedMotion() ? captureLayout(list) : null;
-				settleAnimations();
-				fill(list, ...rows);
-				if (before) playLayoutChange(list, before);
-			};
+			// Placeholders only when there's nothing to keep on screen (the first load, or after an error)
+			if (!page.querySelector(".sam-bot:not(.sam-skeleton)")) showSkeleton(page, "bot", 2);
+			else if (!quiet) page.setAttribute("aria-busy", "true");
 			try {
 				const json = await api(only ? `/Schedules?bot=${encodeURIComponent(only)}` : "/Schedules");
-				// A quicker second Show change wins
-				if (request !== overviewRequest) return;
-				const views = (json.Result || []).filter((view) => !only || view.BotName === only);
-				if (views.length === 0) {
-					// One bot: keep its heading, so its setting can still be changed
-					show(...(only ? [this.groupHeading(only)] : []), el("li", { class: "muted", "data-key": "empty" }, `No schedules${only ? ` for ${only}` : ""} yet. Open a game and use its Schedule tab.`));
-					return;
-				}
-				// The server lists them by bot: the running schedule first, then the bot's queue in order
-				const queueLength = {};
-				for (const view of views) if (view.QueuePosition > 0) queueLength[view.BotName] = (queueLength[view.BotName] || 0) + 1;
-				const rows = [];
-				let group = null;
-				for (const view of views) {
-					if (view.BotName !== group) {
-						group = view.BotName;
-						rows.push(this.groupHeading(group));
-					}
-					rows.push(this.overviewRow(view, queueLength[view.BotName] || 0));
-				}
-				show(...rows);
+				// A quicker second change of bot wins
+				if (request !== overviewRequest || state.view !== "schedules") return;
+				if (quiet && (closeMenu || page.contains(document.activeElement) && document.activeElement.matches("select"))) return;
+				this.overview = (json.Result || []).filter((view) => !only || view.BotName === only);
+				this.renderOverview(only);
 			} catch (error) {
-				if (request !== overviewRequest) return;
-				fill(list, el("li", { class: "error-text" }, error.message));
+				if (request !== overviewRequest || state.view !== "schedules" || quiet) return;
+				$("schedules-summary").replaceChildren();
+				fill(page, el("p", { class: "container error-text" }, error.message));
 			}
+			this.stop();
+			this.timer = setInterval(() => {
+				let due = false;
+				for (const view of this.overview) due = this.countDown(view) || due;
+				for (const write of this.live) write();
+				if (due) this.refreshSoon(() => this.loadOverview(true));
+			}, 1000);
+			this.poll = setInterval(() => this.loadOverview(true), 15000);
 		},
 
-		// A bot's heading, with how it runs its schedules
-		groupHeading(botName) {
-			const select = el("select", { class: "form-item__input sam-select sam-mode", "aria-label": `How ${botName} runs its schedules`, title: "One at a time: schedules started while one runs wait in the bot's queue. Several at once: they all run. Ask each time: you choose when you start one." },
+		renderOverview(only) {
+			const page = $("schedules");
+			// The server lists them by bot: the running schedule first, then the bot's queue in order
+			const bots = new Map(only ? [[only, []]] : []);
+			for (const view of this.overview) {
+				if (!bots.has(view.BotName)) bots.set(view.BotName, []);
+				bots.get(view.BotName).push(view);
+			}
+			// A quiet refresh keeps what was unfolded and where the keyboard was
+			const open = new Set([...page.querySelectorAll("details[open]")].map((details) => details.dataset.bot));
+			const focusKey = page.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+			this.live = [];
+			this.renderSummary();
+			fill(page, ...(bots.size ? [...bots].map(([name, views]) => this.botCard(name, views, open.has(name)))
+				: [el("p", { class: "container sam-bot sam-muted" }, "No schedules yet. Open a game and use its Schedule tab.")]));
+			const again = focusKey && [...page.querySelectorAll("[data-focus]")].find((node) => node.dataset.focus === focusKey);
+			if (again) again.focus({ preventScroll: true });
+		},
+
+		// Over the whole page: the next unlock of any bot, and how many schedules are in which state
+		renderSummary() {
+			const views = this.overview;
+			const running = views.filter((view) => isRunning(view) && view.BotOnline);
+			const counts = [
+				[running.length, "running"],
+				[views.filter((view) => view.QueuePosition > 0).length, "queued"],
+				[views.filter((view) => !view.Active && !isFinished(view) && !view.LastError && !(view.QueuePosition > 0)).length, "paused"],
+				[views.filter((view) => isRunning(view) && !view.BotOnline).length, "waiting for their bot"],
+				[views.filter((view) => view.LastError && !isFinished(view)).length, "stopped", "error-text"]
+			].filter(([count]) => count > 0);
+			const title = el("p", { class: "sched-title" });
+			const sub = el("p", { class: "sched-sub" });
+			const next = () => running.reduce((best, view) => !best || view.RemainingSeconds < best.RemainingSeconds ? view : best, null);
+			const write = () => {
+				const view = next();
+				title.textContent = view ? view.RemainingSeconds > 0 ? `Next unlock: ${view.NextName} in ${fmtDuration(view.RemainingSeconds)}` : `Unlocking ${view.NextName}…` : "Nothing is running";
+			};
+			write();
+			this.live.push(write);
+			const view = next();
+			if (view) sub.append(`${gameName(view)}, on ${view.BotName}. `);
+			counts.forEach(([count, text, cls], index) => sub.append(index ? ", " : "", el("span", { class: cls || "" }, `${count} ${count === 1 ? text.replace("their", "its") : text}`)));
+			if (counts.length) sub.append(".");
+			$("schedules-summary").replaceChildren(title, sub);
+		},
+
+		botCard(botName, views, finishedOpen) {
+			const queue = views.filter((view) => view.QueuePosition > 0);
+			const finished = views.filter(isFinished);
+			const stopped = views.filter((view) => view.LastError && !isFinished(view));
+			const others = views.filter((view) => !queue.includes(view) && !finished.includes(view) && !stopped.includes(view));
+			return el("div", { class: "container sam-bot" },
+				this.botHead(botName, views),
+				views.length ? null : el("p", { class: "sam-muted" }, "No schedules yet. Open a game and use its Schedule tab."),
+				...[...stopped, ...others].map((view) => this.runRow(view, queue.length)),
+				queue.length ? this.upNext(views, queue) : null,
+				finished.length ? el("details", { class: "sam-fold", "data-bot": botName, open: finishedOpen },
+					el("summary", { "data-focus": `finished:${botName}` }, `${finished.length} finished: ${finished.map(gameName).join(", ")}`),
+					...finished.map((view) => this.finishedRow(view))) : null);
+		},
+
+		// A bot's name, what it's doing, and how it runs its schedules
+		botHead(botName, views) {
+			const bot = state.bots.find((candidate) => candidate.Name === botName);
+			const online = views.length ? views[0].BotOnline : !!(bot && bot.Connected);
+			const farming = views.find((view) => view.PlayState === "farming");
+			const playing = views.filter((view) => view.PlayState === "playing").map(gameName);
+			const doing = !online ? views.some(isRunning) ? "Offline, so its clock is stopped" : "Offline"
+				: farming ? `Online, farming ${gameName(farming)}'s cards: ${farming.CardsLeft} left`
+				: playing.length ? `Online, playing ${playing.length > 2 ? plural(playing.length, "game") : playing.join(" and ")}`
+				: views.some((view) => view.PlayState === "in-use") ? "Online, but the account is being used elsewhere"
+				: views.some((view) => view.PlayState === "paused-in-asf") ? "Online, farming is paused in ASF"
+				: "Online";
+			const select = el("select", { class: "form-item__input sam-select", "data-focus": `mode:${botName}`, "aria-label": `How ${botName} runs its schedules`, title: "One at a time: schedules started while one runs wait in the bot's queue. Several at once: they all run. Ask each time: you choose when you start one." },
 				...SCHEDULE_MODES.map(([value, label]) => el("option", { value }, label)));
 			select.value = botMode(botName);
 			select.addEventListener("change", async () => {
 				try {
 					const json = await api(`/${encodeURIComponent(botName)}/ScheduleMode`, { method: "POST", body: { Mode: select.value } });
-					const bot = state.bots.find((candidate) => candidate.Name === botName);
 					if (bot) bot.ScheduleMode = select.value;
 					toast(json.Message);
 				} catch (error) {
 					toast(error.message, true);
-					select.value = botMode(botName);
 				}
 				await this.loadOverview();
 			});
-			return el("li", { class: "sam-group", "data-key": `bot:${botName}` }, el("span", {}, botName), select);
+			return el("div", { class: "sam-bot__head" },
+				el("div", {}, el("h3", {}, botName), el("p", {}, el("i", { class: online ? "sam-dot" : "sam-dot offline", "aria-hidden": "true" }), doing)),
+				el("label", {}, "Run schedules", select));
 		},
 
-		overviewRow(view, queueLength) {
-			const status = stateOf(view);
-			const queued = view.QueuePosition > 0;
-			const next = view.Position >= view.Count ? ""
-				: queued ? ` · next ${view.NextName} when its turn comes`
-				: ` · next ${view.NextName} in ${fmtDuration(view.RemainingSeconds)}`;
-			// The queue's running schedule: Move down swaps it with the first queued one
-			const inLane = view.Active && !view.Alongside && view.Position < view.Count;
-			const path = `/${encodeURIComponent(view.BotName)}/Games/${view.AppID}/Schedule`;
-			// Buttons in the row act on the queue; the rest of the row opens the game.
-			// confirmText: the press starts a schedule, so ask first, as starting one does
-			const queueButton = (kind, label, iconName, disabled, cls = "", confirmText = null) => {
-				const button = el("button", {
-					type: "button", class: `sam-ghost sam-queue-button ${cls}`.trim(), title: label, "aria-label": `${label}: ${view.GameName || `App ${view.AppID}`}`, disabled,
-					onclick: async (event) => {
-						event.stopPropagation();
-						if (confirmText && !confirm(confirmText)) return;
-						await this.send(kind, path);
-						await this.loadOverview();
-					}
-				}, icon(iconName));
-				button.addEventListener("keydown", (event) => event.stopPropagation());
-				return button;
-			};
-			return el("li", { class: "row", "data-key": `game:${view.BotName}:${view.AppID}`, tabindex: "0", onclick: () => this.openFromOverview(view), onkeydown: (event) => { if (event.key === "Enter" && event.target === event.currentTarget) this.openFromOverview(view); } },
-				gameArt(view.AppID, view.GameName, "row"),
-				el("div", { class: "text" },
-					el("div", { class: "name" }, view.GameName || `App ${view.AppID}`),
-					el("div", { class: "meta" }, `${view.Position}/${view.Count}${next}`),
-					view.LastError ? el("div", { class: "meta error-text" }, view.LastError) : null),
-				queued ? el("span", { class: "sam-queue-buttons" },
-					view.QueuePosition === 1
-						? queueButton("moveup", "Move to the top and start running", "angle-down", false, "sam-flip",
-							`Move ${view.GameName || `App ${view.AppID}`} to the top and start running it? Achievements will be unlocked on this bot's account. The schedule running now goes back to number 1 in the queue, where it left off.`)
-						: queueButton("moveup", "Move up in the queue", "angle-down", false, "sam-flip"),
-					queueButton("movedown", "Move down in the queue", "angle-down", view.QueuePosition === queueLength),
-					queueButton("runalongside", "Run alongside the queue now", "plus", false),
-					queueButton("runnow", "Run now in the queue's place", "play", false, "sam-ghost--confirm"))
-					: inLane && queueLength > 0 ? el("span", { class: "sam-queue-buttons" },
-						queueButton("movedown", "Move down and run the next in the queue", "angle-down", false, "",
-							`Move ${view.GameName || `App ${view.AppID}`} back to number 1 in the queue and start running the next schedule? Achievements will be unlocked on this bot's account.`))
-					: null,
-				el("span", { class: `state-pill ${status.cls}` }, status.text));
+		// Buttons for one schedule of the page; confirmText: the press starts one, so ask first, as starting one does
+		async overviewAction(view, kind, confirmText = null) {
+			if (confirmText && !confirm(confirmText)) return;
+			let alongside;
+			if (kind === "resume") {
+				alongside = await chooseStart(view.AppID, view.BotName);
+				if (alongside === null) return;
+			}
+			await this.send(kind, `/${encodeURIComponent(view.BotName)}/Games/${view.AppID}/Schedule`, alongside);
+			await this.loadOverview();
+		},
+
+		actionButton(view, kind, label, iconName, cls = "") {
+			return el("button", { type: "button", class: `sam-ghost ${cls}`.trim(), "data-focus": `${kind}:${view.BotName}:${view.AppID}`, "aria-label": `${label}: ${gameName(view)}`, onclick: () => this.overviewAction(view, kind) }, icon(iconName), label);
+		},
+
+		moreButton(view, items) {
+			const more = menuButton("sam-ghost", `More for ${gameName(view)}`, () => [
+				{ label: "Open schedule", run: () => this.openFromOverview(view) },
+				...items(),
+				{ label: "Delete", danger: true, run: () => this.overviewAction(view, "delete") }
+			]);
+			more.firstElementChild.dataset.focus = `more:${view.BotName}:${view.AppID}`;
+			return more;
+		},
+
+		gameLink(view) {
+			return el("button", { type: "button", class: "sam-game-link", "data-focus": `open:${view.BotName}:${view.AppID}`, title: "Open this schedule", onclick: () => this.openFromOverview(view) }, gameName(view));
+		},
+
+		// A schedule that's running, paused or stopped
+		runRow(view, queueLength) {
+			const next = el("p", { class: view.LastError ? "error-text" : "" });
+			const write = () => { next.textContent = view.LastError ? `${headline(view)}: ${errorText(view)}` : headline(view); };
+			write();
+			if (isRunning(view) && view.BotOnline) this.live.push(write);
+			const finish = isRunning(view) && view.BotOnline
+				? `finishes ${dayAndTime(inSeconds(view.TotalRemainingSeconds)).replace(" at ", " at about ")}`
+				: `about ${fmtWait(view.TotalRemainingSeconds)} to go`;
+			const inLane = isRunning(view) && !view.Alongside;
+			return el("div", { class: view.LastError ? "sam-run stopped" : "sam-run" },
+				gameArt(view.AppID, view.GameName, "run"),
+				el("div", { class: "sam-run__text" }, this.gameLink(view), next),
+				el("div", { class: "sam-run__progress" },
+					el("div", { class: "progress", "aria-hidden": "true" }, el("div", { style: `width:${100 * view.Position / view.Count}%` })),
+					el("span", {}, `${view.Position} of ${view.Count}, ${finish}`)),
+				el("div", { class: "sam-run__buttons" },
+					isRunning(view) ? this.actionButton(view, "pause", "Pause", "pause") : this.actionButton(view, "resume", "Resume", "play", "sam-ghost--confirm"),
+					this.moreButton(view, () => [
+						// The queue's running schedule swaps with the first queued one
+						inLane && queueLength > 0 && { label: "Move down", run: () => this.overviewAction(view, "movedown", `Move ${gameName(view)} back to number 1 in the queue and start running the next schedule? Achievements will be unlocked on this bot's account.`) }
+					])));
+		},
+
+		// The bot's queue, with when each is likely to start: a time while the queue's running schedule ticks, else after which game
+		upNext(views, queue) {
+			const lane = views.find((view) => isRunning(view) && !view.Alongside);
+			let before = lane || views.find((view) => !view.Active && !isFinished(view) && !(view.QueuePosition > 0));
+			let start = lane && lane.BotOnline ? lane.TotalRemainingSeconds : null;
+			const rows = queue.map((view, index) => {
+				const at = start === null ? null : inSeconds(start);
+				const time = at ? [dayName(at) === "Today" ? "" : dayName(at), clockTime(at)].filter(Boolean).join(" ") : before ? `After ${gameName(before)}` : `Number ${view.QueuePosition}`;
+				if (start !== null) start += view.TotalRemainingSeconds;
+				before = view;
+				return el("li", { class: "next" },
+					el("span", { class: "sam-timeline__time" }, time),
+					el("span", { class: "sam-timeline__dot", "aria-hidden": "true" }),
+					gameArt(view.AppID, view.GameName, "queue"),
+					el("div", { class: "sam-queue__text" }, this.gameLink(view), el("small", {}, el("span", {}, `${plural(view.Count - view.Position, "achievement")}, `), `about ${fmtWait(view.TotalRemainingSeconds)}`)),
+					el("div", { class: "sam-run__buttons" },
+						this.actionButton(view, "runnow", "Run now", "play", "sam-ghost--confirm"),
+						this.moreButton(view, () => [
+							// On phones the button makes room for the name
+							window.matchMedia("(max-width: 530px)").matches && { label: "Run now", run: () => this.overviewAction(view, "runnow") },
+							{ label: "Run alongside", run: () => this.overviewAction(view, "runalongside") },
+							index > 0 && { label: "Move up", run: () => this.overviewAction(view, "moveup") },
+							index < queue.length - 1 && { label: "Move down", run: () => this.overviewAction(view, "movedown") },
+							{ label: "Take out of queue", run: () => this.overviewAction(view, "pause") }
+						])));
+			});
+			return el("div", { class: "sam-queue" }, el("h4", {}, "Up next"), el("ol", { class: "sam-timeline" }, ...rows));
+		},
+
+		finishedRow(view) {
+			return el("div", { class: "sam-finished" }, this.gameLink(view),
+				el("span", {}, view.CompletedUtc ? `${plural(view.Count, "achievement")}, finished ${dayAndTime(new Date(view.CompletedUtc))}` : plural(view.Count, "achievement")),
+				this.moreButton(view, () => []));
 		},
 
 		async openFromOverview(view) {
@@ -2217,7 +2557,7 @@
 
 		// After the list is redrawn: find the row again, mark it and move the panel to it
 		sync() {
-			for (const row of document.querySelectorAll("#tab-schedule .row.editing")) row.classList.remove("editing");
+			for (const row of document.querySelectorAll("#tab-schedule li.editing")) row.classList.remove("editing");
 			if (!$("wait-dialog").open) return;
 			const row = schedule.editable(this.preview) ? schedule.itemRow(this.item.Id, this.preview) : null;
 			if (!row || !row.querySelector(".sam-wait")) {
@@ -2252,18 +2592,6 @@
 		}
 	};
 
-	renderSort();
-	for (const chip of document.querySelectorAll(".chip[data-sort]")) {
-		chip.addEventListener("click", () => {
-			const by = chip.dataset.sort;
-			// The longest waits first, names from A; the active one again turns it round
-			itemSort.descending = by === itemSort.by ? !itemSort.descending : by === "wait";
-			itemSort.by = by;
-			renderSort();
-			schedule.renderItems();
-			schedule.renderItems(true);
-		});
-	}
 	for (const [id, preview] of [["sched-reset-waits", false], ["sched-preview-reset-waits", true]]) {
 		$(id).addEventListener("click", () => {
 			const edited = schedule.editedCount(preview);
@@ -2303,22 +2631,16 @@
 	$("sched-pause").addEventListener("click", () => schedule.action("pause"));
 	$("schedules-show").addEventListener("change", () => {
 		save(STORE_SCHEDULES_SHOW, $("schedules-show").value);
-		schedule.loadOverview(true);
+		schedule.loadOverview();
 	});
 	$("sched-run-now").addEventListener("click", () => schedule.action("runnow"));
-	$("sched-run-alongside").addEventListener("click", () => schedule.action("runalongside"));
-	$("sched-unqueue").addEventListener("click", () => schedule.action("pause"));
-	$("sched-delete").addEventListener("click", () => schedule.action("delete"));
-	$("sched-new").addEventListener("click", () => {
-		$("sched-current").hidden = true;
-		$("sched-form").hidden = false;
-		$("sched-cancel").hidden = false;
-		$("sched-preview-box").hidden = true;
-	});
+	$("sched-new").addEventListener("click", () => schedule.replace());
+	$("sched-more").replaceWith(menuButton("button", "More for this schedule", () => schedule.menu()));
 	$("sched-cancel").addEventListener("click", () => schedule.render());
-	$("sched-break").addEventListener("change", () => {
-		$("sched-threshold").disabled = $("sched-break-minutes").disabled = !$("sched-break").checked;
-	});
+	$("sched-play").addEventListener("change", () => schedule.setPlay($("sched-play").checked));
+	$("sched-settings").addEventListener("input", () => schedule.settingsChanged());
+	for (const field of document.querySelectorAll("#sched-settings .sam-duration input")) field.addEventListener("focus", () => field.select());
+	schedule.settingsChanged();
 
 	async function loadInfo() {
 		try {
@@ -2362,7 +2684,7 @@
 	let embedHidden = false;
 	document.addEventListener("visibilitychange", () => {
 		if (document.hidden) schedule.stop();
-		else if (!embedHidden && state.view === "game" && state.tab === "schedule") schedule.load();
+		else if (!embedHidden) schedule.show();
 	});
 
 	// ---------- inside ASF-ui ----------
@@ -2379,7 +2701,7 @@
 				embedHidden = false;
 				if (reopened) restartHistory();
 				window.focus(); // so the keyboard shortcuts work without a click first
-				if (state.view === "game" && state.tab === "schedule") schedule.load();
+				schedule.show();
 			},
 			// A bot card's SAM button: switch to that bot here instead of reloading the page.
 			// False when this page can't (the bot isn't in its list or isn't connected): asf-ui-menu.js reloads it then.

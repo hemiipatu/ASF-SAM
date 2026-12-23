@@ -303,6 +303,21 @@ public sealed class SamController : ArchiController {
 			: Ok(new GenericResponse<SamScheduleView>(SamScheduleView.From(schedule, true)));
 	}
 
+	/// <summary>Sets whether the game is played, its cards first, while the schedule runs.</summary>
+	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/Play")]
+	[ProducesResponseType<GenericResponse<SamScheduleView>>((int) HttpStatusCode.OK)]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.BadRequest)]
+	public ActionResult<GenericResponse> SchedulePlayPost(string botName, uint appID, [FromBody] SamSchedulePlayRequest request) {
+		ArgumentNullException.ThrowIfNull(request);
+
+		string? failure = ScheduleManager.SetPlay(botName, appID, request.Play);
+		AchievementSchedule? schedule = ScheduleManager.Get(botName, appID);
+
+		return (failure != null) || (schedule == null)
+			? BadRequest(new GenericResponse(false, failure ?? "There's no schedule for this game."))
+			: Ok(new GenericResponse<SamScheduleView>(SamScheduleView.From(schedule, true)));
+	}
+
 	/// <summary>Runs the schedule, or queues it when the bot is already running another.</summary>
 	[HttpPost("{botName:required}/Games/{appID:required}/Schedule/Resume")]
 	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
@@ -428,6 +443,7 @@ public sealed class SamController : ArchiController {
 		}
 
 		AchievementSchedule schedule = ScheduleBuilder.Build(own, unlocks, source, bot?.BotName ?? botName, request.GameName ?? "");
+		schedule.PlayWhileRunning = request.Play;
 		schedule.SpeedFactor = request.Speed;
 		schedule.BreakThresholdTicks = request.BreakEnabled ? TimeSpan.FromHours(request.BreakThresholdHours).Ticks : 0;
 		schedule.BreakTicks = request.BreakEnabled ? TimeSpan.FromMinutes(request.BreakMinutes).Ticks : 0;
@@ -653,6 +669,10 @@ public sealed class SamScheduleRequest {
 	[JsonInclude]
 	public string? GameName { get; init; }
 
+	/// <summary>Play the game, its cards first, while the schedule runs.</summary>
+	[JsonInclude]
+	public bool Play { get; init; } = true;
+
 	[JsonInclude]
 	public string ProfileUrl { get; init; } = "";
 
@@ -676,6 +696,11 @@ public sealed class SamScheduleModeRequest {
 	/// <summary>queue, parallel or ask.</summary>
 	[JsonInclude]
 	public string Mode { get; init; } = "";
+}
+
+public sealed class SamSchedulePlayRequest {
+	[JsonInclude]
+	public bool Play { get; init; }
 }
 
 public sealed class SamScheduleWaitRequest {
@@ -709,6 +734,10 @@ public sealed class SamScheduleItemView {
 	/// <summary>The user set this entry's wait.</summary>
 	[JsonInclude]
 	public bool Edited { get; init; }
+
+	/// <summary>When the schedule unlocked it; null when it's still to come or wasn't recorded.</summary>
+	[JsonInclude]
+	public DateTime? UnlockedUtc { get; init; }
 
 	/// <summary>Wait after the previous entry: the user's own, or after break/speed adjustment.</summary>
 	[JsonInclude]
@@ -759,8 +788,20 @@ public sealed class SamScheduleView {
 	[JsonInclude]
 	public string? LastError { get; init; }
 
+	/// <summary>Cards the game has left, while ASF farms them.</summary>
+	[JsonInclude]
+	public int CardsLeft { get; init; }
+
 	[JsonInclude]
 	public string? NextName { get; init; }
+
+	/// <summary>The game is played, its cards first, while the schedule runs.</summary>
+	[JsonInclude]
+	public bool Play { get; init; }
+
+	/// <summary>What the game is doing now: farming, farming-next, playing, checking, in-use or paused-in-asf; null when the schedule isn't playing it.</summary>
+	[JsonInclude]
+	public string? PlayState { get; init; }
 
 	[JsonInclude]
 	public int Position { get; init; }
@@ -786,6 +827,10 @@ public sealed class SamScheduleView {
 	[JsonInclude]
 	public long TotalRemainingSeconds { get; init; }
 
+	/// <summary>The game a queued schedule starts after, or null.</summary>
+	[JsonInclude]
+	public string? WaitsFor { get; init; }
+
 	internal static SamScheduleView From(AchievementSchedule schedule, bool withItems) {
 		List<SamScheduleItemView>? items = null;
 		long total = schedule.RemainingTicks;
@@ -808,6 +853,7 @@ public sealed class SamScheduleView {
 						State = i < schedule.Position ? "done" : i == schedule.Position ? "next" : "pending",
 						AutomaticWaitSeconds = schedule.AutomaticWaitTicks(i) / TimeSpan.TicksPerSecond,
 						Edited = item.EditedWaitTicks.HasValue,
+						UnlockedUtc = item.UnlockedUtc,
 						WaitSeconds = schedule.EffectiveWaitTicks(i) / TimeSpan.TicksPerSecond,
 						SourceWaitSeconds = item.WaitTicks / TimeSpan.TicksPerSecond
 					}
@@ -817,6 +863,8 @@ public sealed class SamScheduleView {
 
 		bool online = (Bot.BotsReadOnly != null) && Bot.BotsReadOnly.TryGetValue(schedule.BotName, out Bot? bot) && bot.IsConnectedAndLoggedOn;
 
+		(string State, int Cards)? playing = schedule.WantsToPlay ? GamePlayer.StateOf(schedule.BotName, schedule.AppID) : null;
+
 		return new SamScheduleView {
 			Active = schedule.Active,
 			Alongside = schedule.IsRunning && schedule.Alongside,
@@ -825,6 +873,7 @@ public sealed class SamScheduleView {
 			BotOnline = online,
 			BreakMinutes = schedule.BreakTicks / TimeSpan.TicksPerMinute,
 			BreakThresholdHours = (double) schedule.BreakThresholdTicks / TimeSpan.TicksPerHour,
+			CardsLeft = playing?.Cards ?? 0,
 			CompletedUtc = schedule.CompletedUtc,
 			Count = schedule.Items.Count,
 			Excluded = withItems ? schedule.Excluded : null,
@@ -832,13 +881,16 @@ public sealed class SamScheduleView {
 			Items = items,
 			LastError = schedule.LastError,
 			NextName = schedule.IsComplete ? null : schedule.Items[schedule.Position].Name,
+			Play = schedule.PlayWhileRunning,
+			PlayState = playing?.State,
 			Position = schedule.Position,
 			QueuePosition = ScheduleManager.QueuePlace(schedule),
 			RemainingSeconds = schedule.RemainingTicks / TimeSpan.TicksPerSecond,
 			SourceID = schedule.SourceID.ToString(CultureInfo.InvariantCulture),
 			SourceName = schedule.SourceName,
 			Speed = schedule.SpeedFactor,
-			TotalRemainingSeconds = total / TimeSpan.TicksPerSecond
+			TotalRemainingSeconds = total / TimeSpan.TicksPerSecond,
+			WaitsFor = ScheduleManager.WaitsFor(schedule)
 		};
 	}
 }

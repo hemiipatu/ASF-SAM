@@ -50,6 +50,9 @@ internal static class ScheduleManager {
 
 	private static readonly Dictionary<string, string> Modes = new(StringComparer.OrdinalIgnoreCase);
 
+	// Games of deleted schedules that the plugin put in ASF's farming queue and still has to take out (under Sync)
+	private static readonly List<(string BotName, uint AppID)> LeftInFarmingQueue = [];
+
 	private static string? Directory;
 	private static Timer? TickTimer;
 	private static long LastTick;
@@ -219,7 +222,11 @@ internal static class ScheduleManager {
 		schedule.QueueOrder = 0;
 
 		lock (Sync) {
-			Schedules[Key(schedule.BotName, schedule.AppID)] = schedule;
+			string key = Key(schedule.BotName, schedule.AppID);
+
+			// The replaced schedule may have put the game in ASF's farming queue: this one takes that over
+			schedule.InFarmingQueue = Schedules.TryGetValue(key, out AchievementSchedule? replaced) && replaced.InFarmingQueue;
+			Schedules[key] = schedule;
 
 			if (start && !schedule.IsComplete) {
 				StartOrQueue(schedule, alongside);
@@ -250,6 +257,111 @@ internal static class ScheduleManager {
 			Save(schedule);
 
 			return null;
+		}
+	}
+
+	/// <summary>Sets whether the game is played while the schedule runs; takes effect at once.</summary>
+	internal static string? SetPlay(string botName, uint appID, bool play) {
+		lock (Sync) {
+			if (!Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
+				return "There's no schedule for this game.";
+			}
+
+			schedule.PlayWhileRunning = play;
+			Save(schedule);
+
+			return null;
+		}
+	}
+
+	/// <summary>The bots <see cref="GamePlayer" /> has something to do for: a game to play, or one to take out of ASF's farming queue.</summary>
+	internal static HashSet<string> BotsToPlay() {
+		HashSet<string> result = new(StringComparer.OrdinalIgnoreCase);
+
+		lock (Sync) {
+			foreach (AchievementSchedule schedule in Schedules.Values.Where(static schedule => schedule.WantsToPlay || schedule.InFarmingQueue)) {
+				result.Add(schedule.BotName);
+			}
+
+			foreach ((string botName, _) in LeftInFarmingQueue) {
+				result.Add(botName);
+			}
+		}
+
+		return result;
+	}
+
+	/// <summary>
+	///     The games the bot should play now, by AppID. toRemove: games the plugin put in ASF's farming queue whose schedules no
+	///     longer play them; they count as taken out from here on.
+	/// </summary>
+	internal static List<uint> GamesToPlay(string botName, int limit, out List<uint> toRemove) {
+		List<uint> result = [];
+		toRemove = [];
+
+		lock (Sync) {
+			foreach (AchievementSchedule schedule in BotSchedules(botName).OrderBy(static schedule => schedule.AppID)) {
+				if (schedule.WantsToPlay && (result.Count < limit)) {
+					result.Add(schedule.AppID);
+				} else if (schedule.InFarmingQueue) {
+					schedule.InFarmingQueue = false;
+					toRemove.Add(schedule.AppID);
+					Save(schedule);
+				}
+			}
+
+			for (int i = LeftInFarmingQueue.Count - 1; i >= 0; i--) {
+				(string leftBot, uint appID) = LeftInFarmingQueue[i];
+
+				if (!string.Equals(leftBot, botName, StringComparison.OrdinalIgnoreCase)) {
+					continue;
+				}
+
+				LeftInFarmingQueue.RemoveAt(i);
+
+				// A new schedule for the same game took it over
+				if (result.Contains(appID) && Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
+					schedule.InFarmingQueue = true;
+					Save(schedule);
+				} else if (!toRemove.Contains(appID)) {
+					toRemove.Add(appID);
+				}
+			}
+		}
+
+		return result;
+	}
+
+	/// <summary>The plugin has put the game in ASF's farming queue.</summary>
+	internal static void SetInFarmingQueue(string botName, uint appID) {
+		lock (Sync) {
+			if (Schedules.TryGetValue(Key(botName, appID), out AchievementSchedule? schedule)) {
+				schedule.InFarmingQueue = true;
+				Save(schedule);
+			} else {
+				LeftInFarmingQueue.Add((botName, appID)); // deleted meanwhile
+			}
+		}
+	}
+
+	/// <summary>The game a queued schedule waits for: the one before it in the queue or, for the first, the one in the lane; null when nothing runs there.</summary>
+	internal static string? WaitsFor(AchievementSchedule schedule) {
+		lock (Sync) {
+			if (!schedule.IsQueued) {
+				return null;
+			}
+
+			AchievementSchedule? before = null;
+
+			foreach (AchievementSchedule other in BotSchedules(schedule.BotName).Where(other => other.IsInLane || (other.IsQueued && !ReferenceEquals(other, schedule)))) {
+				if (other.IsInLane) {
+					before ??= other;
+				} else if (((other.QueueOrder < schedule.QueueOrder) || ((other.QueueOrder == schedule.QueueOrder) && (other.AppID < schedule.AppID))) && ((before == null) || before.IsInLane || (other.QueueOrder > before.QueueOrder))) {
+					before = other;
+				}
+			}
+
+			return before == null ? null : string.IsNullOrEmpty(before.GameName) ? "App " + before.AppID : before.GameName;
 		}
 	}
 
@@ -433,6 +545,10 @@ internal static class ScheduleManager {
 				return false;
 			}
 
+			if (schedule.InFarmingQueue) {
+				LeftInFarmingQueue.Add((schedule.BotName, schedule.AppID));
+			}
+
 			string path = PathOf(schedule.BotName, schedule.AppID);
 			Written.Remove(path);
 
@@ -555,6 +671,7 @@ internal static class ScheduleManager {
 
 		try {
 			TickCore();
+			GamePlayer.Tick();
 		} catch (Exception e) {
 			ASF.ArchiLogger.LogGenericException(e);
 		} finally {
@@ -642,6 +759,7 @@ internal static class ScheduleManager {
 					return;
 				}
 
+				entry.UnlockedUtc = DateTime.UtcNow;
 				schedule.Position++;
 				schedule.ElapsedTicks = 0;
 				schedule.LastError = null;

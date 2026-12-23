@@ -66,6 +66,18 @@ offline `#898989`.
   speed settings in `EffectiveWaitTicks`; `WaitTicks` stays the source's exact gap. `ScheduleManager.SetWait`
   (`POST .../Schedule/Wait`) refuses a running schedule, one whose unlock is still on its way to Steam, and unlocked entries.
   `ElapsedTicks` is kept, so time already waited counts towards the new wait.
+- Playing the game: `GamePlayer` takes one step per bot every second. It only uses ASF's public parts: the commands `fqadd` and
+  `fqrm`, `Actions.Play` and `Actions.Resume`. ASF rebuilds its list of games to farm at times, so a game counts as farmed
+  only once it has been missing for 30 s, and `OnBotFarmingStarted`/`Finished` say when the list can be trusted. After a
+  reconnect or a freed account ASF sends its own idle games, so ours are sent 10 s later and once more after 90 s.
+  `InFarmingQueue` is kept in the schedule's file, as ASF keeps its queue over restarts too; the pause isn't, as ASF
+  doesn't keep that either. A pause the user makes while a schedule's game is being played can't be told from ours, so it
+  is lifted when the schedule ends.
+- The Schedule tab and page: `headline(view)` is the one line that counts down, `timelineRows` draws every timeline. Clock
+  times show only while the clock runs; otherwise the waits do. `settingsChanged` works out a loaded player's waits as
+  `AutomaticWaitTicks` does, so change both together. The Schedules page refreshes every 15 s, but not while one of its
+  menus or lists is in use.
+- Unlock times: `ScheduledAchievement.UnlockedUtc`, null in files from before it.
 - Waits edited in the preview live on the page (`schedule.preview`) until saving or loading the player again sends them as
   `Waits`. The server builds the schedule afresh both times, then sets them with `ApplyEditedWaits`: same limits, and entries
   that dropped out since are skipped. They are only sent for the player they were made for.

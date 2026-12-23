@@ -208,28 +208,40 @@ def excluded(app_id, bot_name):
     return result
 
 
-# bot, app ID, position, active, queue place, alongside, remaining seconds
+# bot, app ID, position, active, queue place, alongside, remaining seconds, what the game is doing, cards left
 SCHEDULES = [
-    ("Alpha", 4100010, 3, True, 0, False, 2 * 3600 + 14 * 60),
-    ("Alpha", 4100110, 0, False, 1, False, 0),
-    ("Alpha", 4100030, 0, False, 2, False, 0),
-    ("Beta", 4100100, 5, True, 0, False, 47 * 60),
-    ("Beta", 4100120, 1, True, 0, True, 3 * 3600 + 5 * 60),
-    ("Beta", 4100060, 10, False, 0, False, 0),
+    ("Alpha", 4100010, 3, True, 0, False, 2 * 3600 + 14 * 60, "farming", 3),
+    ("Alpha", 4100110, 0, False, 1, False, 0, None, 0),
+    ("Alpha", 4100030, 0, False, 2, False, 0, None, 0),
+    ("Beta", 4100100, 5, True, 0, False, 47 * 60, "playing", 0),
+    ("Beta", 4100120, 1, False, 0, False, 3 * 3600 + 5 * 60, None, 0),
+    ("Beta", 4100060, 10, False, 0, False, 0, None, 0),
+    ("Gamma", 4100040, 4, True, 0, False, 65 * 60, None, 0),
 ]
+# (bot, app ID) of the schedules a Steam error stopped, and the error
+ERRORS = {("Beta", 4100120): "Steam didn't accept the unlock (Timeout)"}
 
 
-# (bot, app ID) of the schedules paused in this run, and the waits edited in it: (bot, app ID, achievement) -> seconds
+# (bot, app ID) of the schedules paused in this run and of those whose game isn't played, and the waits edited in it: (bot, app ID, achievement) -> seconds
 PAUSED = set()
+NOT_PLAYED = set()
 EDITED_WAITS = {}
 
 
 def schedule_view(entry, with_items):
-    bot_name, app_id, position, active, queue_place, alongside, remaining = entry
+    bot_name, app_id, position, active, queue_place, alongside, remaining, play_state, cards = entry
     active = active and (bot_name, app_id) not in PAUSED
     items = schedule_items(app_id, bot_name, position)
     position = min(position, len(items))
     complete = position >= len(items)
+    play = (bot_name, app_id) not in NOT_PLAYED
+    # The unlocks so far: each one its wait after the one before, up to now
+    unlocked = NOW - 2 * DAY if complete else NOW - (max(0, items[position]["WaitSeconds"] - remaining))
+    for item in reversed(items[:position]):
+        item["UnlockedUtc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(unlocked))
+        unlocked -= item["WaitSeconds"]
+    error = ERRORS.get((bot_name, app_id))
+    ahead = next((s for s in SCHEDULES if queue_place and s[0] == bot_name and (s[4] == queue_place - 1 if queue_place > 1 else s[3])), None)
     total = remaining + sum(item["WaitSeconds"] for item in items[position + 1:])
     return {
         "Active": active and not complete,
@@ -239,13 +251,16 @@ def schedule_view(entry, with_items):
         "BotOnline": next(b["online"] for b in BOTS if b["name"] == bot_name),
         "BreakMinutes": 10,
         "BreakThresholdHours": 6,
+        "CardsLeft": cards if play and active else 0,
         "CompletedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - 2 * DAY)) if complete else None,
         "Count": len(items),
         "Excluded": excluded(app_id, bot_name) if with_items else None,
         "GameName": GAME_NAMES[app_id],
         "Items": items if with_items else None,
-        "LastError": None,
+        "LastError": f"{items[position]['Name']}: {error}" if error else None,
         "NextName": None if complete else items[position]["Name"],
+        "Play": play,
+        "PlayState": play_state if play and active else None,
         "Position": position,
         "QueuePosition": queue_place,
         "RemainingSeconds": remaining,
@@ -253,6 +268,7 @@ def schedule_view(entry, with_items):
         "SourceName": SOURCE_PLAYER["name"],
         "Speed": 1,
         "TotalRemainingSeconds": total,
+        "WaitsFor": GAME_NAMES[ahead[1]] if ahead else None,
     }
 
 
@@ -474,6 +490,9 @@ class Handler(SimpleHTTPRequestHandler):
         if rest in (["Schedule", "Pause"], ["Schedule", "Resume"]):
             (PAUSED.add if rest[1] == "Pause" else PAUSED.discard)((bot_name, app_id))
             return self.send_result(None, message="Paused." if rest[1] == "Pause" else "Started.")
+        if rest == ["Schedule", "Play"]:
+            (NOT_PLAYED.discard if self.body_json().get("Play") else NOT_PLAYED.add)((bot_name, app_id))
+            return self.send_result(schedule_view(next(s for s in SCHEDULES if s[0] == bot_name and s[1] == app_id), True))
         if rest == ["Schedule", "Wait"]:
             body = self.body_json()
             for item in schedule_items(app_id, bot_name, 0):
