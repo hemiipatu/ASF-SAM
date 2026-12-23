@@ -125,7 +125,8 @@ breaks can be shortened and everything else sped up, and the timeline shows when
 ### Runs inside ASF
 
 A started schedule keeps running inside ASF, through restarts, and only counts time while its bot is online. ASF farms the
-game's cards first, then keeps playing it until the schedule finishes.
+game's cards first, then keeps playing it until the schedule finishes. Start a game yourself and the schedule goes on hold
+until you quit.
 
 ![A running schedule on its game's Schedule tab: 3 of 6 unlocked, the next in 2h 14m, its cards being farmed meanwhile, and the times of the others](images/gallery/running-schedule.png)
 

@@ -143,7 +143,7 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 				}
 
 				string state = schedule.IsComplete ? "complete"
-					: schedule.Active ? (schedule.Alongside ? "running alongside the queue" : "running")
+					: schedule.Active ? (schedule.Alongside ? "running alongside the queue" : "running") + (schedule.WantsToPlay && Scheduling.GamePlayer.OnHold(schedule.BotName, schedule.AppID) ? ", on hold while the account is used elsewhere" : "")
 					: schedule.IsQueued ? "queued #" + Scheduling.ScheduleManager.QueuePlace(schedule).ToString(CultureInfo.InvariantCulture)
 					: schedule.LastError != null ? "paused (error: " + schedule.LastError + ")" : "paused";
 				status.AppendLine();
