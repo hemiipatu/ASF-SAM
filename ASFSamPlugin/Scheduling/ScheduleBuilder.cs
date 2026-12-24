@@ -51,8 +51,8 @@ internal static class ScheduleBuilder {
 		}
 
 		string? xml = await GetText(xmlUrl, cancellationToken).ConfigureAwait(false);
-		string? id64 = xml != null ? XmlValue(xml, "steamID64", 0) : null;
-		string name = (xml != null ? XmlValue(xml, "steamID", 0) : null) ?? "";
+		string? id64 = xml != null ? XmlValue(xml, "steamID64") : null;
+		string name = (xml != null ? XmlValue(xml, "steamID") : null) ?? "";
 
 		if ((id64 != null) && ulong.TryParse(id64, NumberStyles.None, CultureInfo.InvariantCulture, out ulong resolved) && IsSteamID(resolved)) {
 			return (new SourcePlayer(resolved, name), null);
@@ -102,13 +102,13 @@ internal static class ScheduleBuilder {
 				continue;
 			}
 
-			string? apiName = XmlValue(block, "apiname", 0);
+			string? apiName = XmlValue(block, "apiname");
 
 			if (string.IsNullOrEmpty(apiName)) {
 				continue;
 			}
 
-			uint.TryParse(XmlValue(block, "unlockTimestamp", 0), NumberStyles.None, CultureInfo.InvariantCulture, out uint time);
+			uint.TryParse(XmlValue(block, "unlockTimestamp"), NumberStyles.None, CultureInfo.InvariantCulture, out uint time);
 			fromXml[apiName] = time;
 		}
 
@@ -179,9 +179,9 @@ internal static class ScheduleBuilder {
 	}
 
 	/// <summary>Minimal XML text extraction (System.Xml is trimmed out of ASF's OS builds). Handles CDATA.</summary>
-	private static string? XmlValue(string xml, string tag, int start) {
+	private static string? XmlValue(string xml, string tag) {
 		string open = "<" + tag + ">";
-		int begin = xml.IndexOf(open, start, StringComparison.Ordinal);
+		int begin = xml.IndexOf(open, StringComparison.Ordinal);
 
 		if (begin < 0) {
 			return null;

@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 7.1.0.22 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 7.1.0.23 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -132,7 +132,7 @@ On a Mac, use **Cmd** instead of **Ctrl**.
 
 #### Commands
 
-All commands need **Master** access. Without `[bots]` the command acts on the bot that received it.
+All commands but `samhelp` need **Master** access. Without `[bots]` the command acts on the bot that received it.
 
 On ASF-ui's **Commands** page they complete like ASF's own commands: **Tab** completes the command and then the bot
 name, the parameters show as a hint, and `help <command>` describes it.
@@ -380,7 +380,7 @@ must print `OK`.
 ## 🔒 Security
 
 - **IPC password:** The page and its API sit behind ASF's IPC password. The page reuses the password ASF-ui saved in the same browser and asks only if there is none or it is rejected.
-- **Command access:** All commands need **Master** access, the same as ASF's own account-changing commands.
+- **Command access:** All commands but `samhelp` need **Master** access, the same as ASF's own account-changing commands.
 - **Protected data:** Achievements and stats that only game servers may set are never changed.
 - **No changes to ASF:** ASF's own files and configs are never modified; the menu entry is served from a copy of ASF-ui's page in the plugin folder.
 - **Network use:** Steam (through the bot's connection), Steam's CDNs for images, Steam Community for schedule profiles, and Google Fonts for ASF-ui's font.
@@ -441,6 +441,7 @@ the `asf-v6` branch, which runs the same script against ASF 6.3.11.7.
 | `ASFSamPlugin/LimitedParallel.cs` | Runs a few Steam requests at once, results in order | .NET 11 |
 | `ASFSamPlugin/Scheduling/` | Schedule model, builder and runner | .NET 11 |
 | `ASFSamPlugin/AsfUiMenu.cs` | SAM entry in ASF-ui's menu | .NET 11 |
+| `ASFSamPlugin/PluginFiles.cs` | Where the plugin's files are, and writing them safely | .NET 11 |
 | `ASFSamPlugin/www/` | The SAM page and ASF-ui integration scripts | Browser |
 | `ArchiSteamFarm/` | ASF source (submodule, tag 7.0.0.12) | .NET 11 |
 | `Directory.Build.props` | Version and shared build settings | All |

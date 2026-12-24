@@ -75,7 +75,7 @@ public sealed class AchievementSchedule {
 	[JsonInclude]
 	public int Position { get; set; }
 
-	/// <summary>Running time accumulated towards the current entry's wait. Only counts while the schedule runs and the bot is online, like SAM.</summary>
+	/// <summary>Running time accumulated towards the current entry's wait. Only counts while the schedule runs, the bot is online and it isn't on hold (see <see cref="GamePlayer.Holds" />).</summary>
 	[JsonInclude]
 	public long ElapsedTicks { get; set; }
 
