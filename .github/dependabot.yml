@@ -4,6 +4,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: [ "*" ]
 
   # No nuget or gitsubmodule updates: package versions come from the ArchiSteamFarm submodule, which is pinned to
   # the exact ASF release the plugin targets (ASF's trimmed builds need an exact match). Update it by hand.
