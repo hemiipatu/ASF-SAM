@@ -8,11 +8,16 @@ on:
   schedule:
     # Run every Monday at 06:00 UTC
     - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   analyze:
-    name: Analyze Code Quality & Security
+    name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       actions: read
       contents: read
@@ -28,6 +33,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: ${{ matrix.language == 'csharp' }}
+          persist-credentials: false
 
       - name: Set up .NET
         if: matrix.language == 'csharp'
