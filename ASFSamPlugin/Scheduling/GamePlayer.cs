@@ -49,7 +49,7 @@ internal static class GamePlayer {
 	// After an unexpected error
 	private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
 
-	// Just logged on: Steam hasn't said yet whether the account is in use
+	// Just logged on: Steam may not have said yet whether the account is in use, so it doesn't count as having been in use
 	private static readonly TimeSpan LogOnDelay = TimeSpan.FromSeconds(20);
 
 	private static readonly ConcurrentDictionary<string, Player> Players = new(StringComparer.OrdinalIgnoreCase);
@@ -162,7 +162,8 @@ internal static class GamePlayer {
 			bool loggingOn = Environment.TickCount64 - player.OnlineSince < LogOnDelay.TotalMilliseconds;
 			player.WasInUse |= !loggingOn;
 			player.Forget();
-			player.Show(wanted, loggingOn ? StateChecking : StateInUse);
+			player.Show(wanted, StateInUse); // at once: starting a game elsewhere logs the bot off, so this is often just after a reconnect
+			player.Held = !loggingOn;
 
 			return;
 		}
