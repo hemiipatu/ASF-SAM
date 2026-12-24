@@ -28,17 +28,30 @@ Types:
 Scopes in use: `web` (the SAM page in `www/`), `asf-ui` (integration into ASF's web UI), `schedule`,
 `build`. Keep the subject lowercase, under ~72 characters, without a trailing full stop; put the plugin
 version in brackets when the change ships in a new package, e.g. `fix(web): ... (7.1.0.1)`.
+Write in British English (behaviour, colour, licence) and dates as 1 December 2026.
 
 ## Pull requests
 
 Open a pull request against `master` (or `asf-v6` for an ASF 6 backport, see [Branches](#branches)) and fill in the
 template: summary, changed files, why, impact and testing. Tick only the checks you actually ran.
 
+Pull requests are squash-merged, so the title becomes the commit message and the line in the release notes: write it as
+a Conventional Commit too. Keep a bug fix in its own `fix:` pull request, so the notes list it under Fixes.
+
 ## Before committing
 
 Run `tools/package.sh`: it does a clean Release build, the trim check against ASF's win-x64 release, and
 produces `dist/`. Bump `<Version>` in `Directory.Build.props` together with `PAGE_VERSION` in `www/app.js` and
 the `?v=` asset versions in `www/index.html` (the build fails if they disagree).
+
+## Build output
+
+Everything a build or package step makes goes in `dist/` at the repository root, which Git ignores:
+
+| Path | Contents |
+| --- | --- |
+| `dist/ASFSamPlugin/` | the plugin folder, ready to copy into ASF's `plugins/` |
+| `dist/ASFSamPlugin-<version>-ASF-<ASF version>.zip` | the zip a release carries |
 
 ## Branches
 
