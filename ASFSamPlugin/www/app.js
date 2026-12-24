@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "6.1.0.20";
+	const PAGE_VERSION = "6.1.0.22";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -1757,6 +1757,10 @@
 	// A Steam error names the achievement it stopped at; the page says that itself
 	const errorText = (view) => view.LastError.startsWith(`${view.NextName}: `) ? view.LastError.slice(view.NextName.length + 2) : view.LastError;
 
+	// The account is being used elsewhere, or was until a moment ago: the clock waits until the game is played again
+	const isHeld = (view) => view.PlayState === "in-use" || view.PlayState === "resuming";
+	const clockRuns = (view) => isRunning(view) && view.BotOnline && !isHeld(view);
+
 	// What happens next, in one line. It counts down, so it's written again every second.
 	function headline(view) {
 		const wait = fmtDuration(view.RemainingSeconds);
@@ -1765,6 +1769,7 @@
 		if (view.QueuePosition > 0) return view.WaitsFor ? `Starts when ${view.WaitsFor} finishes` : `Number ${view.QueuePosition} in ${view.BotName}'s queue`;
 		if (!view.Active) return view.RemainingSeconds > 0 ? `Paused with ${wait} left until ${view.NextName}` : `Paused, ${view.NextName} is next`;
 		if (!view.BotOnline) return `${view.NextName} unlocks ${view.RemainingSeconds > 0 ? wait : "as soon as"} ${view.RemainingSeconds > 0 ? "after " : ""}${view.BotName} reconnects`;
+		if (isHeld(view)) return view.RemainingSeconds > 0 ? `On hold with ${wait} left until ${view.NextName}` : `On hold, ${view.NextName} is next`;
 		return view.RemainingSeconds > 0 ? `${view.NextName} unlocks in ${wait}` : `Unlocking ${view.NextName}…`;
 	}
 
@@ -1780,7 +1785,8 @@
 				? `ASF is farming another game's cards first, then this one's: ${view.CardsLeft} left.`
 				: "Plays once ASF has farmed the cards of the games before it.";
 			case "playing": return "Playing now. Other farming waits until this finishes.";
-			case "in-use": return "Not playing: the account is being used elsewhere. Achievements still unlock on time.";
+			case "in-use": return "Not playing: the account is being used elsewhere. The game and the clock carry on once it's free.";
+			case "resuming": return "The account is free again. The game and the clock carry on in a moment.";
 			case "paused-in-asf": return "Not playing: farming is paused in ASF. Achievements still unlock on time.";
 			default: return "Checking whether it has cards to farm…";
 		}
@@ -1833,9 +1839,9 @@
 			this.stop();
 			this.view = view;
 			this.render();
-			// Live countdown, re-synced with the server every 15 s
+			// Live countdown, re-synced with the server every 5 s
 			this.timer = setInterval(() => this.tick(), 1000);
-			this.poll = setInterval(() => this.refresh(), 15000);
+			this.poll = setInterval(() => this.refresh(), 5000);
 		},
 
 		async refresh() {
@@ -1855,7 +1861,7 @@
 
 		// One second less to wait, for a schedule whose clock is running. True when its unlock is due.
 		countDown(view) {
-			if (!isRunning(view) || !view.BotOnline) return false;
+			if (!clockRuns(view)) return false;
 			if (view.RemainingSeconds > 0) view.RemainingSeconds--;
 			if (view.TotalRemainingSeconds > 0) view.TotalRemainingSeconds--;
 			return view.RemainingSeconds === 0;
@@ -1871,7 +1877,7 @@
 		},
 
 		tick() {
-			if (!this.view || !isRunning(this.view) || !this.view.BotOnline) return;
+			if (!this.view || !clockRuns(this.view)) return;
 			if (this.countDown(this.view)) this.refreshSoon(() => this.refresh());
 			$("sched-title").textContent = headline(this.view);
 			const next = this.itemRow(this.view.Items[this.view.Position].Id);
@@ -1921,6 +1927,7 @@
 			else if (queued) sub.replaceChildren(`Number ${view.QueuePosition} in ${view.BotName}'s queue. ${plural(view.Count - view.Position, "achievement")} in about ${total}, copying `, player, ".");
 			else if (!view.Active) sub.replaceChildren(`${done}, copying `, player, `. About ${total} to go once you resume.`);
 			else if (!view.BotOnline) sub.replaceChildren(`${done}, copying `, player, `. About ${total} to go; the clock is stopped while ${view.BotName} is offline.`);
+			else if (isHeld(view)) sub.replaceChildren(`${done}, copying `, player, `. About ${total} to go; the clock is stopped until the game is played again.`);
 			else sub.replaceChildren(`${done}, copying `, player, `. Finishes ${dayAndTime(inSeconds(view.TotalRemainingSeconds)).replace(" at ", " at about ")}.`);
 
 			$("sched-resume").hidden = view.Active || complete || queued;
@@ -1980,7 +1987,7 @@
 			const rows = [];
 
 			// Clock times only while the clock runs (or would, from now, in a preview); otherwise the waits themselves
-			const ticking = preview || (!!view && isRunning(view) && view.BotOnline);
+			const ticking = preview || (!!view && clockRuns(view));
 			const complete = !preview && !!view && isFinished(view);
 			const done = items.filter((item) => item.State === "done");
 			if (done.length && !complete) {
@@ -1995,7 +2002,7 @@
 			}
 			if (!preview && view && !complete && !(view.QueuePosition > 0)) {
 				if (ticking) rows.push({ cls: "now", at: new Date(), content: el("span", {}, "Now") });
-				else rows.push({ cls: view.LastError ? "now stopped error" : "now stopped", content: el("span", {}, view.LastError ? "Stopped" : view.Active ? `${view.BotName} is offline` : "Paused") });
+				else rows.push({ cls: view.LastError ? "now stopped error" : "now stopped", content: el("span", {}, view.LastError ? "Stopped" : !view.Active ? "Paused" : view.BotOnline ? "On hold" : `${view.BotName} is offline`) });
 			}
 
 			let after = 0;
@@ -2288,7 +2295,7 @@
 				for (const write of this.live) write();
 				if (due) this.refreshSoon(() => this.loadOverview(true));
 			}, 1000);
-			this.poll = setInterval(() => this.loadOverview(true), 15000);
+			this.poll = setInterval(() => this.loadOverview(true), 5000);
 		},
 
 		renderOverview(only) {
@@ -2313,12 +2320,13 @@
 		// Over the whole page: the next unlock of any bot, and how many schedules are in which state
 		renderSummary() {
 			const views = this.overview;
-			const running = views.filter((view) => isRunning(view) && view.BotOnline);
+			const running = views.filter(clockRuns);
 			const counts = [
 				[running.length, "running"],
 				[views.filter((view) => view.QueuePosition > 0).length, "queued"],
 				[views.filter((view) => !view.Active && !isFinished(view) && !view.LastError && !(view.QueuePosition > 0)).length, "paused"],
 				[views.filter((view) => isRunning(view) && !view.BotOnline).length, "waiting for their bot"],
+				[views.filter((view) => isRunning(view) && view.BotOnline && isHeld(view)).length, "on hold"],
 				[views.filter((view) => view.LastError && !isFinished(view)).length, "stopped", "error-text"]
 			].filter(([count]) => count > 0);
 			const title = el("p", { class: "sched-title" });
@@ -2361,7 +2369,8 @@
 			const doing = !online ? views.some(isRunning) ? "Offline, so its clock is stopped" : "Offline"
 				: farming ? `Online, farming ${gameName(farming)}'s cards: ${farming.CardsLeft} left`
 				: playing.length ? `Online, playing ${playing.length > 2 ? plural(playing.length, "game") : playing.join(" and ")}`
-				: views.some((view) => view.PlayState === "in-use") ? "Online, but the account is being used elsewhere"
+				: views.some((view) => view.PlayState === "in-use") ? "Online, but the account is being used elsewhere, so its clock is stopped"
+				: views.some((view) => view.PlayState === "resuming") ? "Online, carrying on in a moment"
 				: views.some((view) => view.PlayState === "paused-in-asf") ? "Online, farming is paused in ASF"
 				: "Online";
 			const select = el("select", { class: "form-item__input sam-select", "data-focus": `mode:${botName}`, "aria-label": `How ${botName} runs its schedules`, title: "One at a time: schedules started while one runs wait in the bot's queue. Several at once: they all run. Ask each time: you choose when you start one." },
@@ -2417,8 +2426,8 @@
 			const next = el("p", { class: view.LastError ? "error-text" : "" });
 			const write = () => { next.textContent = view.LastError ? `${headline(view)}: ${errorText(view)}` : headline(view); };
 			write();
-			if (isRunning(view) && view.BotOnline) this.live.push(write);
-			const finish = isRunning(view) && view.BotOnline
+			if (clockRuns(view)) this.live.push(write);
+			const finish = clockRuns(view)
 				? `finishes ${dayAndTime(inSeconds(view.TotalRemainingSeconds)).replace(" at ", " at about ")}`
 				: `about ${fmtWait(view.TotalRemainingSeconds)} to go`;
 			const inLane = isRunning(view) && !view.Alongside;
@@ -2440,7 +2449,7 @@
 		upNext(views, queue) {
 			const lane = views.find((view) => isRunning(view) && !view.Alongside);
 			let before = lane || views.find((view) => !view.Active && !isFinished(view) && !(view.QueuePosition > 0));
-			let start = lane && lane.BotOnline ? lane.TotalRemainingSeconds : null;
+			let start = lane && clockRuns(lane) ? lane.TotalRemainingSeconds : null;
 			const rows = queue.map((view, index) => {
 				const at = start === null ? null : inSeconds(start);
 				const time = at ? [dayName(at) === "Today" ? "" : dayName(at), clockTime(at)].filter(Boolean).join(" ") : before ? `After ${gameName(before)}` : `Number ${view.QueuePosition}`;

@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 6.1.0.20 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 6.1.0.22 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -145,7 +145,7 @@ name, the parameters show as a hint, and `help <command>` describes it.
 | `samlist [bots] <appID>` | Lists achievements: `[x]` unlocked, unlock time, `[protected]`, the DLC set they belong to, and whether Steam can't unlock them |
 | `samunlock [bots] <appID> <apiName[,apiName...]\|all>` | Unlocks achievements (ones in DLC the bot doesn't own, and archived ones, are left locked) |
 | `samlock [bots] <appID> <apiName[,apiName...]\|all>` | Locks achievements |
-| `samschedule [bots]` | Shows the status of schedules: each bot's running schedule, then its queue |
+| `samschedule [bots]` | Shows the status of schedules: each bot's running schedule (and whether it's on hold), then its queue |
 
 ### Scheduling Achievements
 
@@ -177,14 +177,15 @@ Scheduling unlocks a game's achievements at the same pace as another player.
 - The bot's other games wait meanwhile, as Steam only drops cards for the game being farmed. Other bots carry on.
 - Schedules running at the same time on one bot are played together (up to 32 games), once their cards are farmed one after the other.
 - If you have paused farming in ASF, the plugin leaves it paused and doesn't play. The page says so.
-- While the account is used elsewhere, or after a reconnect, it waits and then plays again.
-- Achievements unlock on time whether or not the game is being played.
+- When you start any game on the account yourself, ASF stops farming and playing, and the schedule goes **on hold**: its clock stops and nothing unlocks. About a minute after you quit (ASF's `MinFarmingDelayAfterBlock`) the game is farmed or played again, and the clock carries on with the time that was left. Steam has to report the game, so playing in its offline mode isn't noticed.
+- Turn the box off for a schedule that should keep unlocking on time while you play, for example to play its game yourself.
+- Farming paused in ASF doesn't hold a schedule: its achievements still unlock on time.
 
 #### Running and resuming
 
 A started schedule runs inside ASF until it is paused, deleted, completed, or stopped by a Steam error.
 
-- Waiting time only counts while the schedule is running **and** its bot is online. Time while ASF is closed or the bot is offline does not count, so there is no burst of catch-up unlocks.
+- Waiting time only counts while the schedule is running, its bot is online **and** it isn't on hold (see [Playing the game](#playing-the-game)). Time while ASF is closed or the bot is offline does not count, so there is no burst of catch-up unlocks.
 - Schedules are saved after every unlock (and every 30 seconds while their time is counting) and resume automatically after ASF restarts.
 - A Steam error stops the schedule and shows the error; **Resume** clears it.
 - Before each unlock the bot's state is re-read; an achievement that is already unlocked is simply skipped.
