@@ -11,8 +11,6 @@
 
 /* ===== Part 1: ASF-ui tokens and components (verbatim values) ===== */
 :root {
-	--navigation-width: 15rem;
-	--navigation-height: 3rem;
 	--color-theme: #367fa9;
 	--color-theme-dark: rgb(18.7549459246%, 44.1088543041%, 58.6960344676%);
 	--color-theme-light: rgb(23.5979952519%, 55.4989888332%, 73.8529851402%);
@@ -23,15 +21,12 @@
 	--color-text-disabled: rgb(75%, 75%, 75%);
 	--color-border: rgb(75%, 75%, 75%);
 	--color-background: #ecf0f5;
-	--color-background-modal: #ecf0f5;
 	--color-background-light: #fff;
-	--color-background-dark: #a7a7a7;
 	--color-navigation: #222d32;
 	--color-navigation-dark: rgb(10.9047619048%, 14.4327731092%, 16.0364145658%);
 	--color-button-cancel: #a92616;
 	--color-button-cancel-active: rgb(75.1226773432%, 16.8914895801%, 9.7792834411%);
 	--color-button-default: #222d32;
-	--color-status-online: #57cbde;
 	--color-status-farming: #90ba3c;
 	--color-status-offline: #898989;
 }
@@ -39,7 +34,6 @@
 .app--dark-mode {
 	--color-background: #111;
 	--color-background-light: #222;
-	--color-background-modal: #2d2d2d;
 	--color-text: #e0e0e0;
 	--color-text-dark: #94999b;
 	--color-text-info: #ffa500;
@@ -70,16 +64,15 @@ a { text-decoration: none; color: var(--color-theme); }
 .subtitle { text-align: center; }
 
 .button { align-items: center; background: var(--color-button-default); border: 0 solid rgba(0, 0, 0, 0); border-radius: .1875em; box-sizing: border-box; color: var(--color-text); cursor: pointer; display: inline-flex; font-family: inherit; font-size: .9375em; justify-content: center; line-height: 1.2; margin: 0; min-height: 2.66667em; outline: none; padding: .5em 1.5em; text-align: center; transition: background .3s; }
-.button:hover, .button.button--active { background: var(--color-theme); }
+.button:hover { background: var(--color-theme); }
 .button:disabled { cursor: not-allowed; background: var(--color-button-default); opacity: .6; }
 .button:disabled:hover { background: var(--color-text-disabled); }
 .button--confirm { background: var(--color-theme); }
-.button--confirm:hover, .button--confirm.button--active { background: var(--color-theme-light); }
+.button--confirm:hover { background: var(--color-theme-light); }
 .button--cancel { background: var(--color-button-cancel); }
-.button--cancel:hover, .button--cancel.button--active { background: var(--color-button-cancel-active); }
+.button--cancel:hover { background: var(--color-button-cancel-active); }
 .button--link { background: rgba(0, 0, 0, 0); color: var(--color-theme); }
-.button--link:hover, .button--link.button--active { background: rgba(0, 0, 0, 0); color: var(--color-theme-light); }
-.button--small { min-height: 1.2em; padding: .25em .5em; }
+.button--link:hover { background: rgba(0, 0, 0, 0); color: var(--color-theme-light); }
 
 .button-group { display: inline-flex; }
 .button-group .button { border-radius: 0; border-right: 1px solid rgba(0, 0, 0, .1); margin-right: 0; }
@@ -96,8 +89,6 @@ a { text-decoration: none; color: var(--color-theme); }
 .form-item__confirmation { margin-bottom: 1em; }
 .form-item__buttons { align-items: center; display: flex; flex-wrap: wrap; gap: .5em; }
 
-
-.pull-right { margin-left: auto !important; }
 
 /* ===== Part 2: SAM layout on ASF-ui tokens ===== */
 * { box-sizing: border-box; }
@@ -162,12 +153,12 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 .sam-inline .form-item__input { flex: 1; min-width: 12em; }
 .sam-inline .sam-select { flex: 0 0 auto; min-width: 10em; }
 
-
 .sam-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5em; }
 /* A card or achievement row fading out after the layout changed, placed where it was (see playLayoutChange in app.js) */
 .sam-grid > .sam-leaving, #achievements > .sam-leaving { position: absolute; margin: 0; pointer-events: none; z-index: 1; }
 
 .card {
+	position: relative;
 	contain: layout paint;
 	content-visibility: auto;
 	contain-intrinsic-size: auto 160px;
@@ -187,7 +178,6 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 .card:hover, .card:focus-visible { border-color: var(--color-theme); outline: none; }
 .card > span:not(.sam-art) { padding: .4em .6em; font-size: .9375em; font-weight: 600; }
 .card small { display: block; color: var(--color-text-dark); font-weight: 400; }
-.card { position: relative; }
 /* Game art and achievement icons: a neutral tile with the initial, and the picture fading in over it when it loads.
    If Steam has no picture the tile simply stays. */
 .sam-art {
@@ -208,7 +198,7 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 .sam-art--instant img, .sam-art--instant .sam-art__letter { transition: none !important; }
 .sam-art--card { width: 100%; }
 .sam-art--card .sam-art__letter { font-size: 2.5em; }
-.sam-art--logo { max-width: 40vw; border-radius: 2px; }
+.sam-art--logo { width: 184px; max-width: 40vw; border-radius: 2px; }
 .sam-art--logo .sam-art__letter { font-size: 3em; }
 .sam-art--icon { width: 48px; aspect-ratio: 1; border-radius: 2px; }
 .sam-art--icon .sam-art__letter { font-size: 1.25em; }
@@ -267,7 +257,6 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 .sam-game-summary { margin: 0; font-size: 1em; font-variant-numeric: tabular-nums; }
 .sam-game-progress { height: 8px; max-width: 28em; margin-top: .6em; }
 .progress div.complete { background: var(--color-status-farming); }
-.sam-art--logo { width: 184px; }
 
 /* Tabs: text buttons on one rule, the open one underlined in the theme colour */
 .sam-tabs { display: flex; gap: .25em; margin: 0 -1em; padding: 0 .75em; border-top: 1px solid rgba(127, 127, 127, .2); }
@@ -282,11 +271,9 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 .tab.active .icon { opacity: 1; }
 .app--dark-mode .tab.active { color: var(--color-theme-light); border-bottom-color: var(--color-theme-light); }
 .tab:focus-visible { outline: 2px solid var(--color-theme); outline-offset: -2px; border-radius: .1875em; }
-.chip.active { background: var(--color-theme); }
 
 .sam-toolbar { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; margin-bottom: 1em; }
 .sam-filter { flex: 1; min-width: 10em; width: auto; height: 2.2em; }
-/* Filter bar: buttons and the filter box share one height */
 
 /* Show filter: segmented control */
 .sam-segmented { display: inline-flex; border: 1px solid var(--color-border); border-radius: .1875em; overflow: hidden; }
@@ -353,11 +340,9 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 	border: 1px solid transparent;
 	border-radius: 2px;
 }
-/* Changed rows and the schedule's next unlock: a full outline and a light tint of their colour */
+/* Changed rows: a full outline and a light tint of their colour */
 .row.changed { border-color: var(--color-text-info); background: color-mix(in srgb, var(--color-text-info) 9%, var(--color-background)); }
 .row.protected { opacity: .55; }
-.row.done { opacity: .55; }
-.row.next { border-color: var(--color-theme); background: color-mix(in srgb, var(--color-theme) 9%, var(--color-background)); }
 .row .text { flex: 1; min-width: 0; }
 .row .name, .name { font-weight: 600; }
 .row .desc, .row .meta { font-size: .85em; color: var(--color-text-dark); }
@@ -369,7 +354,6 @@ html { accent-color: var(--color-theme); caret-color: var(--color-theme); }
 #stats.sam-locked .row:not(.protected) { opacity: .75; }
 .muted { color: var(--color-text-dark); }
 li.muted, li.error-text { padding: .5em .75em; }
-.row .wait { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; font-size: .85em; }
 #achievements { position: relative; }
 #achievements .row { transition: border-color .25s, background-color .25s; }
 
@@ -604,9 +588,8 @@ body.embedded .main-container { padding-top: 1em; }
 .sam-timeline > .next b { color: var(--color-theme); }
 .app--dark-mode .sam-timeline > .next b { color: var(--color-theme-light); }
 .sam-timeline .day, .sam-timeline .fold, .sam-timeline .now { min-height: 2.4em; }
-.sam-timeline .day { font-size: .9em; font-weight: 600; }
 /* Its columns are measured in the smaller text, so the line has to be too */
-.sam-timeline .day { grid-template-columns: 8em 1.5556em minmax(0, 1fr) auto; gap: .8889em; }
+.sam-timeline .day { font-size: .9em; font-weight: 600; grid-template-columns: 8em 1.5556em minmax(0, 1fr) auto; gap: .8889em; }
 .sam-timeline .day::before { left: 9.6667em; }
 .sam-timeline .fold .sam-link { justify-self: start; padding: .3em 0; font-size: .9375em; }
 .sam-timeline .fold .icon { margin-right: .45em; vertical-align: -.125em; transition: transform .2s; }
@@ -740,7 +723,6 @@ body.embedded .main-container { padding-top: 1em; }
 	.sam-queue .sam-timeline li { grid-template-columns: 4.4em 1.1em minmax(0, 1fr) auto; padding: .45em 0; }
 	.sam-queue .sam-timeline li::before { left: 5.5em; }
 	.sam-queue .sam-art, .sam-queue .sam-run__buttons > .sam-ghost, .sam-queue__text small span { display: none; }
-}
 }
 
 @media screen and (max-width: 400px) {

@@ -244,119 +244,99 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		ArgumentOutOfRangeException.ThrowIfZero(appID);
 		ArgumentNullException.ThrowIfNull(selector);
 
-		await WriteLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+		WriteResult result = await ReadThenWrite(
+			appID, async stats => {
+				Dictionary<string, bool> changes = new(StringComparer.OrdinalIgnoreCase);
+				int unavailable = 0;
 
-		try {
-			(GameStats? stats, string? error) = await GetStats(appID, cancellationToken).ConfigureAwait(false);
+				foreach (AchievementState achievement in stats.Achievements.Where(selector)) {
+					// Left out rather than reported one by one: Steam would refuse the whole store for any of them
+					if (unlock && !achievement.Unlocked && !achievement.CanUnlock) {
+						unavailable++;
 
-			if (stats == null) {
-				return $"Failed to read stats: {error}";
-			}
+						continue;
+					}
 
-			Dictionary<string, bool> changes = new(StringComparer.OrdinalIgnoreCase);
-			int unavailable = 0;
-
-			foreach (AchievementState achievement in stats.Achievements.Where(selector)) {
-				// Left out rather than reported one by one: Steam would refuse the whole store for any of them
-				if (unlock && !achievement.Unlocked && !achievement.CanUnlock) {
-					unavailable++;
-
-					continue;
+					changes[achievement.Definition.ApiName] = unlock;
 				}
 
-				changes[achievement.Definition.ApiName] = unlock;
-			}
+				WriteResult written = changes.Count > 0 ? await ApplyLocked(stats, changes, null, cancellationToken).ConfigureAwait(false) : new WriteResult(true, "No matching achievements.");
 
-			string unavailableNote = unavailable > 0 ? $" Left {unavailable.ToString(CultureInfo.InvariantCulture)} locked: DLC not owned, or archived." : "";
+				return unavailable > 0 ? written with { Message = $"{written.Message} Left {unavailable.ToString(CultureInfo.InvariantCulture)} locked: DLC not owned, or archived." } : written;
+			}, cancellationToken
+		).ConfigureAwait(false);
 
-			if (changes.Count == 0) {
-				return "No matching achievements." + unavailableNote;
-			}
-
-			WriteResult result = await ApplyLocked(stats, changes, null, cancellationToken).ConfigureAwait(false);
-
-			return result.Message + unavailableNote;
-		} finally {
-			WriteLock.Release();
-		}
+		return result.Message;
 	}
 
 	/// <summary>Applies achievement (apiName -> unlocked) and stat (name -> value) changes in one ClientStoreUserStats2 call.</summary>
-	internal async Task<WriteResult> Apply(uint appID, IReadOnlyDictionary<string, bool>? achievementChanges, IReadOnlyDictionary<string, double>? statChanges, CancellationToken cancellationToken = default) {
+	internal Task<WriteResult> Apply(uint appID, IReadOnlyDictionary<string, bool>? achievementChanges, IReadOnlyDictionary<string, double>? statChanges, CancellationToken cancellationToken = default) {
 		ArgumentOutOfRangeException.ThrowIfZero(appID);
 
+		return ReadThenWrite(appID, stats => ApplyLocked(stats, achievementChanges, statChanges, cancellationToken), cancellationToken);
+	}
+
+	/// <summary>Like SAM's reset: every non-protected stat goes back to its default and, optionally, every non-protected achievement is locked. Sent with explicit_reset.</summary>
+	internal Task<WriteResult> Reset(uint appID, bool includeAchievements, CancellationToken cancellationToken = default) {
+		ArgumentOutOfRangeException.ThrowIfZero(appID);
+
+		return ReadThenWrite(appID, stats => ResetLocked(stats, includeAchievements, cancellationToken), cancellationToken);
+	}
+
+	// Reads the game's current state and hands it to write, with nothing else of this bot written in between
+	private async Task<WriteResult> ReadThenWrite(uint appID, Func<GameStats, Task<WriteResult>> write, CancellationToken cancellationToken) {
 		await WriteLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 
 		try {
 			(GameStats? stats, string? error) = await GetStats(appID, cancellationToken).ConfigureAwait(false);
 
-			if (stats == null) {
-				return new WriteResult(false, $"Failed to read stats: {error}");
-			}
-
-			return await ApplyLocked(stats, achievementChanges, statChanges, cancellationToken).ConfigureAwait(false);
+			return stats != null ? await write(stats).ConfigureAwait(false) : new WriteResult(false, $"Failed to read stats: {error}");
 		} finally {
 			WriteLock.Release();
 		}
 	}
 
-	/// <summary>Like SAM's reset: every non-protected stat goes back to its default and, optionally, every non-protected achievement is locked. Sent with explicit_reset.</summary>
-	internal async Task<WriteResult> Reset(uint appID, bool includeAchievements, CancellationToken cancellationToken = default) {
-		ArgumentOutOfRangeException.ThrowIfZero(appID);
+	// A stat's raw value on Steam: its default when Steam sent none
+	private static uint RawValue(GameStats stats, StatDefinition definition) => stats.StatValues.TryGetValue(definition.StatId, out uint raw) ? raw : definition.Encode(definition.DefaultValue);
 
-		await WriteLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+	// An achievement's bit set or cleared in its stat block, on top of any other change to that block in values
+	private static void SetBit(GameStats stats, Dictionary<uint, uint> values, AchievementDefinition definition, bool unlock) {
+		uint mask = 1U << definition.Bit;
+		uint value = BlockValue(stats, values, definition.StatId);
+		values[definition.StatId] = unlock ? value | mask : value & ~mask;
+	}
 
-		try {
-			(GameStats? stats, string? error) = await GetStats(appID, cancellationToken).ConfigureAwait(false);
+	private static uint BlockValue(GameStats stats, Dictionary<uint, uint> values, uint statID) => values.TryGetValue(statID, out uint changed) ? changed : stats.StatValues.TryGetValue(statID, out uint current) ? current : 0;
 
-			if (stats == null) {
-				return new WriteResult(false, $"Failed to read stats: {error}");
+	private async Task<WriteResult> ResetLocked(GameStats stats, bool includeAchievements, CancellationToken cancellationToken) {
+		// Send every known stat block: defaults for unprotected ones, current values for protected ones, so the reset can't touch protected data
+		Dictionary<uint, uint> values = new();
+		int statsReset = 0;
+		int achievementsLocked = 0;
+
+		foreach (StatDefinition definition in stats.Stats.Select(static stat => stat.Definition)) {
+			uint current = RawValue(stats, definition);
+			uint reset = definition.IsProtected ? current : definition.Encode(definition.DefaultValue);
+
+			if (reset != current) {
+				statsReset++;
 			}
 
-			// Send every known stat block: defaults for unprotected ones, current values for protected ones, so the reset can't touch protected data
-			Dictionary<uint, uint> values = new();
-			int statsReset = 0;
-			int achievementsLocked = 0;
-
-			foreach (StatState stat in stats.Stats) {
-				uint current = stats.StatValues.TryGetValue(stat.Definition.StatId, out uint raw) ? raw : stat.Definition.Encode(stat.Definition.DefaultValue);
-
-				if (stat.Definition.IsProtected) {
-					values[stat.Definition.StatId] = current;
-
-					continue;
-				}
-
-				uint reset = stat.Definition.Encode(stat.Definition.DefaultValue);
-
-				if (reset != current) {
-					statsReset++;
-				}
-
-				values[stat.Definition.StatId] = reset;
-			}
-
-			foreach (AchievementState achievement in stats.Achievements) {
-				uint statID = achievement.Definition.StatId;
-
-				if (!values.TryGetValue(statID, out uint value)) {
-					value = stats.StatValues.TryGetValue(statID, out uint current) ? current : 0;
-				}
-
-				if (includeAchievements && !achievement.Definition.IsProtected && achievement.Unlocked) {
-					value &= ~(1U << achievement.Definition.Bit);
-					achievementsLocked++;
-				}
-
-				values[statID] = value;
-			}
-
-			WriteResult stored = await Store(stats, values, true, cancellationToken).ConfigureAwait(false);
-
-			return stored.Success ? new WriteResult(true, $"Reset {statsReset} stat(s){(includeAchievements ? $" and locked {achievementsLocked} achievement(s)" : "")}.") : stored;
-		} finally {
-			WriteLock.Release();
+			values[definition.StatId] = reset;
 		}
+
+		foreach (AchievementState achievement in stats.Achievements) {
+			if (includeAchievements && !achievement.Definition.IsProtected && achievement.Unlocked) {
+				SetBit(stats, values, achievement.Definition, false);
+				achievementsLocked++;
+			} else {
+				values[achievement.Definition.StatId] = BlockValue(stats, values, achievement.Definition.StatId);
+			}
+		}
+
+		WriteResult stored = await Store(stats, values, true, cancellationToken).ConfigureAwait(false);
+
+		return stored.Success ? new WriteResult(true, $"Reset {statsReset} stat(s){(includeAchievements ? $" and locked {achievementsLocked} achievement(s)" : "")}.") : stored;
 	}
 
 	private async Task<WriteResult> ApplyLocked(GameStats stats, IReadOnlyDictionary<string, bool>? achievementChanges, IReadOnlyDictionary<string, double>? statChanges, CancellationToken cancellationToken) {
@@ -395,14 +375,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 					continue;
 				}
 
-				uint statID = achievement.Definition.StatId;
-
-				if (!values.TryGetValue(statID, out uint value)) {
-					value = stats.StatValues.TryGetValue(statID, out uint current) ? current : 0;
-				}
-
-				uint mask = 1U << achievement.Definition.Bit;
-				values[statID] = change.Value ? value | mask : value & ~mask;
+				SetBit(stats, values, achievement.Definition, change.Value);
 				changed.Add((change.Value ? "unlocked " : "locked ") + achievement.Definition.ApiName);
 			}
 		}
@@ -431,7 +404,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 				uint raw = stat.Definition.Encode(change.Value);
 
-				if (stats.StatValues.TryGetValue(stat.Definition.StatId, out uint currentRaw) ? currentRaw == raw : raw == stat.Definition.Encode(stat.Definition.DefaultValue)) {
+				if (raw == RawValue(stats, stat.Definition)) {
 					continue;
 				}
 

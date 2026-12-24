@@ -18,8 +18,6 @@ internal sealed partial class SamPlugin {
 	// ASF's own folder name for the previous files during an update (SharedInfo.UpdateDirectoryOld is internal)
 	private const string UpdateBackupDirectory = "_old";
 
-	private const string SchedulesDirectory = "schedules";
-
 	public string RepositoryName => "hemiipatu/ASF-SAM";
 
 	/// <summary>
@@ -84,19 +82,19 @@ internal sealed partial class SamPlugin {
 	///     start. Schedules live in the plugin folder, so copy them back before ASF restarts.
 	/// </summary>
 	public Task OnPluginUpdateFinished() {
-		string? pluginDirectory = Path.GetDirectoryName(typeof(SamPlugin).Assembly.Location);
+		string? pluginDirectory = PluginFiles.PluginDirectory;
 
-		if (string.IsNullOrEmpty(pluginDirectory)) {
+		if (pluginDirectory == null) {
 			return Task.CompletedTask;
 		}
 
-		string oldSchedules = Path.Join(pluginDirectory, UpdateBackupDirectory, SchedulesDirectory);
+		string oldSchedules = Path.Join(pluginDirectory, UpdateBackupDirectory, PluginFiles.SchedulesFolder);
 
 		if (!Directory.Exists(oldSchedules)) {
 			return Task.CompletedTask;
 		}
 
-		string schedules = Path.Join(pluginDirectory, SchedulesDirectory);
+		string schedules = Path.Join(pluginDirectory, PluginFiles.SchedulesFolder);
 
 		try {
 			Directory.CreateDirectory(schedules);

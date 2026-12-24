@@ -42,7 +42,7 @@ whose version you already have.
 
 | Your ASF | Zip | Built from |
 | :--- | :--- | :--- |
-| 7.0.0.11 | `ASFSamPlugin-7.x.x.x-ASF-7.0.0.11.zip` (0.8.0.0 before) | `master` |
+| 7.0.0.12 | `ASFSamPlugin-7.x.x.x-ASF-7.0.0.12.zip` (7.0.0.11 up to 7.1.0.10; 0.8.0.0 before) | `master` |
 | 6.3.11.7 | `ASFSamPlugin-6.x.x.x-ASF-6.3.11.7.zip` (0.7.x before) | `asf-v6` (fixes only) |
 
 Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/latest).
@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 6.1.0.22 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 6.1.0.23 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -132,7 +132,7 @@ On a Mac, use **Cmd** instead of **Ctrl**.
 
 #### Commands
 
-All commands need **Master** access. Without `[bots]` the command acts on the bot that received it.
+All commands but `samhelp` need **Master** access. Without `[bots]` the command acts on the bot that received it.
 
 On ASF-ui's **Commands** page they complete like ASF's own commands: **Tab** completes the command and then the bot
 name, the parameters show as a hint, and `help <command>` describes it.
@@ -380,7 +380,7 @@ must print `OK`.
 ## 🔒 Security
 
 - **IPC password:** The page and its API sit behind ASF's IPC password. The page reuses the password ASF-ui saved in the same browser and asks only if there is none or it is rejected.
-- **Command access:** All commands need **Master** access, the same as ASF's own account-changing commands.
+- **Command access:** All commands but `samhelp` need **Master** access, the same as ASF's own account-changing commands.
 - **Protected data:** Achievements and stats that only game servers may set are never changed.
 - **No changes to ASF:** ASF's own files and configs are never modified; the menu entry is served from a copy of ASF-ui's page in the plugin folder.
 - **Network use:** Steam (through the bot's connection), Steam's CDNs for images, Steam Community for schedule profiles, and Google Fonts for ASF-ui's font.
@@ -392,7 +392,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 
 - CI checks the JavaScript syntax, builds the plugin from clean, runs the trim check against ASF's `win-x64` release, checks the package holds exactly the expected files, and uploads it.
 - CodeQL scans the C# code, the JavaScript and the GitHub Actions workflows on pushes, pull requests, and weekly. Alerts appear in the repository's Security tab; code scanning must be enabled for the repository, and CodeQL default setup disabled when using this advanced workflow.
-- A weekly health check confirms the services the plugin uses (Steam Community, Steam Hunters, Steam's CDN, Google Fonts, ASF's releases) are reachable, and opens an issue when one fails.
+- `master`'s health check covers this branch too: it confirms the services the plugin uses are reachable, and opens an issue when one fails.
 - Each push to `master` or `asf-v6` that changes the plugin with a new `<Version>` builds one release with a zip for each ASF version (both branches) and their SHA-256 checksums; a line of its own reading `[skip release]` in the commit message holds it (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Dependabot keeps the GitHub Actions up to date.
 
@@ -440,6 +440,7 @@ ASF 6.3.11.7's ASF-ui (the submodule's version); `master` runs the same script a
 | `ASFSamPlugin/LimitedParallel.cs` | Runs a few Steam requests at once, results in order | .NET 10 |
 | `ASFSamPlugin/Scheduling/` | Schedule model, builder and runner | .NET 10 |
 | `ASFSamPlugin/AsfUiMenu.cs` | SAM entry in ASF-ui's menu | .NET 10 |
+| `ASFSamPlugin/PluginFiles.cs` | Where the plugin's files are, and writing them safely | .NET 10 |
 | `ASFSamPlugin/www/` | The SAM page and ASF-ui integration scripts | Browser |
 | `ArchiSteamFarm/` | ASF source (submodule, tag 6.3.11.7) | .NET 10 |
 | `Directory.Build.props` | Version and shared build settings | All |
@@ -461,7 +462,6 @@ ASF 6.3.11.7's ASF-ui (the submodule's version); `master` runs the same script a
 | `.github/workflows/codeql.yml` | CodeQL security analysis (C#, JavaScript, Actions) | Linux |
 | `.github/workflows/release.yml` | One release per build, with a zip for each ASF version | Linux |
 | `.github/workflows/issue_triage.yml` | Labels and acknowledges new bug reports | All |
-| `.github/workflows/source_health.yml` | Weekly check of the services ASF-SAM depends on | All |
 | `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
 | `dist/` | Package output (not in git) | All |
 | `CONTRIBUTING.md` | Commit message, branch and release conventions | All |

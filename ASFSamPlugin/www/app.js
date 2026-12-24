@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "6.1.0.22";
+	const PAGE_VERSION = "6.1.0.23";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -82,21 +82,27 @@
 		return json;
 	}
 
-	function askPassword(wrong) {
+	const botPath = (botName) => `/${encodeURIComponent(botName)}`;
+	const gamePath = (appID = state.game.appID, botName = state.bot) => `${botPath(botName)}/Games/${appID}`;
+
+	// Opens a dialog; resolves to the value of the button that closed it ("" for Esc)
+	function ask(dialog) {
 		return new Promise((resolve) => {
-			const dialog = $("password-dialog");
-			dialog.querySelector("p").textContent = wrong
-				? "That password was rejected. Too many wrong attempts make ASF block this IP for a while."
-				: "ASF asks for its IPC password. It's stored in this browser only.";
-			$("password").value = "";
 			dialog.returnValue = "";
-			dialog.addEventListener("close", () => {
-				const ok = dialog.returnValue === "ok" && $("password").value.length > 0;
-				if (ok) save(STORE_PASSWORD, $("password").value);
-				resolve(ok);
-			}, { once: true });
+			dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true });
 			dialog.showModal();
 		});
+	}
+
+	async function askPassword(wrong) {
+		const dialog = $("password-dialog");
+		dialog.querySelector("p").textContent = wrong
+			? "That password was rejected. Too many wrong attempts make ASF block this IP for a while."
+			: "ASF asks for its IPC password. It's stored in this browser only.";
+		$("password").value = "";
+		const ok = await ask(dialog) === "ok" && $("password").value.length > 0;
+		if (ok) save(STORE_PASSWORD, $("password").value);
+		return ok;
 	}
 
 	function asfUiPassword() {
@@ -113,6 +119,7 @@
 	// ---------- look like ASF-ui ----------
 	// theme.js (loaded in <head>) has already applied ASF-ui's theme and keeps following it
 	if (EMBEDDED) document.body.classList.add("embedded");
+
 	// ---------- icons (ASF-ui's Font Awesome set, see icons.js) ----------
 	function icon(name) {
 		const span = document.createElement("span");
@@ -251,7 +258,7 @@
 
 	const initial = (name) => ((name || "").match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase();
 
-	// An empty tile; showArt puts a picture on it. size: "card", "logo", "row" or "icon"
+	// An empty tile; showArt puts a picture on it. size: "card", "logo", "run", "queue" or "icon"
 	function artTile(name, size, lazy = false) {
 		return el("span", { class: `sam-art sam-art--${size}` },
 			el("i", { class: "sam-art__letter", "aria-hidden": "true" }, initial(name)),
@@ -436,7 +443,7 @@
 		}
 		busy(true);
 		try {
-			const json = await api(`/${encodeURIComponent(bot)}/Games`);
+			const json = await api(`${botPath(bot)}/Games`);
 			if (request !== gamesRequest) return;
 			const fresh = json.Result || [];
 			saveGames(bot, fresh);
@@ -546,25 +553,31 @@
 			: hasNoAchievements(game) ? `AppID ${game.AppID} · No achievements` : `AppID ${game.AppID}`;
 		card = el("button", { class: "card", type: "button", "data-appid": game.AppID, onclick: () => openGame(game.AppID, game.Name) },
 			gameArt(game.AppID, game.Name, "card", true),
-			known ?el("b", { class: percent >= 100 ? "sam-progress complete" : "sam-progress", title: `${game.Unlocked} of ${game.Total} achievements` }, `${percent}%`) : null,
+			known ? el("b", { class: percent >= 100 ? "sam-progress complete" : "sam-progress", title: `${game.Unlocked} of ${game.Total} achievements` }, `${percent}%`) : null,
 			el("span", {}, game.Name, el("small", {}, detail)));
 		cardCache.set(game.AppID, card);
 		return card;
 	}
 
-	const hidingComplete = () => $("hide-complete").getAttribute("aria-pressed") === "true";
-
-	function setHideComplete(on) {
-		const button = $("hide-complete");
-		button.setAttribute("aria-pressed", String(on));
-		button.querySelector(".icon").replaceWith(icon(on ? "eye-slash" : "eye"));
+	// An on/off button whose state is remembered under storeKey: only a change from byDefault is stored.
+	// onChange(on) runs at the start too; onClick after the user has switched it.
+	function toggleButton(id, storeKey, byDefault, onClick, onChange = () => {}) {
+		const button = $(id);
+		const other = byDefault ? "0" : "1";
+		const set = (on) => {
+			button.setAttribute("aria-pressed", String(on));
+			onChange(on);
+		};
+		set((load(storeKey) === other) !== byDefault);
+		button.addEventListener("click", () => {
+			const on = !isPressed(id);
+			set(on);
+			save(storeKey, on === byDefault ? null : other);
+			onClick();
+		});
 	}
 
-	const hidingNoAchievements = () => $("hide-no-achievements").getAttribute("aria-pressed") === "true";
-
-	function setHideNoAchievements(on) {
-		$("hide-no-achievements").setAttribute("aria-pressed", String(on));
-	}
+	const isPressed = (id) => $(id).getAttribute("aria-pressed") === "true";
 
 	// animate: slide the grid into its new layout (the hide completed toggle, a sort change); otherwise it changes at once
 	function renderGames(animate = false) {
@@ -584,8 +597,8 @@
 
 		// Hide finished games and games Steam reports without achievements, but never one searched for by its exact
 		// AppID. Games with unknown progress stay visible.
-		const hideComplete = hidingComplete();
-		const hideNone = hidingNoAchievements();
+		const hideComplete = isPressed("hide-complete");
+		const hideNone = isPressed("hide-no-achievements");
 		let hiddenComplete = 0;
 		let hiddenNone = 0;
 		const shown = matches.filter((game) => {
@@ -811,7 +824,7 @@
 		prefetchRunning = true;
 		const key = prefetchKey(appID);
 		const entry = { at: Date.now(), data: null, promise: null };
-		entry.promise = api(`/${encodeURIComponent(state.bot)}/Games/${appID}`).then((json) => {
+		entry.promise = api(gamePath(appID)).then((json) => {
 			entry.data = json;
 			return json;
 		});
@@ -867,20 +880,17 @@
 			if (nav.view === "game") replaceNav({ ...entry, parent: nav.parent });
 			else pushNav({ ...entry, parent: state.view });
 		}
-		state.achChanges.clear();
-		state.statChanges.clear();
+		clearChanges();
 		state.game = { appID, name: name || `App ${appID}`, achievements: [], stats: [], sets: [] };
-		if (typeof schedule !== "undefined") {
-			schedule.view = null;
-			schedule.preview = null;
-			$("sched-url").value = "";
-			$("sched-perfect").href = `https://steamhunters.com/apps/${appID}/users?state=perfect`;
-			$("sched-preview-box").hidden = true;
-			$("sched-play-new").checked = true;
-			schedule.showDone = false;
-			// Until this game's schedule has loaded, not the last game's
-			$("sched-current").hidden = $("sched-form").hidden = true;
-		}
+		schedule.view = null;
+		schedule.preview = null;
+		schedule.showDone = false;
+		$("sched-url").value = "";
+		$("sched-perfect").href = `https://steamhunters.com/apps/${appID}/users?state=perfect`;
+		$("sched-preview-box").hidden = true;
+		$("sched-play-new").checked = true;
+		// Until this game's schedule has loaded, not the last game's
+		$("sched-current").hidden = $("sched-form").hidden = true;
 		showView("game");
 		selectTab("achievements");
 		gameProgress(null);
@@ -903,7 +913,7 @@
 	// Without one (refresh, after a commit or reset) the game always comes fresh from Steam.
 	async function reloadGame(pending = null) {
 		if (!state.game) return;
-		const path = `/${encodeURIComponent(state.bot)}/Games/${state.game.appID}`;
+		const path = gamePath();
 		if (!pending) forgetPrefetch(state.game.appID);
 		busy(true);
 		try {
@@ -911,8 +921,7 @@
 			state.game.achievements = json.Result.Achievements || [];
 			state.game.stats = json.Result.Stats || [];
 			state.game.sets = json.Result.Sets || [];
-			state.achChanges.clear();
-			state.statChanges.clear();
+			clearChanges();
 			renderGame();
 			noteProgress(state.game.appID, state.game.achievements);
 		} catch (error) {
@@ -943,11 +952,7 @@
 	const cannotUnlock = (achievement) => achievement.CanUnlock === false && !achievement.Unlocked;
 
 	// Grouped under DLC headings only for games that have Steam achievement sets
-	const groupingBySet = () => $("group-by-set").getAttribute("aria-pressed") === "true" && state.game && state.game.sets.length > 0;
-
-	function setGroupBySet(on) {
-		$("group-by-set").setAttribute("aria-pressed", String(on));
-	}
+	const groupingBySet = () => isPressed("group-by-set") && state.game && state.game.sets.length > 0;
 
 	function setHeading(set, members) {
 		const unlocked = members.filter((achievement) => desiredUnlocked(achievement)).length;
@@ -1166,11 +1171,15 @@
 	}
 
 	const pendingCount = () => state.achChanges.size + state.statChanges.size;
-	const changesText = (count) => `${count} change${count === 1 ? "" : "s"}`;
+
+	function clearChanges() {
+		state.achChanges.clear();
+		state.statChanges.clear();
+	}
 
 	function renderPending() {
 		const count = pendingCount();
-		$("pending").textContent = count ? `${count} pending change${count === 1 ? "" : "s"}` : "No changes";
+		$("pending").textContent = count ? plural(count, "pending change") : "No changes";
 		$("commit").disabled = count === 0;
 		$("discard").disabled = count === 0;
 	}
@@ -1189,35 +1198,27 @@
 	}
 
 	// Commit changes: list them first, and send them only when confirmed
-	function confirmCommit() {
+	async function confirmCommit() {
 		const count = pendingCount();
 		const dialog = $("commit-dialog");
 		if (!state.game || !count || $("commit").disabled || dialog.open) return;
 		const game = state.game;
-		$("commit-title").textContent = `Commit ${changesText(count)} to ${game.name}?`;
+		$("commit-title").textContent = `Commit ${plural(count, "change")} to ${game.name}?`;
 		$("commit-list").replaceChildren(...changeRows());
 		$("commit-note").textContent = `${count === 1 ? "It shows" : "They show"} on ${state.bot}'s Steam profile straight away.`;
-		$("commit-ok").textContent = `Commit ${changesText(count)}`;
-		dialog.returnValue = "";
-		dialog.addEventListener("close", () => {
-			// The browser's Back can leave the game while this is open
-			if (dialog.returnValue === "ok" && state.game === game) commit();
-		}, { once: true });
-		dialog.showModal();
+		$("commit-ok").textContent = `Commit ${plural(count, "change")}`;
+		const answer = ask(dialog);
 		$("commit-list").scrollTop = 0;
+		// The browser's Back can leave the game while this is open
+		if (await answer === "ok" && state.game === game) commit();
 	}
 
-	async function commit() {
-		const body = {};
-		if (state.achChanges.size) body.Achievements = Object.fromEntries(state.achChanges);
-		if (state.statChanges.size) body.Stats = Object.fromEntries(state.statChanges);
-		if (!body.Achievements && !body.Stats) return;
-
-		$("commit").disabled = true;
+	// Sends a write for the open game to Steam, then shows the game as Steam now has it
+	async function sendChanges(path, body, done) {
 		busy(true);
 		try {
-			const json = await api(`/${encodeURIComponent(state.bot)}/Games/${state.game.appID}`, { method: "POST", body });
-			toast(json.Message || "Saved.");
+			const json = await api(path, { method: "POST", body });
+			toast(json.Message || done);
 			state.committed = true;
 			await sleep(SETTLE_MS);
 		} catch (error) {
@@ -1229,35 +1230,28 @@
 		}
 	}
 
+	async function commit() {
+		const body = {};
+		if (state.achChanges.size) body.Achievements = Object.fromEntries(state.achChanges);
+		if (state.statChanges.size) body.Stats = Object.fromEntries(state.statChanges);
+		if (!body.Achievements && !body.Stats) return;
+
+		$("commit").disabled = true;
+		await sendChanges(gamePath(), body, "Saved.");
+	}
+
 	async function reset() {
-		const dialog = $("reset-dialog");
 		$("reset-game").textContent = state.game.name;
 		$("reset-achievements").checked = false;
-		dialog.returnValue = "";
-		dialog.addEventListener("close", async () => {
-			if (dialog.returnValue !== "ok") return;
-			busy(true);
-			try {
-				const json = await api(`/${encodeURIComponent(state.bot)}/Games/${state.game.appID}/Reset`, {
-					method: "POST",
-					body: { IncludeAchievements: $("reset-achievements").checked }
-				});
-				toast(json.Message || "Reset done.");
-				await sleep(SETTLE_MS);
-			} catch (error) {
-				toast(error.message, true);
-			} finally {
-				busy(false);
-				await reloadGame();
-			}
-		}, { once: true });
-		dialog.showModal();
+		const game = state.game;
+		if (await ask($("reset-dialog")) !== "ok" || state.game !== game) return;
+		await sendChanges(`${gamePath()}/Reset`, { IncludeAchievements: $("reset-achievements").checked }, "Reset done.");
 	}
 
 	// ---------- navigation ----------
 	// The view or tab coming in fades and slides a little; the one going out goes at once, so two never overlap.
 	// Going deeper (a game, the schedules overview, a later tab) comes from the right, going back from the left.
-	const VIEW_MOTION = { duration: 200, easing: "cubic-bezier(.2, 0, 0, 1)" };
+	const VIEW_MOTION = { ...MOTION, duration: 200 };
 	const VIEW_DEPTH = { games: 0, schedules: 1, game: 1 };
 	const TAB_ORDER = ["achievements", "stats", "schedule"];
 
@@ -1301,10 +1295,9 @@
 	// True when there's nothing to lose, or the user agreed to drop the game's pending changes (then they're gone,
 	// so a second check on the way out doesn't ask again)
 	function confirmDiscard() {
-		const count = state.achChanges.size + state.statChanges.size;
-		if (count && !confirm(`Discard ${count} pending change${count === 1 ? "" : "s"}?`)) return false;
-		state.achChanges.clear();
-		state.statChanges.clear();
+		const count = pendingCount();
+		if (count && !confirm(`Discard ${plural(count, "pending change")}?`)) return false;
+		clearChanges();
 		return true;
 	}
 
@@ -1430,15 +1423,9 @@
 	}
 
 	// ---------- wiring ----------
-	$("bot").addEventListener("change", async (event) => {
-		if (state.game && !leaveGame()) {
-			event.target.value = state.bot;
-			return;
-		}
-		state.bot = event.target.value;
-		save(STORE_BOT, state.bot);
-		$("game-search").value = "";
-		await loadGames();
+	$("bot").addEventListener("change", (event) => {
+		if (state.game && !leaveGame()) event.target.value = state.bot;
+		else switchBot(event.target.value);
 	});
 
 	$("refresh").addEventListener("click", async () => {
@@ -1447,8 +1434,8 @@
 		} else if (state.game && state.tab === "schedule") {
 			await schedule.load();
 		} else if (state.game) {
-			const count = state.achChanges.size + state.statChanges.size;
-			if (count && !confirm(`Reload and discard ${count} pending change${count === 1 ? "" : "s"}?`)) return;
+			const count = pendingCount();
+			if (count && !confirm(`Reload and discard ${plural(count, "pending change")}?`)) return;
 			await reloadGame();
 		} else {
 			await start();
@@ -1479,31 +1466,12 @@
 		await schedule.loadOverview();
 	});
 	$("game-search").addEventListener("input", () => renderGames());
-	{
-		const savedSort = load(STORE_GAME_SORT);
-		$("game-sort").value = GAME_SORTS.includes(savedSort) ? savedSort : "name-asc";
-		setHideComplete(load(STORE_HIDE_COMPLETE) === "1");
-		setHideNoAchievements(load(STORE_HIDE_NO_ACHIEVEMENTS) !== "0");
-		setGroupBySet(load(STORE_GROUP_BY_SET) === "1");
-	}
-	$("group-by-set").addEventListener("click", () => {
-		const on = $("group-by-set").getAttribute("aria-pressed") !== "true";
-		setGroupBySet(on);
-		save(STORE_GROUP_BY_SET, on ? "1" : null);
-		renderAchievements(true);
-	});
-	$("hide-complete").addEventListener("click", () => {
-		const on = !hidingComplete();
-		setHideComplete(on);
-		save(STORE_HIDE_COMPLETE, on ? "1" : null);
-		renderGames(true);
-	});
-	$("hide-no-achievements").addEventListener("click", () => {
-		const on = !hidingNoAchievements();
-		setHideNoAchievements(on);
-		save(STORE_HIDE_NO_ACHIEVEMENTS, on ? null : "0");
-		renderGames(true);
-	});
+	const savedSort = load(STORE_GAME_SORT);
+	$("game-sort").value = GAME_SORTS.includes(savedSort) ? savedSort : "name-asc";
+	toggleButton("hide-complete", STORE_HIDE_COMPLETE, false, () => renderGames(true),
+		(on) => $("hide-complete").querySelector(".icon").replaceWith(icon(on ? "eye-slash" : "eye")));
+	toggleButton("hide-no-achievements", STORE_HIDE_NO_ACHIEVEMENTS, true, () => renderGames(true));
+	toggleButton("group-by-set", STORE_GROUP_BY_SET, false, () => renderAchievements(true));
 	$("game-sort").addEventListener("change", () => {
 		save(STORE_GAME_SORT, $("game-sort").value);
 		// Cards slide to their new places, like the hide completed toggle (instant under reduced motion)
@@ -1559,8 +1527,7 @@
 	$("commit").addEventListener("click", confirmCommit);
 	$("reset").addEventListener("click", reset);
 	$("discard").addEventListener("click", () => {
-		state.achChanges.clear();
-		state.statChanges.clear();
+		clearChanges();
 		renderGame();
 	});
 
@@ -1634,6 +1601,9 @@
 	const gameName = (view) => view.GameName || `App ${view.AppID}`;
 	const isFinished = (view) => view.Position >= view.Count;
 	const isRunning = (view) => view.Active && !isFinished(view);
+	const isQueued = (view) => view.QueuePosition > 0;
+	const isStopped = (view) => !!view.LastError && !isFinished(view);
+	const isPaused = (view) => !view.Active && !isFinished(view) && !isQueued(view);
 
 	// ---------- days and times ----------
 	const inSeconds = (seconds) => new Date(Date.now() + seconds * 1000);
@@ -1649,6 +1619,9 @@
 
 	// "tomorrow at 02:24", "Sat, 26 December at 02:24"
 	const dayAndTime = (date) => `${dayName(date).replace(/^(Today|Tomorrow|Yesterday)$/, (day) => day.toLowerCase())} at ${clockTime(date)}`;
+
+	// When a schedule whose clock is running would be done
+	const finishTime = (view) => dayAndTime(inSeconds(view.TotalRemainingSeconds)).replace(" at ", " at about ");
 
 	// ---------- the timeline ----------
 	// rows: { cls, at: a Date shown as its time (a heading goes in where the day changes), or time: a text, content, end }
@@ -1711,6 +1684,7 @@
 	}
 	document.addEventListener("pointerdown", (event) => { if (closeMenu && !event.target.closest(".sam-more")) closeMenu(); });
 
+	const NO_SCHEDULES = "No schedules yet. Open a game and use its Schedule tab.";
 	const SCHEDULE_ACTIONS = { pause: "Pause", resume: "Resume", runnow: "RunNow", runalongside: "RunAlongside", moveup: "MoveUp", movedown: "MoveDown" };
 
 	// How a bot runs its schedules (stored in ASF, per bot): one at a time (the rest queue), several at once, or ask
@@ -1734,12 +1708,17 @@
 		const dialog = $("start-dialog");
 		$("start-dialog-text").textContent = `${botName}'s queue is running ${running.length === 1 ? "the schedule for" : "schedules for"} ${names}. `
 			+ "Queue this one to start when its turn comes, or run it alongside the queue now?";
-		dialog.returnValue = "";
-		const answer = await new Promise((resolve) => {
-			dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true });
-			dialog.showModal();
-		});
+		const answer = await ask(dialog);
 		return answer === "alongside" ? true : answer === "queue" ? false : null;
+	}
+
+	// A number field's value; an empty one counts as 0, and NaN means it holds something else
+	const fieldNumber = (field) => field.value === "" && !field.validity.badInput ? 0 : Number(field.value || NaN);
+
+	// The field as wide as what's typed in it (a decimal point takes half a digit)
+	function fitField(field) {
+		const length = Math.max(1, field.value.length);
+		field.style.width = `${field.value.includes(".") ? length - .5 : length}ch`;
 	}
 
 	const reasonText = { "already-unlocked": "already unlocked", "protected": "protected", "unavailable": "DLC not owned or archived", "missing-time": "without an unlock time" };
@@ -1766,7 +1745,7 @@
 		const wait = fmtDuration(view.RemainingSeconds);
 		if (isFinished(view)) return `All ${view.Count} unlocked`;
 		if (view.LastError) return `Stopped at ${view.NextName}`;
-		if (view.QueuePosition > 0) return view.WaitsFor ? `Starts when ${view.WaitsFor} finishes` : `Number ${view.QueuePosition} in ${view.BotName}'s queue`;
+		if (isQueued(view)) return view.WaitsFor ? `Starts when ${view.WaitsFor} finishes` : `Number ${view.QueuePosition} in ${view.BotName}'s queue`;
 		if (!view.Active) return view.RemainingSeconds > 0 ? `Paused with ${wait} left until ${view.NextName}` : `Paused, ${view.NextName} is next`;
 		if (!view.BotOnline) return `${view.NextName} unlocks ${view.RemainingSeconds > 0 ? wait : "as soon as"} ${view.RemainingSeconds > 0 ? "after " : ""}${view.BotName} reconnects`;
 		if (isHeld(view)) return view.RemainingSeconds > 0 ? `On hold with ${wait} left until ${view.NextName}` : `On hold, ${view.NextName} is next`;
@@ -1776,7 +1755,7 @@
 	// What the tick box does right now
 	function playNote(view) {
 		if (!view.Play) return "ASF carries on with its normal farming while achievements unlock.";
-		if (view.QueuePosition > 0) return "Starts playing when this schedule does.";
+		if (isQueued(view)) return "Starts playing when this schedule does.";
 		if (!view.Active) return `Not playing while ${view.LastError ? "stopped" : "paused"}. ASF is back to its normal farming.`;
 		if (!view.BotOnline) return `Plays again once ${view.BotName} is online.`;
 		switch (view.PlayState) {
@@ -1807,7 +1786,7 @@
 		live: [], // and what to write again every second
 
 		path() {
-			return `/${encodeURIComponent(state.bot)}/Games/${state.game.appID}/Schedule`;
+			return `${gamePath()}/Schedule`;
 		},
 
 		stop() {
@@ -1913,7 +1892,7 @@
 			const view = this.view;
 			if (!view) return this.render();
 			const complete = isFinished(view);
-			const queued = view.QueuePosition > 0;
+			const queued = isQueued(view);
 			$("sched-title").textContent = headline(view);
 
 			const speed = view.Speed > 1 ? `${view.Speed} × faster` : "real time";
@@ -1928,7 +1907,7 @@
 			else if (!view.Active) sub.replaceChildren(`${done}, copying `, player, `. About ${total} to go once you resume.`);
 			else if (!view.BotOnline) sub.replaceChildren(`${done}, copying `, player, `. About ${total} to go; the clock is stopped while ${view.BotName} is offline.`);
 			else if (isHeld(view)) sub.replaceChildren(`${done}, copying `, player, `. About ${total} to go; the clock is stopped until the game is played again.`);
-			else sub.replaceChildren(`${done}, copying `, player, `. Finishes ${dayAndTime(inSeconds(view.TotalRemainingSeconds)).replace(" at ", " at about ")}.`);
+			else sub.replaceChildren(`${done}, copying `, player, `. Finishes ${finishTime(view)}.`);
 
 			$("sched-resume").hidden = view.Active || complete || queued;
 			$("sched-pause").hidden = !isRunning(view);
@@ -1944,7 +1923,7 @@
 		// The entries of the More menu
 		menu() {
 			const view = this.view;
-			const queued = view.QueuePosition > 0;
+			const queued = isQueued(view);
 			return [
 				queued && { label: "Run alongside", run: () => this.action("runalongside") },
 				queued && { label: "Take out of queue", run: () => this.action("pause") },
@@ -2000,7 +1979,7 @@
 			if (complete || this.showDone) {
 				for (const item of done) rows.push({ cls: "past", at: item.UnlockedUtc ? new Date(item.UnlockedUtc) : null, content: name(item), id: item.Id });
 			}
-			if (!preview && view && !complete && !(view.QueuePosition > 0)) {
+			if (!preview && view && !complete && !isQueued(view)) {
 				if (ticking) rows.push({ cls: "now", at: new Date(), content: el("span", {}, "Now") });
 				else rows.push({ cls: view.LastError ? "now stopped error" : "now stopped", content: el("span", {}, view.LastError ? "Stopped" : !view.Active ? "Paused" : view.BotOnline ? "On hold" : `${view.BotName} is offline`) });
 			}
@@ -2111,10 +2090,7 @@
 
 		// The breaks and speed typed in, in seconds; problem: what's wrong with them, or ""
 		settings() {
-			const number = (id) => {
-				const field = $(id);
-				return field.value === "" && !field.validity.badInput ? 0 : Number(field.value || NaN);
-			};
+			const number = (id) => fieldNumber($(id));
 			const seconds = (name) => number(`sched-${name}-days`) * 86400 + number(`sched-${name}-hours`) * 3600 + number(`sched-${name}-minutes`) * 60;
 			const breaks = $("sched-break").checked;
 			const over = seconds("over");
@@ -2134,8 +2110,7 @@
 		settingsChanged() {
 			const { breaks, over, short, speed, problem } = this.settings();
 			for (const field of document.querySelectorAll("#sched-settings .sam-duration input")) {
-				const length = Math.max(1, field.value.length);
-				field.style.width = `${field.value.includes(".") ? length - .5 : length}ch`;
+				fitField(field);
 				if (field.id !== "sched-speed") field.disabled = !breaks;
 			}
 			$("sched-settings").classList.toggle("no-breaks", !breaks);
@@ -2222,7 +2197,7 @@
 				this.view = json.Result;
 				this.showDone = false;
 				toast(!start ? "Schedule saved (paused)."
-					: this.view && this.view.QueuePosition > 0 ? `Schedule queued: ${state.bot} is running another schedule, this one is number ${this.view.QueuePosition} in its queue.`
+					: this.view && isQueued(this.view) ? `Schedule queued: ${state.bot} is running another schedule, this one is number ${this.view.QueuePosition} in its queue.`
 					: "Schedule started.");
 				this.render();
 				if (start) setTimeout(() => this.refresh(), 3000);
@@ -2231,27 +2206,25 @@
 			}
 		},
 
-		// kind: pause, resume, runnow, runalongside, moveup, movedown or delete. path: the schedule's API path (this game's by
-		// default). alongside: for resume, true or false to run alongside or queue (undefined follows the bot's mode).
-		async send(kind, path = this.path(), alongside = undefined) {
-			if (kind === "delete" && !confirm("Delete this schedule? Achievements it already unlocked stay unlocked. If it's running, the next in the bot's queue starts.")) return;
-			const query = kind === "resume" && alongside !== undefined ? `?alongside=${alongside}` : "";
+		// kind: pause, resume, runnow, runalongside, moveup, movedown or delete, for this game's schedule or another one.
+		// False when the user cancelled it.
+		async send(kind, appID = state.game.appID, botName = state.bot) {
+			if (kind === "delete" && !confirm("Delete this schedule? Achievements it already unlocked stay unlocked. If it's running, the next in the bot's queue starts.")) return false;
+			const alongside = kind === "resume" ? await chooseStart(appID, botName) : undefined;
+			if (alongside === null) return false;
+			const path = `${gamePath(appID, botName)}/Schedule`;
 			try {
-				const json = await api(kind === "delete" ? path : `${path}/${SCHEDULE_ACTIONS[kind]}${query}`, { method: kind === "delete" ? "DELETE" : "POST" });
+				const json = await (kind === "delete" ? api(path, { method: "DELETE" })
+					: api(`${path}/${SCHEDULE_ACTIONS[kind]}${alongside === undefined ? "" : `?alongside=${alongside}`}`, { method: "POST" }));
 				toast(json.Message);
 			} catch (error) {
 				toast(error.message, true);
 			}
+			return true;
 		},
 
 		async action(kind) {
-			let alongside;
-			if (kind === "resume") {
-				alongside = await chooseStart(state.game.appID);
-				if (alongside === null) return;
-			}
-			await this.send(kind, this.path(), alongside);
-			await this.load();
+			if (await this.send(kind)) await this.load();
 		},
 
 		// ---------- the Schedules page ----------
@@ -2312,7 +2285,7 @@
 			this.live = [];
 			this.renderSummary();
 			fill(page, ...(bots.size ? [...bots].map(([name, views]) => this.botCard(name, views, open.has(name)))
-				: [el("p", { class: "container sam-bot sam-muted" }, "No schedules yet. Open a game and use its Schedule tab.")]));
+				: [el("p", { class: "container sam-bot sam-muted" }, NO_SCHEDULES)]));
 			const again = focusKey && [...page.querySelectorAll("[data-focus]")].find((node) => node.dataset.focus === focusKey);
 			if (again) again.focus({ preventScroll: true });
 		},
@@ -2323,11 +2296,11 @@
 			const running = views.filter(clockRuns);
 			const counts = [
 				[running.length, "running"],
-				[views.filter((view) => view.QueuePosition > 0).length, "queued"],
-				[views.filter((view) => !view.Active && !isFinished(view) && !view.LastError && !(view.QueuePosition > 0)).length, "paused"],
+				[views.filter(isQueued).length, "queued"],
+				[views.filter((view) => isPaused(view) && !view.LastError).length, "paused"],
 				[views.filter((view) => isRunning(view) && !view.BotOnline).length, "waiting for their bot"],
 				[views.filter((view) => isRunning(view) && view.BotOnline && isHeld(view)).length, "on hold"],
-				[views.filter((view) => view.LastError && !isFinished(view)).length, "stopped", "error-text"]
+				[views.filter(isStopped).length, "stopped", "error-text"]
 			].filter(([count]) => count > 0);
 			const title = el("p", { class: "sched-title" });
 			const sub = el("p", { class: "sched-sub" });
@@ -2346,13 +2319,13 @@
 		},
 
 		botCard(botName, views, finishedOpen) {
-			const queue = views.filter((view) => view.QueuePosition > 0);
+			const queue = views.filter(isQueued);
 			const finished = views.filter(isFinished);
-			const stopped = views.filter((view) => view.LastError && !isFinished(view));
+			const stopped = views.filter(isStopped);
 			const others = views.filter((view) => !queue.includes(view) && !finished.includes(view) && !stopped.includes(view));
 			return el("div", { class: "container sam-bot" },
 				this.botHead(botName, views),
-				views.length ? null : el("p", { class: "sam-muted" }, "No schedules yet. Open a game and use its Schedule tab."),
+				views.length ? null : el("p", { class: "sam-muted" }, NO_SCHEDULES),
 				...[...stopped, ...others].map((view) => this.runRow(view, queue.length)),
 				queue.length ? this.upNext(views, queue) : null,
 				finished.length ? el("details", { class: "sam-fold", "data-bot": botName, open: finishedOpen },
@@ -2378,7 +2351,7 @@
 			select.value = botMode(botName);
 			select.addEventListener("change", async () => {
 				try {
-					const json = await api(`/${encodeURIComponent(botName)}/ScheduleMode`, { method: "POST", body: { Mode: select.value } });
+					const json = await api(`${botPath(botName)}/ScheduleMode`, { method: "POST", body: { Mode: select.value } });
 					if (bot) bot.ScheduleMode = select.value;
 					toast(json.Message);
 				} catch (error) {
@@ -2394,13 +2367,7 @@
 		// Buttons for one schedule of the page; confirmText: the press starts one, so ask first, as starting one does
 		async overviewAction(view, kind, confirmText = null) {
 			if (confirmText && !confirm(confirmText)) return;
-			let alongside;
-			if (kind === "resume") {
-				alongside = await chooseStart(view.AppID, view.BotName);
-				if (alongside === null) return;
-			}
-			await this.send(kind, `/${encodeURIComponent(view.BotName)}/Games/${view.AppID}/Schedule`, alongside);
-			await this.loadOverview();
+			if (await this.send(kind, view.AppID, view.BotName)) await this.loadOverview();
 		},
 
 		actionButton(view, kind, label, iconName, cls = "") {
@@ -2428,7 +2395,7 @@
 			write();
 			if (clockRuns(view)) this.live.push(write);
 			const finish = clockRuns(view)
-				? `finishes ${dayAndTime(inSeconds(view.TotalRemainingSeconds)).replace(" at ", " at about ")}`
+				? `finishes ${finishTime(view)}`
 				: `about ${fmtWait(view.TotalRemainingSeconds)} to go`;
 			const inLane = isRunning(view) && !view.Alongside;
 			return el("div", { class: view.LastError ? "sam-run stopped" : "sam-run" },
@@ -2448,7 +2415,7 @@
 		// The bot's queue, with when each is likely to start: a time while the queue's running schedule ticks, else after which game
 		upNext(views, queue) {
 			const lane = views.find((view) => isRunning(view) && !view.Alongside);
-			let before = lane || views.find((view) => !view.Active && !isFinished(view) && !(view.QueuePosition > 0));
+			let before = lane || views.find(isPaused);
 			let start = lane && clockRuns(lane) ? lane.TotalRemainingSeconds : null;
 			const rows = queue.map((view, index) => {
 				const at = start === null ? null : inSeconds(start);
@@ -2539,8 +2506,7 @@
 		seconds() {
 			let total = 0;
 			for (const [id, unit] of this.fields) {
-				const field = $(id);
-				const value = field.value === "" && !field.validity.badInput ? 0 : Number(field.value || NaN);
+				const value = fieldNumber($(id));
 				if (!Number.isInteger(value) || value < 0) return null;
 				total += value * unit;
 			}
@@ -2548,7 +2514,7 @@
 		},
 
 		changed() {
-			for (const [id] of this.fields) $(id).style.width = `${Math.max(1, $(id).value.length)}ch`;
+			for (const [id] of this.fields) fitField($(id));
 			const view = this.preview ? schedule.preview : schedule.view;
 			const seconds = this.seconds();
 			const first = view.Items[0].Id === this.item.Id;

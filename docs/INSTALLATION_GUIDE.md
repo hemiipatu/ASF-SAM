@@ -124,7 +124,7 @@ The output must end with `OK: every referenced type and member exists.`
 ASF's log at start shows:
 
 ```
-SamPlugin 6.1.0.22 loaded. Commands: samhelp, samlist, samunlock, samlock, samschedule. Web page: /SAM
+SamPlugin 6.1.0.23 loaded. Commands: samhelp, samlist, samunlock, samlock, samschedule. Web page: /SAM
 SamPlugin: schedules are stored in ...\plugins\ASFSamPlugin\schedules
 SamPlugin: added a SAM link to ASF-ui's menu (...\plugins\ASFSamPlugin\asf-ui\index.html).
 ```
@@ -275,7 +275,7 @@ Achievements and stats already changed on Steam stay as they are.
 
 - **IPC password:** The page and its API are behind ASF's IPC password. The page reuses the password ASF-ui saved in the
   same browser and asks only if there is none or it is rejected.
-- **Command access:** All commands need **Master** access, the same as ASF's own account-changing commands.
+- **Command access:** All commands but `samhelp` need **Master** access, the same as ASF's own account-changing commands.
 - **Protected data:** Achievements and stats that only game servers may set are never changed.
 - **Account risk:** Changing achievements and stats can break game progress and may break leaderboard or game rules.
   Use it only on accounts you own.
