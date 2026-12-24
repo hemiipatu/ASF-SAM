@@ -699,6 +699,10 @@ internal static class ScheduleManager {
 					continue;
 				}
 
+				if (schedule.WantsToPlay && GamePlayer.Holds(bot, schedule.AppID)) {
+					continue;
+				}
+
 				schedule.ElapsedTicks += delta;
 
 				if (schedule.RemainingTicks == 0) {

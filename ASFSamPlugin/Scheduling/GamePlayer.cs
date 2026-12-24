@@ -27,7 +27,8 @@ internal static class GamePlayer {
 	internal const string StateFarmingNext = "farming-next"; // it has cards, but ASF is farming another game first
 	internal const string StatePlaying = "playing";
 	internal const string StateChecking = "checking"; // waiting for ASF to say whether it has cards, or to settle after a reconnect
-	internal const string StateInUse = "in-use"; // the account is playing elsewhere
+	internal const string StateInUse = "in-use"; // the account is playing elsewhere, so the schedule's clock is stopped
+	internal const string StateResuming = "resuming"; // the account is free again, but it's too early to play: still stopped
 	internal const string StatePaused = "paused-in-asf"; // the user paused farming in ASF
 
 	// Steam's limit for games played at once
@@ -48,7 +49,7 @@ internal static class GamePlayer {
 	// After an unexpected error
 	private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
 
-	// Just logged on: Steam hasn't said yet whether the account is in use
+	// Just logged on: Steam may not have said yet whether the account is in use, so it doesn't count as having been in use
 	private static readonly TimeSpan LogOnDelay = TimeSpan.FromSeconds(20);
 
 	private static readonly ConcurrentDictionary<string, Player> Players = new(StringComparer.OrdinalIgnoreCase);
@@ -58,6 +59,14 @@ internal static class GamePlayer {
 
 	/// <summary>What the game of a running schedule is doing, and its cards left; null when nothing is known (yet).</summary>
 	internal static (string State, int Cards)? StateOf(string botName, uint appID) => Players.TryGetValue(botName, out Player? player) && player.States.TryGetValue(appID, out (string State, int Cards) state) ? state : null;
+
+	/// <summary>
+	///     The clock of a schedule that plays its game stops while the account is used elsewhere, until the game is played
+	///     again: nothing unlocks while the user plays something else.
+	/// </summary>
+	internal static bool Holds(Bot bot, uint appID) => !bot.IsPlayingPossible || OnHold(bot.BotName, appID);
+
+	internal static bool OnHold(string botName, uint appID) => StateOf(botName, appID)?.State is StateInUse or StateResuming;
 
 	/// <summary>Called every second. Each bot has one step running at most, so a slow answer from ASF never piles up.</summary>
 	internal static void Tick() {
@@ -119,6 +128,7 @@ internal static class GamePlayer {
 
 		if (wanted.Count == 0) {
 			player.States = Player.NoStates;
+			player.Held = false;
 
 			if (player.PausedFarming) {
 				player.PausedFarming = false;
@@ -135,6 +145,7 @@ internal static class GamePlayer {
 			player.OnlineSince = 0;
 			player.Forget();
 			player.States = Player.NoStates;
+			player.Held = false;
 
 			return;
 		}
@@ -151,7 +162,8 @@ internal static class GamePlayer {
 			bool loggingOn = Environment.TickCount64 - player.OnlineSince < LogOnDelay.TotalMilliseconds;
 			player.WasInUse |= !loggingOn;
 			player.Forget();
-			player.Show(wanted, loggingOn ? StateChecking : StateInUse);
+			player.Show(wanted, StateInUse); // at once: starting a game elsewhere logs the bot off, so this is often just after a reconnect
+			player.Held = !loggingOn;
 
 			return;
 		}
@@ -241,6 +253,7 @@ internal static class GamePlayer {
 
 				player.MissingSince = 0;
 				player.States = states;
+				player.Held = false;
 
 				return false;
 			}
@@ -313,6 +326,7 @@ internal static class GamePlayer {
 		internal volatile bool FarmingKnown;
 		internal bool PausedFarming; // card farming is paused by our Play, not by the user
 		internal bool WasInUse;
+		internal bool Held; // was in use, and nothing is played or farmed again yet
 		internal bool Settling; // online, but it's too early to play
 		internal long OnlineSince;
 		internal long SendAt; // send the games (again) at this time; 0: not settled yet, MaxValue: only when they change
@@ -338,6 +352,12 @@ internal static class GamePlayer {
 		}
 
 		internal void Show(List<uint> wanted, string state) {
+			if (Held && (state == StateChecking)) {
+				state = StateResuming;
+			} else {
+				Held = state == StateInUse;
+			}
+
 			Dictionary<uint, (string State, int Cards)> states = new();
 
 			foreach (uint appID in wanted) {
