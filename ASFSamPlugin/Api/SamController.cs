@@ -21,6 +21,8 @@ namespace ASFSamPlugin.Api;
 public sealed class SamController : ArchiController {
 	private const string CdnBase = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/";
 
+	private const string RanNow = "Running now. The schedule it replaced is first in the queue.";
+
 	/// <summary>Plugin version and scheduling status, shown in the page footer.</summary>
 	[HttpGet("Info")]
 	[ProducesResponseType<GenericResponse<SamInfo>>((int) HttpStatusCode.OK)]
@@ -262,7 +264,7 @@ public sealed class SamController : ArchiController {
 		}
 
 		if (ScheduleManager.IsBusy(botName, appID)) {
-			return BadRequest(new GenericResponse(false, "The current schedule is unlocking an achievement right now, try again in a moment."));
+			return BadRequest(new GenericResponse(false, ScheduleManager.UnlockingNow));
 		}
 
 		(AchievementSchedule? schedule, string? failure) = await BuildSchedule(botName, appID, request).ConfigureAwait(false);
@@ -285,7 +287,7 @@ public sealed class SamController : ArchiController {
 	public ActionResult<GenericResponse> SchedulePausePost(string botName, uint appID) {
 		string? failure = ScheduleManager.SetActive(botName, appID, false);
 
-		return Ok(new GenericResponse(failure == null, failure ?? "Paused."));
+		return Outcome(failure, "Paused.");
 	}
 
 	/// <summary>Sets one achievement's wait in a schedule that isn't running, or puts one or all of them back to automatic.</summary>
@@ -296,11 +298,8 @@ public sealed class SamController : ArchiController {
 		ArgumentNullException.ThrowIfNull(request);
 
 		string? failure = ScheduleManager.SetWait(botName, appID, request.Id, request.Seconds);
-		AchievementSchedule? schedule = ScheduleManager.Get(botName, appID);
 
-		return (failure != null) || (schedule == null)
-			? BadRequest(new GenericResponse(false, failure ?? "There's no schedule for this game."))
-			: Ok(new GenericResponse<SamScheduleView>(SamScheduleView.From(schedule, true)));
+		return ScheduleAnswer(botName, appID, failure);
 	}
 
 	/// <summary>Sets whether the game is played, its cards first, while the schedule runs.</summary>
@@ -311,11 +310,8 @@ public sealed class SamController : ArchiController {
 		ArgumentNullException.ThrowIfNull(request);
 
 		string? failure = ScheduleManager.SetPlay(botName, appID, request.Play);
-		AchievementSchedule? schedule = ScheduleManager.Get(botName, appID);
 
-		return (failure != null) || (schedule == null)
-			? BadRequest(new GenericResponse(false, failure ?? "There's no schedule for this game."))
-			: Ok(new GenericResponse<SamScheduleView>(SamScheduleView.From(schedule, true)));
+		return ScheduleAnswer(botName, appID, failure);
 	}
 
 	/// <summary>Runs the schedule, or queues it when the bot is already running another.</summary>
@@ -324,7 +320,7 @@ public sealed class SamController : ArchiController {
 	public ActionResult<GenericResponse> ScheduleResumePost(string botName, uint appID, [FromQuery] bool? alongside = null) {
 		string? failure = ScheduleManager.SetActive(botName, appID, true, alongside);
 
-		return Ok(new GenericResponse(failure == null, failure ?? StartedMessage(botName, appID)));
+		return Outcome(failure, StartedMessage(botName, appID));
 	}
 
 	/// <summary>Runs the schedule now; the bot's running schedule goes back to the front of its queue.</summary>
@@ -333,7 +329,7 @@ public sealed class SamController : ArchiController {
 	public ActionResult<GenericResponse> ScheduleRunNowPost(string botName, uint appID) {
 		string? failure = ScheduleManager.RunNow(botName, appID);
 
-		return Ok(new GenericResponse(failure == null, failure ?? "Running now. The schedule it replaced is first in the queue."));
+		return Outcome(failure, RanNow);
 	}
 
 	/// <summary>Starts a queued or paused schedule now, alongside whatever the bot is running; the rest of the queue keeps its order.</summary>
@@ -342,7 +338,7 @@ public sealed class SamController : ArchiController {
 	public ActionResult<GenericResponse> ScheduleRunAlongsidePost(string botName, uint appID) {
 		string? failure = ScheduleManager.StartAlongside(botName, appID);
 
-		return Ok(new GenericResponse(failure == null, failure ?? "Running alongside the queue."));
+		return Outcome(failure, "Running alongside the queue.");
 	}
 
 	/// <summary>Moves a queued schedule one place earlier in its bot's queue; from first place it runs now, and the bot's running schedule goes back to the front of its queue.</summary>
@@ -351,7 +347,7 @@ public sealed class SamController : ArchiController {
 	public ActionResult<GenericResponse> ScheduleMoveUpPost(string botName, uint appID) {
 		string? failure = ScheduleManager.Move(botName, appID, true, out bool ranNow);
 
-		return Ok(new GenericResponse(failure == null, failure ?? (ranNow ? "Running now. The schedule it replaced is first in the queue." : "Moved up.")));
+		return Outcome(failure, ranNow ? RanNow : "Moved up.");
 	}
 
 	/// <summary>Moves a queued schedule one place later in its bot's queue; on the bot's running schedule, the first queued one runs in its place and this one goes back to the front of the queue.</summary>
@@ -360,7 +356,7 @@ public sealed class SamController : ArchiController {
 	public ActionResult<GenericResponse> ScheduleMoveDownPost(string botName, uint appID) {
 		string? failure = ScheduleManager.Move(botName, appID, false, out bool ranNow);
 
-		return Ok(new GenericResponse(failure == null, failure ?? (ranNow ? "Moved down. The first queued schedule is running now, and this one is first in the queue." : "Moved down.")));
+		return Outcome(failure, ranNow ? "Moved down. The first queued schedule is running now, and this one is first in the queue." : "Moved down.");
 	}
 
 	/// <summary>Sets how the bot runs its schedules: queue (one at a time), parallel (several at once; starts its queue) or ask.</summary>
@@ -387,6 +383,18 @@ public sealed class SamController : ArchiController {
 		}));
 	}
 
+	// The outcome of a schedule's button: failure says why nothing changed, or is null
+	private ActionResult<GenericResponse> Outcome(string? failure, string success) => Ok(new GenericResponse(failure == null, failure ?? success));
+
+	// The changed schedule, or why it wasn't changed
+	private ActionResult<GenericResponse> ScheduleAnswer(string botName, uint appID, string? failure) {
+		AchievementSchedule? schedule = ScheduleManager.Get(botName, appID);
+
+		return (failure != null) || (schedule == null)
+			? BadRequest(new GenericResponse(false, failure ?? ScheduleManager.NoSchedule))
+			: Ok(new GenericResponse<SamScheduleView>(SamScheduleView.From(schedule, true)));
+	}
+
 	private static string StartedMessage(string botName, uint appID) {
 		AchievementSchedule? schedule = ScheduleManager.Get(botName, appID);
 		int place = schedule != null ? ScheduleManager.QueuePlace(schedule) : 0;
@@ -399,7 +407,7 @@ public sealed class SamController : ArchiController {
 	public ActionResult<GenericResponse> ScheduleDelete(string botName, uint appID) {
 		bool deleted = ScheduleManager.Delete(botName, appID);
 
-		return Ok(new GenericResponse(deleted, deleted ? "Schedule deleted. Unlocked achievements stay unlocked." : "There's no schedule for this game."));
+		return Ok(new GenericResponse(deleted, deleted ? "Schedule deleted. Unlocked achievements stay unlocked." : ScheduleManager.NoSchedule));
 	}
 
 	private async Task<(AchievementSchedule? Schedule, string? Error)> BuildSchedule(string botName, uint appID, SamScheduleRequest request) {
@@ -498,7 +506,7 @@ public sealed class SamController : ArchiController {
 		}
 
 		if (!SamPlugin.TryGetHandler(bot, out UserStatsHandler? handler)) {
-			return (null, BadRequest(new GenericResponse(false, "Stats handler is not registered for this bot (restart ASF after installing the plugin).")));
+			return (null, BadRequest(new GenericResponse(false, SamPlugin.NoHandler)));
 		}
 
 		return (handler, null);

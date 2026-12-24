@@ -48,8 +48,7 @@ def shot(page, name, **options):
 
 def sam_frame(page):
     page.wait_for_selector("#sam-embed iframe")
-    frame = page.frame_locator("#sam-embed iframe")
-    return frame
+    return page.frame_locator("#sam-embed iframe")
 
 
 def settle(page, ms=600):
@@ -82,6 +81,20 @@ def open_game(page, frame, name):
     frame.locator("#games > *", has_text=name).first.click()
     frame.locator("#achievements > *").first.wait_for()
     settle(page, 800)
+
+
+def open_schedules(page, frame):
+    frame.locator("#open-schedules").click()
+    frame.locator("#schedules > *").first.wait_for()
+    settle(page, 800)
+
+
+def open_commands(page):
+    page.goto(f"{BASE}/commands")
+    terminal = page.locator(".terminal__input:not(.terminal__input--autocomplete)")
+    terminal.wait_for()
+    settle(page, 800)
+    return terminal
 
 
 def tick_locked(frame, count):
@@ -130,16 +143,11 @@ def docs(browser):
     shot(page, "schedule-preview")
 
     # The Schedules page
-    frame.locator("#open-schedules").click()
-    frame.locator("#schedules > *").first.wait_for()
-    settle(page, 800)
+    open_schedules(page, frame)
     shot(page, "schedules")
 
     # ASF-ui's Commands page completing a SAM command
-    page.goto(f"{BASE}/commands")
-    terminal = page.locator(".terminal__input:not(.terminal__input--autocomplete)")
-    terminal.wait_for()
-    settle(page, 800)
+    terminal = open_commands(page)
     terminal.type("help samunlock")
     terminal.press("Enter")
     page.wait_for_timeout(300)
@@ -166,9 +174,7 @@ def gallery(browser):
     context.close()
     context = new_context(browser, theme="orange", dark=True)
     page, frame = open_sam(context)
-    frame.locator("#open-schedules").click()
-    frame.locator("#schedules > *").first.wait_for()
-    settle(page, 800)
+    open_schedules(page, frame)
     shot(page, "gallery/theme-orange-dark")
     context.close()
 
@@ -275,10 +281,7 @@ def gallery(browser):
     page.request.post(f"{BASE}/Api/SAM/Alpha/ScheduleMode", data={"Mode": "queue"})
 
     # Commands answered in ASF-ui's Commands page
-    page.goto(f"{BASE}/commands")
-    terminal = page.locator(".terminal__input:not(.terminal__input--autocomplete)")
-    terminal.wait_for()
-    settle(page, 800)
+    terminal = open_commands(page)
     for command in ("samschedule", "samlist Alpha 4100010"):
         terminal.type(command)
         terminal.press("Enter")
@@ -292,9 +295,7 @@ def gallery(browser):
     shot(page, "gallery/phone-games")
     open_game(page, frame, "Clockwork Orchard")
     shot(page, "gallery/phone-game")
-    frame.locator("#open-schedules").click()
-    frame.locator("#schedules > *").first.wait_for()
-    settle(page, 800)
+    open_schedules(page, frame)
     shot(page, "gallery/phone-schedules")
     context.close()
 
