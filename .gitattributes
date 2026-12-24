@@ -1,6 +1,8 @@
-# Normalise line endings in the repo; keep scripts runnable on Linux/WSL and project files friendly on Windows
-* text=auto
+# LF everywhere, as in .editorconfig, except batch files: cmd.exe misreads some with LF
+* text=auto eol=lf
 *.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
 *.py text eol=lf
 *.cs text
 *.csproj text
