@@ -50,7 +50,7 @@ offline `#898989`.
   `window.samEmbed` (`hidden()`, `shown()`, `openBot(name)`): `asf-ui-menu.js` calls it to pause and resume the
   schedule polling and to switch bot in place from a bot card. The frame is only removed (and reloaded next time)
   if ASF-ui's `.app .content` disappears, or reloaded if `openBot` can't switch (the bot isn't connected).
-- Nothing polls in a hidden browser tab. The page stops the schedule countdown and its 15 s poll on `visibilitychange`, as
+- Nothing polls in a hidden browser tab. The page stops the schedule countdown and its 5 s poll on `visibilitychange`, as
   `hidden()` does, and reloads the schedule once the tab shows again (unless ASF-ui is hiding SAM). `asf-ui-menu.js` runs
   on every ASF-ui page, so its URL check (250 ms) and layout check (1 s) skip while the tab is hidden and run once on
   return. When the countdown reaches 0 the page asks for the unlock's result once, 2.5 s later, not once per second.
@@ -78,7 +78,7 @@ offline `#898989`.
   schedules that play their game. It isn't saved: after a restart Steam says again whether the account is in use.
 - The Schedule tab and page: `headline(view)` is the one line that counts down, `timelineRows` draws every timeline. Clock
   times show only while the clock runs; otherwise the waits do. `settingsChanged` works out a loaded player's waits as
-  `AutomaticWaitTicks` does, so change both together. The Schedules page refreshes every 15 s, but not while one of its
+  `AutomaticWaitTicks` does, so change both together. The Schedules page refreshes every 5 s, but not while one of its
   menus or lists is in use.
 - Unlock times: `ScheduledAchievement.UnlockedUtc`, null in files from before it.
 - Waits edited in the preview live on the page (`schedule.preview`) until saving or loading the player again sends them as

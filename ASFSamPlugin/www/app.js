@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "6.1.0.21";
+	const PAGE_VERSION = "6.1.0.22";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -1839,9 +1839,9 @@
 			this.stop();
 			this.view = view;
 			this.render();
-			// Live countdown, re-synced with the server every 15 s
+			// Live countdown, re-synced with the server every 5 s
 			this.timer = setInterval(() => this.tick(), 1000);
-			this.poll = setInterval(() => this.refresh(), 15000);
+			this.poll = setInterval(() => this.refresh(), 5000);
 		},
 
 		async refresh() {
@@ -2295,7 +2295,7 @@
 				for (const write of this.live) write();
 				if (due) this.refreshSoon(() => this.loadOverview(true));
 			}, 1000);
-			this.poll = setInterval(() => this.loadOverview(true), 15000);
+			this.poll = setInterval(() => this.loadOverview(true), 5000);
 		},
 
 		renderOverview(only) {
