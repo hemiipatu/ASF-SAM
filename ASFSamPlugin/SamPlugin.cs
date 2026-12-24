@@ -24,9 +24,14 @@ namespace ASFSamPlugin;
 ///     samlist [bots] &lt;appID&gt;
 ///     samunlock [bots] &lt;appID&gt; &lt;apiName[,apiName...]|all&gt;
 ///     samlock [bots] &lt;appID&gt; &lt;apiName[,apiName...]|all&gt;
+///     samschedule [bots]
+///     samhelp
 /// </summary>
 [Export(typeof(IPlugin))]
 internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand, IBotSteamClient, IGitHubPluginUpdates, IWebInterface {
+	/// <summary>The answer when a bot has no <see cref="UserStatsHandler" />.</summary>
+	internal const string NoHandler = "Stats handler is not registered for this bot (restart ASF after installing the plugin).";
+
 	private static readonly ConcurrentDictionary<Bot, UserStatsHandler> Handlers = new();
 
 	[JsonInclude]
@@ -43,14 +48,14 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 	public Version Version => typeof(SamPlugin).Assembly.GetName().Version ?? throw new InvalidOperationException(nameof(Version));
 
 	public Task OnLoaded(CancellationToken cancellationToken = default) {
-		string? pluginDirectory = Path.GetDirectoryName(typeof(SamPlugin).Assembly.Location);
+		string? pluginDirectory = PluginFiles.PluginDirectory;
 
-		if (!string.IsNullOrEmpty(pluginDirectory)) {
+		if (pluginDirectory != null) {
 			try {
 				Scheduling.ScheduleManager.Start(pluginDirectory);
 			} catch (Exception e) {
 				// e.g. the plugin folder isn't writable; everything except scheduling keeps working
-				ASF.ArchiLogger.LogGenericWarning($"{Name}: scheduling disabled, couldn't use {Path.Join(pluginDirectory, "schedules")}: {e.Message}");
+				ASF.ArchiLogger.LogGenericWarning($"{Name}: scheduling disabled, couldn't use {Path.Join(pluginDirectory, PluginFiles.SchedulesFolder)}: {e.Message}");
 			}
 		}
 
@@ -110,7 +115,6 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 	}
 
 	private async Task<string?> HandleCommand(Bot bot, EBotUserAccess access, string[] args, ulong steamID) {
-
 		if (args.Length == 0) {
 			return null;
 		}
@@ -138,7 +142,7 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 			StringBuilder status = new();
 
 			foreach (Scheduling.AchievementSchedule schedule in Scheduling.ScheduleManager.List()) {
-				if ((filterBots != null) && !ContainsBot(filterBots, schedule.BotName)) {
+				if ((filterBots != null) && !filterBots.Any(candidate => string.Equals(candidate.BotName, schedule.BotName, StringComparison.OrdinalIgnoreCase))) {
 					continue;
 				}
 
@@ -155,10 +159,9 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 
 				status.Append(": ").Append(schedule.Position.ToString(CultureInfo.InvariantCulture)).Append('/').Append(schedule.Items.Count.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(state);
 
-				if (schedule.IsQueued) {
-					status.Append(", next ").Append(schedule.Items[schedule.Position].Name).Append(" when its turn comes");
-				} else if (!schedule.IsComplete) {
-					status.Append(", next ").Append(schedule.Items[schedule.Position].Name).Append(" in ").Append(TimeSpan.FromTicks(schedule.RemainingTicks).ToString(@"d\.hh\:mm\:ss", CultureInfo.InvariantCulture));
+				if (!schedule.IsComplete) {
+					status.Append(", next ").Append(schedule.Items[schedule.Position].Name);
+					status.Append(schedule.IsQueued ? " when its turn comes" : " in " + TimeSpan.FromTicks(schedule.RemainingTicks).ToString(@"d\.hh\:mm\:ss", CultureInfo.InvariantCulture));
 				}
 			}
 
@@ -172,25 +175,18 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 		bool isList = command == "SAMLIST";
 
 		// Without a bots argument, the command targets the bot that received it (ASF convention)
-		int argsWithoutBots = isList ? 2 : 3;
-		string? botNames;
-		string[] rest;
+		int appIDIndex = args.Length - (isList ? 1 : 2);
 
-		if (args.Length == argsWithoutBots) {
-			botNames = null;
-			rest = Tail(args, 1);
-		} else if (args.Length == argsWithoutBots + 1) {
-			botNames = args[1];
-			rest = Tail(args, 2);
-		} else {
+		if (appIDIndex is not (1 or 2)) {
 			return bot.Commands.FormatBotResponse(isList ? "Usage: samlist [bots] <appID>" : $"Usage: {args[0].ToLowerInvariant()} [bots] <appID> <apiName[,apiName...]|all>");
 		}
 
-		if (!uint.TryParse(rest[0], NumberStyles.None, CultureInfo.InvariantCulture, out uint appID) || (appID == 0)) {
-			return bot.Commands.FormatBotResponse($"Invalid appID: {rest[0]}");
+		if (!uint.TryParse(args[appIDIndex], NumberStyles.None, CultureInfo.InvariantCulture, out uint appID) || (appID == 0)) {
+			return bot.Commands.FormatBotResponse($"Invalid appID: {args[appIDIndex]}");
 		}
 
-		string? selection = isList ? null : rest[1];
+		string? botNames = appIDIndex == 2 ? args[1] : null;
+		string? selection = isList ? null : args[appIDIndex + 1];
 
 		if (botNames == null) {
 			return await Execute(bot, access, appID, command, selection).ConfigureAwait(false);
@@ -207,24 +203,6 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 		List<string> responses = [.. results.Where(static result => !string.IsNullOrEmpty(result)).Select(static result => result!)];
 
 		return responses.Count > 0 ? string.Join(Environment.NewLine, responses) : null;
-	}
-
-	private static bool ContainsBot(HashSet<Bot> bots, string botName) {
-		foreach (Bot candidate in bots) {
-			if (string.Equals(candidate.BotName, botName, StringComparison.OrdinalIgnoreCase)) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	// Avoids args[n..] (System.Range), which ASF's trimmed win-x64 build removes
-	private static string[] Tail(string[] source, int skip) {
-		string[] result = new string[source.Length - skip];
-		Array.Copy(source, skip, result, 0, result.Length);
-
-		return result;
 	}
 
 	private static async Task<string?> Execute(Bot bot, EBotUserAccess access, uint appID, string command, string? selection) {
@@ -252,8 +230,8 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 			return bot.Commands.FormatBotResponse("Bot is not connected.");
 		}
 
-		if (!Handlers.TryGetValue(bot, out UserStatsHandler? handler)) {
-			return bot.Commands.FormatBotResponse("Stats handler is not registered for this bot (restart ASF after installing the plugin).");
+		if (!TryGetHandler(bot, out UserStatsHandler? handler)) {
+			return bot.Commands.FormatBotResponse(NoHandler);
 		}
 
 		switch (command) {

@@ -2,7 +2,6 @@ using System;
 using System.Composition;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,6 +18,7 @@ namespace ASFSamPlugin;
 /// </summary>
 [Export(typeof(IPlugin))]
 internal sealed class AsfUiMenu : IWebInterface {
+	private const string FolderName = "asf-ui";
 	private const string Marker = "<!-- ASFSamPlugin menu -->";
 
 	private static string? GeneratedDirectory;
@@ -33,12 +33,12 @@ internal sealed class AsfUiMenu : IWebInterface {
 	public Version Version => typeof(AsfUiMenu).Assembly.GetName().Version ?? throw new InvalidOperationException(nameof(Version));
 
 	/// <summary>Absolute path of the generated folder; a missing folder simply means no override.</summary>
-	public string PhysicalPath => GeneratedDirectory ?? Path.Join(PluginDirectory, "asf-ui");
+	public string PhysicalPath => GeneratedDirectory ?? Path.Join(PluginDirectory, FolderName);
 
 	[JsonInclude]
 	public string WebPath => "/";
 
-	private static string PluginDirectory => Path.GetDirectoryName(typeof(AsfUiMenu).Assembly.Location) ?? "";
+	private static string PluginDirectory => PluginFiles.PluginDirectory ?? "";
 
 	public Task OnLoaded(CancellationToken cancellationToken = default) {
 		try {
@@ -69,24 +69,12 @@ internal sealed class AsfUiMenu : IWebInterface {
 		string tag = $"{Marker}<script src=\"/SAM/asf-ui-menu.js?v={version}\" defer></script>";
 		int body = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
 		string patched = body >= 0 ? html.Substring(0, body) + tag + html.Substring(body) : html + tag;
-		byte[] bytes = Encoding.UTF8.GetBytes(patched);
 
-		string[] candidates = [
-			Path.Join(PluginDirectory, "asf-ui"),
-			Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ASFSamPlugin", "asf-ui")
-		];
-
-		foreach (string directory in candidates) {
+		foreach (string directory in PluginFiles.FolderCandidates(PluginDirectory, FolderName)) {
 			try {
 				Directory.CreateDirectory(directory);
 				string target = Path.Join(directory, "index.html");
-				string temp = target + ".tmp";
-
-				using (FileStream stream = new(temp, FileMode.Create, FileAccess.Write, FileShare.None)) {
-					stream.Write(bytes, 0, bytes.Length);
-				}
-
-				File.Move(temp, target, true);
+				PluginFiles.Write(target, patched);
 				GeneratedDirectory = directory;
 				ASF.ArchiLogger.LogGenericInfo($"SamPlugin: added a SAM link to ASF-ui's menu ({target}).");
 

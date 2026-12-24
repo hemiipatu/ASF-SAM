@@ -127,8 +127,7 @@ internal static class GamePlayer {
 		player.Queued.RemoveWhere(appID => !wanted.Contains(appID));
 
 		if (wanted.Count == 0) {
-			player.States = Player.NoStates;
-			player.Held = false;
+			player.Clear();
 
 			if (player.PausedFarming) {
 				player.PausedFarming = false;
@@ -144,8 +143,7 @@ internal static class GamePlayer {
 		if (!bot.IsConnectedAndLoggedOn) {
 			player.OnlineSince = 0;
 			player.Forget();
-			player.States = Player.NoStates;
-			player.Held = false;
+			player.Clear();
 
 			return;
 		}
@@ -179,10 +177,7 @@ internal static class GamePlayer {
 
 		if (player.PausedFarming && !farmer.Paused) {
 			// Resumed by the user, or the bot was restarted: farm the cards that may have come up, then play again
-			player.PausedFarming = false;
-			player.Sent = null;
-			player.MissingSince = 0;
-			player.CheckAgain();
+			player.FarmFirst();
 		}
 
 		if (!player.PausedFarming && farmer.Paused) {
@@ -191,8 +186,10 @@ internal static class GamePlayer {
 			return;
 		}
 
-		if (wanted.Any(appID => !player.Queued.Contains(appID))) {
-			await Queue(bot, player, wanted).ConfigureAwait(false);
+		List<uint> toQueue = wanted.Where(appID => !player.Queued.Contains(appID)).ToList();
+
+		if (toQueue.Count > 0) {
+			await Queue(bot, player, toQueue).ConfigureAwait(false);
 			player.Show(wanted, StateChecking);
 
 			return;
@@ -206,8 +203,8 @@ internal static class GamePlayer {
 	}
 
 	// Puts the games in the bot's farming queue, so ASF farms their cards before anything else
-	private static async Task Queue(Bot bot, Player player, List<uint> wanted) {
-		foreach (uint appID in wanted.Where(appID => !player.Queued.Contains(appID)).ToList()) {
+	private static async Task Queue(Bot bot, Player player, List<uint> toQueue) {
+		foreach (uint appID in toQueue) {
 			// ASF answers a second fqadd differently only if the first one added the game. The answers are translated, so
 			// they're compared with each other. A game the user queued themselves is never taken out again.
 			string? first = await Command(bot, "fqadd", appID).ConfigureAwait(false);
@@ -224,9 +221,7 @@ internal static class GamePlayer {
 
 		if (player.PausedFarming) {
 			// Playing other schedules' games: let ASF look for the new one's cards first
-			player.PausedFarming = false;
-			player.Sent = null;
-			player.CheckAgain();
+			player.FarmFirst();
 			bot.Actions.Resume();
 		} else if (bot.CardsFarmer.NowFarming || bot.BotConfig.FarmingPreferences.HasFlag(EFarmingPreferences.FarmPriorityQueueOnly)) {
 			player.CheckAgain(); // fqadd made ASF start over
@@ -287,7 +282,9 @@ internal static class GamePlayer {
 			return;
 		}
 
-		if (due || (player.Sent == null) || !player.Sent.SequenceEqual(wanted)) {
+		bool changed = (player.Sent == null) || !player.Sent.SequenceEqual(wanted);
+
+		if (due || changed) {
 			// Set first: Play pauses farming before it sends anything, and that pause is ours to lift
 			player.PausedFarming = true;
 			(bool success, string message) = await bot.Actions.Play(wanted).ConfigureAwait(false);
@@ -299,7 +296,7 @@ internal static class GamePlayer {
 				return;
 			}
 
-			if ((player.Sent == null) || !player.Sent.SequenceEqual(wanted)) {
+			if (changed) {
 				bot.ArchiLogger.LogGenericInfo($"SamPlugin: playing {string.Join(", ", wanted.Select(Text))} while scheduled achievements unlock");
 			}
 
@@ -340,6 +337,20 @@ internal static class GamePlayer {
 		internal void CheckAgain() {
 			FarmingKnown = false;
 			CheckUntil = After(CheckTimeout);
+		}
+
+		// Card farming goes on, or is about to: whatever we played makes way until ASF has looked for cards
+		internal void FarmFirst() {
+			PausedFarming = false;
+			Sent = null;
+			MissingSince = 0;
+			CheckAgain();
+		}
+
+		// Nothing to show: no games to play, or the bot is offline
+		internal void Clear() {
+			States = NoStates;
+			Held = false;
 		}
 
 		// Offline or in use: whatever was sent is gone, and ASF will look for cards again

@@ -28,8 +28,7 @@ offline `#898989`.
 
 - Layout: `.main-container`, `.container` (3px `--color-theme` top border, `--color-background-light`, 1em
   padding, 3px radius, `0 1px 1px rgba(0,0,0,.1)` shadow), `.title`, `.subtitle`.
-- Buttons: `.button`, `.button--confirm`, `.button--cancel`, `.button--link`, `.button--small`,
-  `.button--active`, `.button-group`. ASF-ui has no tab component: SAM's game tabs (`.sam-tabs`, `.tab`) are
+- Buttons: `.button`, `.button--confirm`, `.button--cancel`, `.button--link`, `.button-group`. ASF-ui has no tab component: SAM's game tabs (`.sam-tabs`, `.tab`) are
   text buttons along the bottom of the game's box, the open one underlined in `--color-theme`.
 - Forms: `.form-item`, `.form-item__label`, `.form-item__input`, `.form-item__description`,
   `.form-item__error`, `.form-item__confirmation`, `.form-item__buttons`.
@@ -37,7 +36,7 @@ offline `#898989`.
   exactly like ASF-ui's `index.html`.
 - Breakpoints: `max-width: 530px` and `400px`, as in ASF-ui.
 - Icons: Font Awesome 6 Free solid paths taken from the bundle (`chevron-left`, `clock`, `rotate-right`,
-  `rotate-left`, `circle-check`, `gamepad`, `lock`, `key`, `play`, `pause`, `plus`, `trash`, ...).
+  `rotate-left`, `circle-check`, `gamepad`, `lock`, `key`, `play`, `pause`, `plus`, ...).
 
 ## Theme and integration hooks SAM relies on
 
