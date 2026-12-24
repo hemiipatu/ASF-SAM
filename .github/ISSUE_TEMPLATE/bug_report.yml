@@ -2,6 +2,8 @@ name: "🐛 Report a Bug"
 description: Report something in ASF-SAM that crashes, shows an error, or doesn't work as expected.
 title: "[Bug]: "
 labels: ["bug", "triage"]
+type: Bug
+assignees: ["hemiipatu"]
 body:
   - type: markdown
     attributes:
