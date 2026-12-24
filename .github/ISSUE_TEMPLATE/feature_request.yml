@@ -2,6 +2,8 @@ name: "➕ Feature Request / Build Issue"
 description: Suggest an improvement to ASF-SAM or report a problem with the build or GitHub Actions.
 title: "[Request]: "
 labels: ["enhancement"]
+type: Feature
+assignees: ["hemiipatu"]
 body:
   - type: dropdown
     id: request_type
