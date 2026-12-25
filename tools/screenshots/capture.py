@@ -2,7 +2,9 @@
 """Takes the documentation screenshots from the demo server (demo_server.py) with Playwright: the ones the README and
 installation guide use, then the gallery (docs/GALLERY.md) in <output folder>/gallery.
 
-Usage: capture.py <base URL> <output folder>
+With "dark", it takes the same pictures in dark mode instead, for pages that match the reader's theme.
+
+Usage: capture.py <base URL> <output folder> [dark]
 """
 
 import json
@@ -14,6 +16,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1].rstrip("/")
 OUT = sys.argv[2]
+DARK = "dark" in sys.argv[3:]
 VIEWPORT = {"width": 1280, "height": 800}
 
 # Steam's CDN addresses the pages use, served from the demo server instead
@@ -56,7 +59,22 @@ def settle(page, ms=600):
     page.wait_for_timeout(ms)
 
 
-def new_context(browser, theme="blue", dark=False, viewport=None, scale=1, mobile=False):
+def scroll_to(locator, above):
+    """Scroll to an element, leaving this much of the page above it. Flush against ASF-ui's header, a box looks cut off."""
+    locator.evaluate("""(element, above) => {
+        element.style.scrollMarginTop = `${above}px`;
+        element.scrollIntoView({ block: 'start', behavior: 'instant' });
+        element.style.scrollMarginTop = '';
+    }""", above)
+
+
+def fit(page, frame):
+    """Make the window tall enough for the whole page, so nothing is scrolled out of the picture."""
+    height = frame.locator("body").evaluate("body => body.scrollHeight")
+    page.set_viewport_size({"width": VIEWPORT["width"], "height": max(VIEWPORT["height"], height + 90)})
+
+
+def new_context(browser, theme="blue", dark=DARK, viewport=None, scale=1, mobile=False):
     """A fresh browser profile with ASF-ui's theme and dark mode set, as ASF-ui's UI Config saves them."""
     context = browser.new_context(
         viewport=viewport or VIEWPORT, device_scale_factor=scale, is_mobile=mobile, has_touch=mobile,
@@ -138,7 +156,8 @@ def docs(browser):
     # A game's Schedule tab with a player loaded, scrolled to the player and its list
     frame.locator("#back").click()
     load_player(page, frame, "Lanternfield")
-    frame.locator("#sched-preview-box").evaluate("box => box.scrollIntoView({ block: 'start' })")
+    scroll_to(frame.locator("#sched-preview-box"), 14)
+    page.mouse.move(1, VIEWPORT["height"] - 1)
     settle(page, 800)
     shot(page, "schedule-preview")
 
@@ -158,13 +177,14 @@ def docs(browser):
 
 
 def gallery(browser):
-    # Dark mode: the page follows ASF-ui's
-    context = new_context(browser, dark=True)
-    page, frame = open_sam(context)
-    shot(page, "gallery/dark-games")
-    open_game(page, frame, "Clockwork Orchard")
-    shot(page, "gallery/dark-game")
-    context.close()
+    if not DARK:
+        # Dark mode: the page follows ASF-ui's
+        context = new_context(browser, dark=True)
+        page, frame = open_sam(context)
+        shot(page, "gallery/dark-games")
+        open_game(page, frame, "Clockwork Orchard")
+        shot(page, "gallery/dark-game")
+        context.close()
 
     # ASF-ui's theme colours
     context = new_context(browser, theme="purple")
@@ -172,11 +192,12 @@ def gallery(browser):
     open_game(page, frame, "Frostline Couriers")
     shot(page, "gallery/theme-purple")
     context.close()
-    context = new_context(browser, theme="orange", dark=True)
-    page, frame = open_sam(context)
-    open_schedules(page, frame)
-    shot(page, "gallery/theme-orange-dark")
-    context.close()
+    if not DARK:
+        context = new_context(browser, theme="orange", dark=True)
+        page, frame = open_sam(context)
+        open_schedules(page, frame)
+        shot(page, "gallery/theme-orange-dark")
+        context.close()
 
     context = new_context(browser)
     page, frame = open_sam(context)
@@ -209,7 +230,8 @@ def gallery(browser):
     frame.locator("#back").click()
     open_game(page, frame, "Frostline Couriers")
     frame.locator("#group-by-set").click()
-    frame.locator("#achievements .sam-set").nth(1).evaluate("heading => heading.scrollIntoView({ block: 'start' })")
+    scroll_to(frame.locator("#achievements .sam-set").nth(1), 70)
+    page.mouse.move(1, VIEWPORT["height"] - 1)
     settle(page, 800)
     shot(page, "gallery/dlc-groups")
     frame.locator("#group-by-set").click()
@@ -224,9 +246,12 @@ def gallery(browser):
     shot(page, "gallery/commit-check")
     frame.locator("#commit-ok").click()
     frame.locator("#toast").wait_for(state="visible")
+    frame.get_by_text("No changes", exact=True).wait_for()
     page.wait_for_timeout(300)
     shot(page, "gallery/commit")
     frame.locator("#toast").wait_for(state="hidden", timeout=15000)
+    frame.locator("#back").click()
+    open_game(page, frame, "Clockwork Orchard")
     settle(page, 600)
 
     # Stats, unlocked for editing, with one value changed
@@ -249,8 +274,10 @@ def gallery(browser):
     # A running schedule on its game's Schedule tab
     frame.locator("button[data-tab=schedule]").click()
     frame.locator("#sched-items > *").first.wait_for()
+    fit(page, frame)
     settle(page, 800)
     shot(page, "gallery/running-schedule")
+    page.set_viewport_size(VIEWPORT)
 
     # Paused, with one wait edited and its panel open
     frame.locator("#sched-pause").click()
@@ -261,10 +288,13 @@ def gallery(browser):
     frame.locator("#wait-hours").fill("0")
     frame.locator("#wait-save").click()
     frame.locator("#sched-items .wait.edited").wait_for()
+    frame.locator("#toast").wait_for(state="hidden", timeout=15000)
+    fit(page, frame)
     row.locator(".sam-wait").click()
     page.mouse.move(1, VIEWPORT["height"] - 1)
     settle(page, 600)
     shot(page, "gallery/edit-wait")
+    page.set_viewport_size(VIEWPORT)
     frame.locator("#wait-dialog").press("Escape")
     frame.locator("#sched-resume").click()
 

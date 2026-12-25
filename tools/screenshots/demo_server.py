@@ -128,6 +128,20 @@ def game_progress(bot_name, unlocked, total):
     return min(total, (unlocked * 2 + shift) % (total + 1))
 
 
+# Achievements just committed, by bot and game: shown the next time the game is read, then forgotten, so the
+# pictures taken afterwards start from the same demo data
+COMMITTED = {}
+
+
+def with_commit(items, bot_name, app_id):
+    changes = COMMITTED.pop((bot_name, app_id), {})
+    for item in items:
+        if item["ApiName"] in changes:
+            item["Unlocked"] = changes[item["ApiName"]]
+            item["UnlockTime"] = NOW if item["Unlocked"] else None
+    return items
+
+
 def achievements(app_id, bot_name):
     entry = next((g for g in GAMES if g[0] == app_id), None)
     total = entry[3] if entry else 16
@@ -480,8 +494,9 @@ class Handler(SimpleHTTPRequestHandler):
         rest = parts[3:]
         if not rest:
             if method == "POST":
+                COMMITTED[(bot_name, app_id)] = self.body_json().get("Achievements") or {}
                 return self.send_result(None, message="Changes saved.")
-            return self.send_result({"AppID": app_id, "Achievements": achievements(app_id, bot_name), "Sets": sets_view(app_id), "Stats": stats(app_id) if app_id in GAME_NAMES else []})
+            return self.send_result({"AppID": app_id, "Achievements": with_commit(achievements(app_id, bot_name), bot_name, app_id), "Sets": sets_view(app_id), "Stats": stats(app_id) if app_id in GAME_NAMES else []})
         if rest == ["Schedule"]:
             if method == "GET":
                 entry = next((s for s in SCHEDULES if s[0].lower() == bot_name.lower() and s[1] == app_id), None)

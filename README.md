@@ -408,6 +408,8 @@ tools/package.sh
 
 ### Screenshots
 
+`docs/images/dark/` holds the same pictures in dark mode, for the website. `THEMES=dark` or `THEMES=light` in front of the command below takes only one set.
+
 The screenshots in `docs/images/` come from demo data, not a real account: ASF-ui from ASF's release, the SAM page
 from `ASFSamPlugin/www/`, and made-up bots, games (one with DLC achievement sets), achievements and schedules served by
 `tools/screenshots/demo_server.py`. Nothing talks to Steam. The script takes both the ones in this file and the
@@ -454,6 +456,7 @@ the `asf-v6` branch, which runs the same script against ASF 6.3.11.7.
 | `docs/INSTALLATION_GUIDE.md` | Installation, verification, updating and uninstallation | All |
 | `docs/design.md` | ASF-ui classes and tokens the page relies on | All |
 | `docs/GALLERY.md` | Screenshots of every part of the plugin, for showing it off | All |
+| `docs/site/` | Text for the project's [website](https://hemiipatu.github.io/) | All |
 | `docs/images/` | Screenshots used in this file, the installation guide and the gallery | All |
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | Form for reporting bugs | All |
