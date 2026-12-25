@@ -3,6 +3,7 @@
 # ASFSamPlugin/www, made-up bots, games, achievements and schedules (demo_server.py). Nothing talks to Steam.
 # Needs Python 3 with Playwright and its Chromium: pip install playwright && python3 -m playwright install chromium
 # Usage: tools/screenshots/take.sh [asfVersion]   (default: the ASF submodule's version)
+# THEMES=dark (or light) takes only that pass.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -24,14 +25,21 @@ archive.extractall(sys.argv[2], [name for name in archive.namelist() if name.sta
 " "$WORK/asf.zip" "$WORK"
 fi
 
-"$PYTHON" "$HERE/demo_server.py" "$WORK/www" "$ROOT/ASFSamPlugin/www" "$PORT" "$VERSION" &
-SERVER=$!
-trap 'kill "$SERVER" 2>/dev/null || true' EXIT
+# Two passes: docs/images, then the same pictures in dark mode in docs/images/dark. Each starts from fresh demo data.
+SERVER=
+trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true' EXIT
+for THEME in ${THEMES:-light dark}; do
+	"$PYTHON" "$HERE/demo_server.py" "$WORK/www" "$ROOT/ASFSamPlugin/www" "$PORT" "$VERSION" &
+	SERVER=$!
+	for _ in $(seq 50); do
+		curl -sf -o /dev/null "http://127.0.0.1:$PORT/api/asf" && break
+		sleep 0.2
+	done
 
-for _ in $(seq 50); do
-	curl -sf -o /dev/null "http://127.0.0.1:$PORT/api/asf" && break
-	sleep 0.2
+	if [ "$THEME" = dark ]; then TARGET="$OUT/dark"; else TARGET="$OUT"; fi
+	mkdir -p "$TARGET"
+	"$PYTHON" "$HERE/capture.py" "http://127.0.0.1:$PORT" "$TARGET" "$THEME"
+	kill "$SERVER"
+	wait "$SERVER" 2>/dev/null || true
+	SERVER=
 done
-
-mkdir -p "$OUT"
-"$PYTHON" "$HERE/capture.py" "http://127.0.0.1:$PORT" "$OUT"
