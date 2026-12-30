@@ -922,6 +922,7 @@
 			state.game.stats = json.Result.Stats || [];
 			state.game.sets = json.Result.Sets || [];
 			clearChanges();
+			achRows.rows.clear(); // each row's box compares with the state it was made from, and shows its unlock time
 			renderGame();
 			noteProgress(state.game.appID, state.game.achievements);
 		} catch (error) {
