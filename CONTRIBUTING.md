@@ -40,7 +40,13 @@ a Conventional Commit too. Keep a bug fix in its own `fix:` pull request, so the
 
 ## Before committing
 
-Run `tools/package.sh`: it does a clean Release build, the trim check against ASF's win-x64 release, and
+Run the tests. They use a stand-in for Steam, so no account is touched:
+
+```bash
+dotnet test ASFSamPlugin.Tests
+```
+
+Then run `tools/package.sh`: it does a clean Release build, the trim check against ASF's win-x64 release, and
 produces `dist/`. Bump `<Version>` in `Directory.Build.props` together with `PAGE_VERSION` in `www/app.js` and
 the `?v=` asset versions in `www/index.html` (the build fails if they disagree).
 

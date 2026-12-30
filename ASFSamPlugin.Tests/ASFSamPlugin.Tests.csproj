@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<OutputType>Library</OutputType>
+		<AssemblyName>ASFSamPlugin.Tests</AssemblyName>
+		<RootNamespace>ASFSamPlugin.Tests</RootNamespace>
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="MSTest" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- ASF itself is needed here at run time; the plugin only compiles against it -->
+		<ProjectReference Include="..\ArchiSteamFarm\ArchiSteamFarm\ArchiSteamFarm.csproj" />
+		<ProjectReference Include="..\ASFSamPlugin\ASFSamPlugin.csproj" />
+	</ItemGroup>
+</Project>

@@ -17,7 +17,7 @@ It uses the Steam connection each bot already has, so you don't need the Steam a
 
 ### Check before you commit
 
-Tick what you want to change. SAM lists every change and asks before it sends anything to Steam.
+Tick what you want to change. SAM lists every change and asks before it sends anything to Steam. For five minutes afterwards, **Revert** puts most changes back.
 
 ### Unlock at a real player's pace
 
