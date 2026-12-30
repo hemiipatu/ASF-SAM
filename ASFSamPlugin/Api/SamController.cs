@@ -178,6 +178,8 @@ public sealed class SamController : ArchiController {
 			);
 		}
 
+		details.Revert = SamRevert.From(handler.GetRevertOffer(stats));
+
 		return Ok(new GenericResponse<SamGameDetails>(details));
 	}
 
@@ -194,7 +196,25 @@ public sealed class SamController : ArchiController {
 			return error!;
 		}
 
-		WriteResult result = await handler.Apply(appID, request.Achievements, request.Stats, CancellationToken.None).ConfigureAwait(false);
+		WriteResult result = await handler.Apply(appID, request.Achievements, request.Stats, true, CancellationToken.None).ConfigureAwait(false);
+
+		return Ok(new GenericResponse(result.Success, result.Message));
+	}
+
+	/// <summary>Puts back what the game's latest commit changed, for five minutes after it.</summary>
+	[HttpPost("{botName:required}/Games/{appID:required}/Revert")]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.OK)]
+	[ProducesResponseType<GenericResponse>((int) HttpStatusCode.BadRequest)]
+	public async Task<ActionResult<GenericResponse>> RevertPost(string botName, uint appID, [FromBody] SamRevertRequest request) {
+		ArgumentNullException.ThrowIfNull(request);
+
+		(UserStatsHandler? handler, ActionResult<GenericResponse>? error) = FindHandler(botName, appID);
+
+		if (handler == null) {
+			return error!;
+		}
+
+		WriteResult result = await handler.Revert(appID, request.Id, CancellationToken.None).ConfigureAwait(false);
 
 		return Ok(new GenericResponse(result.Success, result.Message));
 	}
@@ -480,7 +500,7 @@ public sealed class SamController : ArchiController {
 		ASF.ArchiLogger.LogGenericDebug($"SamPlugin: timing {what}: {timings.ToLogLine()}");
 	}
 
-	private static double? Finite(double value) => double.IsNaN(value) || double.IsInfinity(value) ? null : value;
+	internal static double? Finite(double value) => double.IsNaN(value) || double.IsInfinity(value) ? null : value;
 
 	private (Bot? Bot, ActionResult<GenericResponse>? Error) FindBot(string botName) {
 		if (string.IsNullOrEmpty(botName) || (Bot.BotsReadOnly == null) || !Bot.BotsReadOnly.TryGetValue(botName, out Bot? bot)) {
@@ -555,6 +575,10 @@ public sealed class SamGameDetails {
 
 	[JsonInclude]
 	public uint AppID { get; init; }
+
+	/// <summary>The latest commit, while it can be reverted; otherwise null.</summary>
+	[JsonInclude]
+	public SamRevert? Revert { get; internal set; }
 
 	/// <summary>Steam's achievement sets in display order, base game first; empty when the game has none.</summary>
 	[JsonInclude]
@@ -657,6 +681,70 @@ public sealed class SamChangesRequest {
 	/// <summary>stat name -> new value.</summary>
 	[JsonInclude]
 	public Dictionary<string, double>? Stats { get; init; }
+}
+
+public sealed class SamRevertRequest {
+	/// <summary>The commit to revert (see SamRevert.Id).</summary>
+	[JsonInclude]
+	public string Id { get; init; } = "";
+}
+
+public sealed class SamRevert {
+	[JsonInclude]
+	public List<SamRevertChange> Changes { get; init; } = new();
+
+	[JsonInclude]
+	public string Id { get; init; } = "";
+
+	[JsonInclude]
+	public double SecondsLeft { get; init; }
+
+	internal static SamRevert? From(RevertOffer? offer) {
+		if (offer == null) {
+			return null;
+		}
+
+		SamRevert revert = new() { Id = offer.Commit.Id, SecondsLeft = Math.Max(0, offer.TimeLeft.TotalSeconds) };
+
+		foreach (RevertStep step in offer.Steps) {
+			revert.Changes.Add(
+				new SamRevertChange {
+					Name = step.Change.Name,
+					IsAchievement = step.Change.IsAchievement,
+					From = SamController.Finite(step.From),
+					To = SamController.Finite(step.To),
+					State = step.State switch {
+						RevertState.Reverts => "reverts",
+						RevertState.OnlyGoesUp => "only-goes-up",
+						RevertState.Refused => "refused",
+						_ => "changed"
+					}
+				}
+			);
+		}
+
+		return revert;
+	}
+}
+
+public sealed class SamRevertChange {
+	/// <summary>The committed value; for an achievement, 1 is unlocked and 0 locked.</summary>
+	[JsonInclude]
+	public double? From { get; init; }
+
+	[JsonInclude]
+	public bool IsAchievement { get; init; }
+
+	[JsonInclude]
+	public string Name { get; init; } = "";
+
+	/// <summary>reverts, or why it stays as it is: changed (since the commit), only-goes-up or refused (by Steam).</summary>
+	[JsonInclude]
+	public string State { get; init; } = "";
+
+	/// <summary>The value before the commit, which reverting puts back.</summary>
+	[JsonInclude]
+	public double? To { get; init; }
 }
 
 public sealed class SamResetRequest {

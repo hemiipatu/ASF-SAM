@@ -128,6 +128,40 @@ def game_progress(bot_name, unlocked, total):
     return min(total, (unlocked * 2 + shift) % (total + 1))
 
 
+# Achievements just committed, by bot and game: shown the next time the game is read, then forgotten, so the
+# pictures taken afterwards start from the same demo data
+COMMITTED = {}
+# The commit the next read offers to revert, by bot and game: the changes, forgotten with it
+REVERTS = {}
+
+
+def revert_view(bot_name, app_id, changes):
+    """The plugin's offer to revert a commit: what goes back, and what Steam wouldn't take back."""
+    found = []
+    for item in achievements(app_id, bot_name):
+        if item["ApiName"] in (changes.get("Achievements") or {}):
+            unlocked = changes["Achievements"][item["ApiName"]]
+            state = "reverts" if unlocked or item["CanUnlock"] else "refused"
+            found.append({"Name": item["Name"], "IsAchievement": True, "From": int(unlocked), "To": int(not unlocked), "State": state})
+    for stat in stats(app_id):
+        if stat["Name"] in (changes.get("Stats") or {}):
+            value = changes["Stats"][stat["Name"]]
+            state = "only-goes-up" if stat["IncrementOnly"] else "reverts"
+            found.append({"Name": stat["DisplayName"], "IsAchievement": False, "From": value, "To": stat["Value"], "State": state})
+    if not any(change["State"] == "reverts" for change in found):
+        return None
+    return {"Id": "demo", "SecondsLeft": 298, "Changes": found}
+
+
+def with_commit(items, bot_name, app_id):
+    changes = COMMITTED.pop((bot_name, app_id), {})
+    for item in items:
+        if item["ApiName"] in changes:
+            item["Unlocked"] = changes[item["ApiName"]]
+            item["UnlockTime"] = NOW if item["Unlocked"] else None
+    return items
+
+
 def achievements(app_id, bot_name):
     entry = next((g for g in GAMES if g[0] == app_id), None)
     total = entry[3] if entry else 16
@@ -480,8 +514,14 @@ class Handler(SimpleHTTPRequestHandler):
         rest = parts[3:]
         if not rest:
             if method == "POST":
+                body = self.body_json()
+                COMMITTED[(bot_name, app_id)] = body.get("Achievements") or {}
+                REVERTS[(bot_name, app_id)] = revert_view(bot_name, app_id, body)
                 return self.send_result(None, message="Changes saved.")
-            return self.send_result({"AppID": app_id, "Achievements": achievements(app_id, bot_name), "Sets": sets_view(app_id), "Stats": stats(app_id) if app_id in GAME_NAMES else []})
+            return self.send_result({"AppID": app_id, "Achievements": with_commit(achievements(app_id, bot_name), bot_name, app_id), "Sets": sets_view(app_id), "Stats": stats(app_id) if app_id in GAME_NAMES else [],
+                                     "Revert": REVERTS.pop((bot_name, app_id), None)})
+        if rest == ["Revert"]:
+            return self.send_result(None, message="Reverted.")
         if rest == ["Schedule"]:
             if method == "GET":
                 entry = next((s for s in SCHEDULES if s[0].lower() == bot_name.lower() and s[1] == app_id), None)
