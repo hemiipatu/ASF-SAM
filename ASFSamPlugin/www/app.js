@@ -931,6 +931,7 @@
 			state.game.sets = json.Result.Sets || [];
 			state.game.revert = json.Result.Revert || null;
 			clearChanges();
+			achRows.rows.clear(); // each row's box compares with the state it was made from, and shows its unlock time
 			renderGame();
 			noteProgress(state.game.appID, state.game.achievements);
 		} catch (error) {
