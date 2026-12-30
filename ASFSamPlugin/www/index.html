@@ -6,11 +6,11 @@
 	<title>ASF | SAM</title>
 	<!-- Same web font as ASF-ui -->
 	<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600" rel="stylesheet">
-	<link rel="stylesheet" href="style.css?v=7.1.0.23">
+	<link rel="stylesheet" href="style.css?v=7.1.0.24">
 	<!-- Before <body>: applies ASF-ui's theme and dark mode before the first paint -->
-	<script src="theme.js?v=7.1.0.23"></script>
-	<script src="icons.js?v=7.1.0.23"></script>
-	<script src="tooltip.js?v=7.1.0.23"></script>
+	<script src="theme.js?v=7.1.0.24"></script>
+	<script src="icons.js?v=7.1.0.24"></script>
+	<script src="tooltip.js?v=7.1.0.24"></script>
 </head>
 <body>
 	<main class="main-container">
@@ -220,6 +220,7 @@
 	<footer id="actions" class="actions" hidden>
 		<button id="reset" type="button" class="button button--cancel"><span class="icon" data-icon="rotate-left"></span>Reset&hellip;</button>
 		<span id="pending" class="sam-muted"></span>
+		<button id="revert" type="button" class="button sam-revert" hidden>Revert <span id="revert-left"></span></button>
 		<button id="discard" type="button" class="button">Discard</button>
 		<button id="commit" type="button" class="button button--confirm">Commit changes</button>
 	</footer>
@@ -284,6 +285,18 @@
 		</form>
 	</dialog>
 
+	<dialog id="revert-dialog" class="sam-wide" aria-labelledby="revert-title">
+		<form method="dialog">
+			<h3 id="revert-title" class="subtitle"></h3>
+			<div id="revert-list" class="sam-dialog-list"></div>
+			<p id="revert-note" class="form-item__description"></p>
+			<div class="form-item__buttons sam-dialog-buttons">
+				<button value="cancel" type="submit" class="button">Cancel</button>
+				<button id="revert-ok" value="ok" type="submit" class="button button--confirm"></button>
+			</div>
+		</form>
+	</dialog>
+
 	<dialog id="keys-dialog" class="sam-wide" aria-labelledby="keys-title">
 		<form method="dialog">
 			<h3 id="keys-title" class="subtitle">Keyboard shortcuts</h3>
@@ -316,6 +329,6 @@
 
 	<div id="toast" class="sam-toast" role="status" aria-live="polite" hidden></div>
 
-	<script src="app.js?v=7.1.0.23"></script>
+	<script src="app.js?v=7.1.0.24"></script>
 </body>
 </html>

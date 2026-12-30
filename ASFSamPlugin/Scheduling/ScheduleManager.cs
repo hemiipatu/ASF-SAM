@@ -718,7 +718,7 @@ internal static class ScheduleManager {
 			Dictionary<string, bool> change = new(StringComparer.OrdinalIgnoreCase) { [entry.Id] = true };
 
 			// Apply re-reads the current state first: an achievement that is already unlocked is just skipped
-			WriteResult result = await handler.Apply(schedule.AppID, change, null, CancellationToken.None).ConfigureAwait(false);
+			WriteResult result = await handler.Apply(schedule.AppID, change, null, cancellationToken: CancellationToken.None).ConfigureAwait(false);
 
 			lock (Sync) {
 				if (!IsCurrent(schedule)) {

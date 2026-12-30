@@ -430,6 +430,7 @@ input[type="number"] { text-align: center; padding-left: calc(8px + 1em); }
 	box-shadow: 0 -1px 1px rgba(0, 0, 0, .1);
 }
 .actions #pending { flex: 1; text-align: right; }
+.sam-revert { gap: .35em; font-variant-numeric: tabular-nums; }
 
 dialog {
 	border: 0;
@@ -693,6 +694,8 @@ body.embedded .main-container { padding-top: 1em; }
 	/* Each button as wide as its label, so "Commit changes" stays on one line beside Reset and Discard */
 	.actions .button { flex: 1 1 auto; white-space: nowrap; padding-left: .5em; padding-right: .5em; }
 	body:has(> #actions:not([hidden])) { padding-bottom: 6.5em; }
+	/* With Revert in it, Commit goes on a line of its own */
+	body:has(> #actions:not([hidden]) > #revert:not([hidden])) { padding-bottom: 9.5em; }
 	/* Tabs and the Show filter share the width instead of running past the edge */
 	.sam-tabs { gap: 0; padding: 0; }
 	.sam-tabs .tab { flex: 1 1 auto; min-width: 0; justify-content: center; padding-left: .5em; padding-right: .5em; }

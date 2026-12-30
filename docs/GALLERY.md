@@ -88,7 +88,13 @@ Filter by locked or unlocked, or type part of a name, API name or description.
 
 ![Commit changes lists each change, a locked or unlocked achievement or a stat's old and new value, before anything is sent](images/gallery/commit-check.png)
 
-![After Commit changes, a toast confirms Changes saved](images/gallery/commit.png)
+![After Commit changes, a toast confirms Changes saved, and the bottom bar offers Revert with the time left](images/gallery/commit.png)
+
+### Changed your mind?
+
+For 5 minutes after a commit, **Revert** puts it back. It lists what goes back and what has to stay, and asks first.
+
+![Revert lists the committed changes that go back, before anything is sent](images/gallery/revert.png)
 
 ### Grouped by DLC, like the Steam library
 
