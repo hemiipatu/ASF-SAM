@@ -157,9 +157,9 @@ Each bot queues its schedules so it plays one game at a time, like a person woul
 ### From chat, the console or ASF-ui
 
 `samlist`, `samunlock`, `samlock` and `samschedule` work wherever ASF takes commands. On ASF-ui's **Commands** page
-they complete with **Tab**, and `help <command>` describes each one.
+matching bots, games and achievements show as you type, **Tab** takes the first, and `help <command>` describes each one.
 
-![ASF-ui's Commands page: help samunlock describes the command, and typing samlist A suggests samlist Alpha with an AppID hint](images/commands-autocomplete.png)
+![ASF-ui's Commands page: a samunlock command being typed, with the game's locked achievements listed under it](images/commands-autocomplete.png)
 
 ![samschedule lists each bot's schedules and samlist lists a game's achievements with their unlock times](images/gallery/commands.png)
 
