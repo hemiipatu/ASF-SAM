@@ -135,6 +135,8 @@ offline `#898989`.
 - Groups in the side menu: `.navigation-category` with `.navigation-category__title`; the statistics are
   `.navigation-category--pull-bottom`, and the icon-only menu is `.app--small-navigation`. The block at the end of
   `asf-ui-menu.js` keeps one group open at a time. ASF-Freebies carries the same block, so change both together.
+- Commands page: `main.commands` holds the Vue component with `command` and `asfCommands`. `commands.js` watches
+  `command`, adds its list of matches at the end of `.terminal`, and takes **Tab** before ASF-ui does while it shows.
 - UI Config: `select#defaultView` in a `.form-item`, saved with `.button--confirm`. ASF-ui resets a default page it doesn't
   know to Bots, so a plugin page is kept in `asf-plugin-menu` (`localStorage`) and opened over ASF-ui's own default page.
 - Content area: `.app > .content` (grid with areas `main` and `footer`), pages render as `.content > main`.

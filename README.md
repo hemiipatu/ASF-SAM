@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 6.1.0.24 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 6.1.0.25 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -135,10 +135,11 @@ On a Mac, use **Cmd** instead of **Ctrl**.
 
 All commands but `samhelp` need **Master** access. Without `[bots]` the command acts on the bot that received it.
 
-On ASF-ui's **Commands** page they complete like ASF's own commands: **Tab** completes the command and then the bot
-name, the parameters show as a hint, and `help <command>` describes it.
+On ASF-ui's **Commands** page, matches show under the input as you type: commands, bots, games by AppID or name, and
+the achievements the command can still change. **Tab** takes the first, a click takes any and **Esc** hides them. The
+parameters show as a hint, and `help <command>` describes a command.
 
-![ASF-ui's Commands page: help samunlock describes the command, and typing samlist A suggests samlist Alpha with an AppID hint](docs/images/commands-autocomplete.png)
+![ASF-ui's Commands page: a samunlock command being typed, with the game's locked achievements listed under it](docs/images/commands-autocomplete.png)
 
 | Command | What it does |
 |---------|--------------|
@@ -241,7 +242,7 @@ After installing and the first start, the plugin folder in ASF looks like this:
 ├── LICENSE.txt             # zlib License
 ├── THIRD-PARTY-NOTICES.md  # credits for SAM, ASF-ui and Font Awesome
 ├── LICENSES\Apache-2.0.txt # license text for the ASF-ui parts
-├── www\                    # the SAM page (index.html, app.js, style.css, theme.js, icons.js, tooltip.js, asf-ui-menu.js)
+├── www\                    # the SAM page (index.html, app.js, style.css, theme.js, icons.js, tooltip.js, asf-ui-menu.js, commands.js)
 ├── schedules\              # one <bot>_<appID>.json per schedule (created on first start), and bots.settings
 └── asf-ui\index.html       # ASF-ui's page plus the SAM menu script (regenerated every start)
 ```
@@ -445,7 +446,7 @@ ASF 6.3.11.7's ASF-ui (the submodule's version); `master` runs the same script a
 | `ASFSamPlugin/AsfUiMenu.cs` | SAM entry in ASF-ui's menu | .NET 10 |
 | `ASFSamPlugin/PluginFiles.cs` | Where the plugin's files are, and writing them safely | .NET 10 |
 | `ASFSamPlugin/www/` | The SAM page and ASF-ui integration scripts | Browser |
-| `ASFSamPlugin.Tests/` | Tests for committing, reverting and resetting, with a stand-in for Steam | .NET 10 |
+| `ASFSamPlugin.Tests/` | Tests for committing, reverting and resetting, with a stand-in for Steam, and for the command matches | .NET 10 |
 | `ArchiSteamFarm/` | ASF source (submodule, tag 6.3.11.7) | .NET 10 |
 | `Directory.Build.props` | Version and shared build settings | All |
 | `Directory.Packages.props` | Package versions (from ASF) | All |
