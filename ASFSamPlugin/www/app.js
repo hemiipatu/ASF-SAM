@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "6.1.0.23";
+	const PAGE_VERSION = "6.1.0.24";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -31,7 +31,7 @@
 		gamesLoading: false, // no list yet: placeholders show
 		gamesRefreshing: false, // showing the saved list while a fresh one loads
 		gamesNote: "", // why the list shown may be out of date
-		game: null, // { appID, name, achievements, stats }
+		game: null, // { appID, name, achievements, stats, sets, revert }
 		achFilter: "all",
 		achChanges: new Map(), // apiName -> desired unlocked
 		statChanges: new Map(), // name -> desired value
@@ -824,7 +824,7 @@
 		prefetchRunning = true;
 		const key = prefetchKey(appID);
 		const entry = { at: Date.now(), data: null, promise: null };
-		entry.promise = api(gamePath(appID)).then((json) => {
+		entry.promise = readGame(gamePath(appID)).then((json) => {
 			entry.data = json;
 			return json;
 		});
@@ -881,7 +881,8 @@
 			else pushNav({ ...entry, parent: state.view });
 		}
 		clearChanges();
-		state.game = { appID, name: name || `App ${appID}`, achievements: [], stats: [], sets: [] };
+		state.game = { appID, name: name || `App ${appID}`, achievements: [], stats: [], sets: [], revert: null };
+		renderPending(); // not the last game's Revert while this one loads
 		schedule.view = null;
 		schedule.preview = null;
 		schedule.showDone = false;
@@ -909,6 +910,13 @@
 		await reloadGame(early ? early.promise : null);
 	}
 
+	// A game's details. The time left to revert its last commit is noted as it arrives, as a prefetch may be shown a minute later.
+	async function readGame(path) {
+		const json = await api(path);
+		if (json.Result.Revert) json.Result.Revert.endsAt = Date.now() + json.Result.Revert.SecondsLeft * 1000;
+		return json;
+	}
+
 	// pending: a prefetch of this game, used once when it opens (if it failed, Steam is asked again).
 	// Without one (refresh, after a commit or reset) the game always comes fresh from Steam.
 	async function reloadGame(pending = null) {
@@ -917,10 +925,11 @@
 		if (!pending) forgetPrefetch(state.game.appID);
 		busy(true);
 		try {
-			const json = await (pending ? pending.catch(() => api(path)) : api(path));
+			const json = await (pending ? pending.catch(() => readGame(path)) : readGame(path));
 			state.game.achievements = json.Result.Achievements || [];
 			state.game.stats = json.Result.Stats || [];
 			state.game.sets = json.Result.Sets || [];
+			state.game.revert = json.Result.Revert || null;
 			clearChanges();
 			achRows.rows.clear(); // each row's box compares with the state it was made from, and shows its unlock time
 			renderGame();
@@ -1180,22 +1189,87 @@
 
 	function renderPending() {
 		const count = pendingCount();
-		$("pending").textContent = count ? plural(count, "pending change") : "No changes";
+		const revert = revertable();
+		$("pending").textContent = count ? plural(count, "pending change") : revert ? `${plural(revert.Changes.length, "change")} committed` : "No changes";
 		$("commit").disabled = count === 0;
 		$("discard").disabled = count === 0;
+		showRevert(revert);
 	}
+
+	// ---------- reverting a commit ----------
+	// The plugin keeps the last commit for 5 minutes and says what can still go back; the page only counts down
+	let revertTimer = 0;
+
+	function revertable() {
+		const revert = state.game && state.game.revert;
+		return revert && revert.endsAt > Date.now() ? revert : null;
+	}
+
+	function showRevert(revert) {
+		clearTimeout(revertTimer);
+		$("revert").hidden = !revert;
+		if (!revert) return;
+		const left = revert.endsAt - Date.now();
+		const seconds = Math.ceil(left / 1000);
+		$("revert-left").textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+		// Just after the second changes; when the time is up, the whole bar goes back to "No changes"
+		revertTimer = setTimeout(() => { if (revertable()) showRevert(revertable()); else renderPending(); }, left % 1000 + 10);
+	}
+
+	const REVERT_STAYS = { "only-goes-up": "Only goes up", refused: "Steam won't take it back", changed: "Changed since" };
+
+	function revertRows(changes) {
+		const row = (change) => changeRow(change.Name, ...(change.State !== "reverts" ? [REVERT_STAYS[change.State] || change.State]
+			: change.IsAchievement ? [change.To ? "Unlock" : "Lock"] : [`${change.From} → `, el("b", {}, String(change.To))]));
+		const group = (title, list) => list.length ? [el("h4", {}, title), ...list.map(row)] : [];
+		return [
+			...group("Goes back", changes.filter((change) => change.State === "reverts")),
+			...group("Stays as it is", changes.filter((change) => change.State !== "reverts"))
+		];
+	}
+
+	// Revert: list what goes back and what can't, and send it only when confirmed
+	async function confirmRevert() {
+		const revert = revertable();
+		const dialog = $("revert-dialog");
+		if (!revert || $("revert").disabled || dialog.open) return;
+		const game = state.game;
+		const back = revert.Changes.filter((change) => change.State === "reverts");
+		const relocked = back.filter((change) => change.IsAchievement && change.To).length;
+		const pending = pendingCount();
+		$("revert-title").textContent = `Revert ${plural(back.length, "change")} to ${game.name}?`;
+		$("revert-list").replaceChildren(...revertRows(revert.Changes));
+		const notes = [];
+		if (relocked) notes.push(`${relocked === 1 ? "The achievement" : `The ${relocked} achievements`} you locked ${relocked === 1 ? "unlocks" : "unlock"} again with today's date, not the first unlock date.`);
+		if (pending) notes.push(`This also discards ${plural(pending, "pending change")}.`);
+		$("revert-note").textContent = notes.join(" ");
+		$("revert-note").hidden = !notes.length;
+		$("revert-ok").textContent = pending ? "Revert and discard" : `Revert ${plural(back.length, "change")}`;
+		const answer = ask(dialog);
+		$("revert-list").scrollTop = 0;
+		if (await answer === "ok" && state.game === game) await sendChanges(`${gamePath()}/Revert`, { Id: revert.Id }, "Reverted.");
+	}
+
+	const changeRow = (name, ...to) => el("div", { class: "row" }, el("span", { class: "sam-change__name" }, name), el("span", { class: "sam-change__to" }, ...to));
 
 	// Every pending change, shown or hidden by a filter: achievements in the game's order, then stats with old and new value
 	function changeRows() {
-		const row = (name, ...to) => el("div", { class: "row" }, el("span", { class: "sam-change__name" }, name), el("span", { class: "sam-change__to" }, ...to));
 		const achievements = state.game.achievements.filter((achievement) => state.achChanges.has(achievement.ApiName))
-			.map((achievement) => row(achievement.Name || achievement.ApiName, state.achChanges.get(achievement.ApiName) ? "Unlock" : "Lock"));
+			.map((achievement) => changeRow(achievement.Name || achievement.ApiName, state.achChanges.get(achievement.ApiName) ? "Unlock" : "Lock"));
 		const stats = state.game.stats.filter((stat) => state.statChanges.has(stat.Name))
-			.map((stat) => row(stat.DisplayName || stat.Name, `${stat.Value ?? "not set"} → `, el("b", {}, String(state.statChanges.get(stat.Name)))));
+			.map((stat) => changeRow(stat.DisplayName || stat.Name, `${stat.Value ?? "not set"} → `, el("b", {}, String(state.statChanges.get(stat.Name)))));
 		return [
 			...(achievements.length ? [el("h4", {}, "Achievements"), ...achievements] : []),
 			...(stats.length ? [el("h4", {}, "Stats"), ...stats] : [])
 		];
+	}
+
+	// Whether the pending changes can be put back afterwards: not a stat that only goes up
+	function commitNote() {
+		const oneWay = state.game.stats.filter((stat) => stat.IncrementOnly && state.statChanges.has(stat.Name)).length;
+		if (!oneWay) return "You can revert this for 5 minutes afterwards.";
+		return oneWay === pendingCount() ? "This can't be reverted: Steam doesn't let these stats go down."
+			: "You can revert this for 5 minutes afterwards, except stats that only go up.";
 	}
 
 	// Commit changes: list them first, and send them only when confirmed
@@ -1206,7 +1280,7 @@
 		const game = state.game;
 		$("commit-title").textContent = `Commit ${plural(count, "change")} to ${game.name}?`;
 		$("commit-list").replaceChildren(...changeRows());
-		$("commit-note").textContent = `${count === 1 ? "It shows" : "They show"} on ${state.bot}'s Steam profile straight away.`;
+		$("commit-note").textContent = `${count === 1 ? "It shows" : "They show"} on ${state.bot}'s Steam profile straight away. ${commitNote()}`;
 		$("commit-ok").textContent = `Commit ${plural(count, "change")}`;
 		const answer = ask(dialog);
 		$("commit-list").scrollTop = 0;
@@ -1217,16 +1291,19 @@
 	// Sends a write for the open game to Steam, then shows the game as Steam now has it
 	async function sendChanges(path, body, done) {
 		busy(true);
+		$("revert").disabled = true;
 		try {
 			const json = await api(path, { method: "POST", body });
 			toast(json.Message || done);
 			state.committed = true;
-			await sleep(SETTLE_MS);
 		} catch (error) {
+			// Part of it may still have been stored (the message says what was skipped), so Steam gets time to settle too
 			toast(error.message, true);
 		} finally {
+			await sleep(SETTLE_MS);
 			busy(false);
 			await reloadGame();
+			$("revert").disabled = false;
 			state.committed = false;
 		}
 	}
@@ -1526,6 +1603,7 @@
 	$("invert").addEventListener("click", () => bulk("invert"));
 	$("stats-ack").addEventListener("change", applyStatsLock);
 	$("commit").addEventListener("click", confirmCommit);
+	$("revert").addEventListener("click", confirmRevert);
 	$("reset").addEventListener("click", reset);
 	$("discard").addEventListener("click", () => {
 		clearChanges();

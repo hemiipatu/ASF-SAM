@@ -18,7 +18,30 @@ internal sealed record AchievementState(AchievementDefinition Definition, bool U
 /// <summary>Current value of one integer/float stat.</summary>
 internal sealed record StatState(StatDefinition Definition, double Value);
 
-internal sealed record GameStats(uint AppID, uint CrcStats, IReadOnlyDictionary<uint, uint> StatValues, IReadOnlyList<AchievementState> Achievements, IReadOnlyList<StatState> Stats, ParsedSchema Schema);
+internal sealed record GameStats(uint AppID, uint CrcStats, IReadOnlyDictionary<uint, uint> StatValues, IReadOnlyList<AchievementState> Achievements, IReadOnlyList<StatState> Stats, ParsedSchema Schema) {
+	internal Dictionary<string, AchievementState> AchievementsByName() {
+		Dictionary<string, AchievementState> byName = new(StringComparer.OrdinalIgnoreCase);
+
+		foreach (AchievementState achievement in Achievements) {
+			byName[achievement.Definition.ApiName] = achievement;
+		}
+
+		return byName;
+	}
+
+	internal Dictionary<string, StatState> StatsByName() {
+		Dictionary<string, StatState> byName = new(StringComparer.OrdinalIgnoreCase);
+
+		foreach (StatState stat in Stats) {
+			byName[stat.Definition.Name] = stat;
+		}
+
+		return byName;
+	}
+
+	/// <summary>A stat's raw value on Steam: its default when Steam sent none.</summary>
+	internal uint RawValue(StatDefinition definition) => StatValues.TryGetValue(definition.StatId, out uint raw) ? raw : definition.Encode(definition.DefaultValue);
+}
 
 /// <summary>How far the account is through one game's achievements, as Steam's library shows it.</summary>
 internal sealed record GameProgress(uint AppID, uint Unlocked, uint Total, float Percentage);
@@ -26,8 +49,8 @@ internal sealed record GameProgress(uint AppID, uint Unlocked, uint Total, float
 /// <summary>Outcome of a write. Message is human readable; Success is false when nothing (or not everything) was stored.</summary>
 internal sealed record WriteResult(bool Success, string Message);
 
-/// <summary>SteamKit2 handler that reads and writes user stats over the CM connection, the same messages the Steam client sends for a running game.</summary>
-internal sealed class UserStatsHandler : ClientMsgHandler {
+/// <summary>SteamKit2 handler that reads and writes user stats over the CM connection, the same messages the Steam client sends for a running game. Its two calls to Steam, GetStats and Store, are virtual so the tests can stand in for Steam.</summary>
+internal class UserStatsHandler : ClientMsgHandler {
 	private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
 	// Pending requests, keyed by our source job id
@@ -40,7 +63,12 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 	// Whether the bot owns an app (a DLC): null when unknown. Achievement sets tied to DLC it doesn't own can't be unlocked.
 	private readonly Func<uint, bool?> OwnsApp;
 
-	internal UserStatsHandler(Func<uint, bool?>? ownsApp = null) => OwnsApp = ownsApp ?? (static _ => null);
+	private readonly CommitHistory Commits;
+
+	internal UserStatsHandler(Func<uint, bool?>? ownsApp = null, Func<long>? clock = null) {
+		OwnsApp = ownsApp ?? (static _ => null);
+		Commits = new CommitHistory(clock);
+	}
 
 	/// <summary>Whether the bot owns an app (such as a DLC); null when unknown.</summary>
 	internal bool? Owns(uint appID) => OwnsApp(appID);
@@ -162,7 +190,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 	}
 
 	/// <summary>Reads stats and schema for appID. steamIDForUser = 0 reads the bot's own account; any other value reads that player (needs a public profile).</summary>
-	internal async Task<(GameStats? Stats, string? Error)> GetStats(uint appID, CancellationToken cancellationToken = default, ulong steamIDForUser = 0, SteamTimings? timings = null) {
+	internal virtual async Task<(GameStats? Stats, string? Error)> GetStats(uint appID, CancellationToken cancellationToken = default, ulong steamIDForUser = 0, SteamTimings? timings = null) {
 		ArgumentOutOfRangeException.ThrowIfZero(appID);
 
 		if ((Client == null) || !Client.IsConnected || (Client.SteamID == null)) {
@@ -260,7 +288,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 					changes[achievement.Definition.ApiName] = unlock;
 				}
 
-				WriteResult written = changes.Count > 0 ? await ApplyLocked(stats, changes, null, cancellationToken).ConfigureAwait(false) : new WriteResult(true, "No matching achievements.");
+				WriteResult written = changes.Count > 0 ? (await ApplyLocked(stats, changes, null, cancellationToken).ConfigureAwait(false)).Result : new WriteResult(true, "No matching achievements.");
 
 				return unavailable > 0 ? written with { Message = $"{written.Message} Left {unavailable.ToString(CultureInfo.InvariantCulture)} locked: DLC not owned, or archived." } : written;
 			}, cancellationToken
@@ -269,12 +297,95 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		return result.Message;
 	}
 
-	/// <summary>Applies achievement (apiName -> unlocked) and stat (name -> value) changes in one ClientStoreUserStats2 call.</summary>
-	internal Task<WriteResult> Apply(uint appID, IReadOnlyDictionary<string, bool>? achievementChanges, IReadOnlyDictionary<string, double>? statChanges, CancellationToken cancellationToken = default) {
+	/// <summary>Applies achievement (apiName -> unlocked) and stat (name -> value) changes in one ClientStoreUserStats2 call. canRevert: remember what was stored, so Revert can put it back for five minutes.</summary>
+	internal Task<WriteResult> Apply(uint appID, IReadOnlyDictionary<string, bool>? achievementChanges, IReadOnlyDictionary<string, double>? statChanges, bool canRevert = false, CancellationToken cancellationToken = default) {
 		ArgumentOutOfRangeException.ThrowIfZero(appID);
 
-		return ReadThenWrite(appID, stats => ApplyLocked(stats, achievementChanges, statChanges, cancellationToken), cancellationToken);
+		return ReadThenWrite(
+			appID, async stats => {
+				(WriteResult result, List<CommittedChange> stored) = await ApplyLocked(stats, achievementChanges, statChanges, cancellationToken).ConfigureAwait(false);
+
+				if (canRevert && (stored.Count > 0)) {
+					Commits.Remember(appID, stored);
+				}
+
+				return result;
+			}, cancellationToken
+		);
 	}
+
+	/// <summary>The game's latest commit and what reverting it would do now; null when nothing of it can be reverted, or its five minutes are over.</summary>
+	internal RevertOffer? GetRevertOffer(GameStats stats) {
+		ArgumentNullException.ThrowIfNull(stats);
+
+		Commit? commit = Commits.Find(stats.AppID);
+
+		if (commit == null) {
+			return null;
+		}
+
+		List<RevertStep> steps = CommitHistory.Plan(commit, stats);
+
+		return steps.Any(static step => step.State == RevertState.Reverts) ? new RevertOffer(commit, steps, Commits.TimeLeft(commit)) : null;
+	}
+
+	/// <summary>Puts back what a commit changed, in one store call. Anything that no longer has the committed value, or that Steam won't take back, is left alone.</summary>
+	internal async Task<WriteResult> Revert(uint appID, string? commitID, CancellationToken cancellationToken = default) {
+		ArgumentOutOfRangeException.ThrowIfZero(appID);
+
+		// The time counts from the press, not from when Steam has answered the read below
+		Commit? commit = Commits.Find(appID);
+
+		if (commit == null) {
+			return new WriteResult(false, "There's nothing to revert: a commit can be reverted for 5 minutes.");
+		}
+
+		if (commit.Id != commitID) {
+			return new WriteResult(false, NewerCommit);
+		}
+
+		return await ReadThenWrite(
+			appID, async stats => {
+				// Another commit, a reset or another Revert may have finished while this one waited its turn. Only the time
+				// may have run out since, so this compares with the latest commit whatever its age
+				if (!Commits.IsLatest(appID, commit)) {
+					return new WriteResult(false, NewerCommit);
+				}
+
+				Dictionary<string, bool> achievements = new(StringComparer.OrdinalIgnoreCase);
+				Dictionary<string, double> statistics = new(StringComparer.OrdinalIgnoreCase);
+				List<RevertStep> steps = CommitHistory.Plan(commit, stats);
+
+				foreach (RevertStep step in steps.Where(static step => step.State == RevertState.Reverts)) {
+					if (step.Change.IsAchievement) {
+						achievements[step.Change.Id] = step.Change.Before != 0;
+					} else {
+						statistics[step.Change.Id] = step.To;
+					}
+				}
+
+				int reverting = achievements.Count + statistics.Count;
+
+				if (reverting == 0) {
+					return new WriteResult(false, "Nothing was reverted: everything has changed since, or Steam won't take it back.");
+				}
+
+				(WriteResult result, List<CommittedChange> stored) = await ApplyLocked(stats, achievements, statistics, cancellationToken).ConfigureAwait(false);
+
+				// Steam refused: the commit is kept, so Revert can be tried again until its time runs out
+				if (stored.Count == 0) {
+					return result;
+				}
+
+				Commits.Forget(appID);
+				int left = steps.Count - reverting;
+
+				return new WriteResult(true, $"Reverted {reverting.ToString(CultureInfo.InvariantCulture)} change{(reverting == 1 ? "" : "s")}.{(left > 0 ? $" Left {left.ToString(CultureInfo.InvariantCulture)} as {(left == 1 ? "it is" : "they are")}." : "")}");
+			}, cancellationToken
+		).ConfigureAwait(false);
+	}
+
+	private const string NewerCommit = "This game has changed since. Refresh to see what can be reverted.";
 
 	/// <summary>Like SAM's reset: every non-protected stat goes back to its default and, optionally, every non-protected achievement is locked. Sent with explicit_reset.</summary>
 	internal Task<WriteResult> Reset(uint appID, bool includeAchievements, CancellationToken cancellationToken = default) {
@@ -296,9 +407,6 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		}
 	}
 
-	// A stat's raw value on Steam: its default when Steam sent none
-	private static uint RawValue(GameStats stats, StatDefinition definition) => stats.StatValues.TryGetValue(definition.StatId, out uint raw) ? raw : definition.Encode(definition.DefaultValue);
-
 	// An achievement's bit set or cleared in its stat block, on top of any other change to that block in values
 	private static void SetBit(GameStats stats, Dictionary<uint, uint> values, AchievementDefinition definition, bool unlock) {
 		uint mask = 1U << definition.Bit;
@@ -315,7 +423,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		int achievementsLocked = 0;
 
 		foreach (StatDefinition definition in stats.Stats.Select(static stat => stat.Definition)) {
-			uint current = RawValue(stats, definition);
+			uint current = stats.RawValue(definition);
 			uint reset = definition.IsProtected ? current : definition.Encode(definition.DefaultValue);
 
 			if (reset != current) {
@@ -336,20 +444,22 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 		WriteResult stored = await Store(stats, values, true, cancellationToken).ConfigureAwait(false);
 
+		if (stored.Success) {
+			Commits.Forget(stats.AppID);
+		}
+
 		return stored.Success ? new WriteResult(true, $"Reset {statsReset} stat(s){(includeAchievements ? $" and locked {achievementsLocked} achievement(s)" : "")}.") : stored;
 	}
 
-	private async Task<WriteResult> ApplyLocked(GameStats stats, IReadOnlyDictionary<string, bool>? achievementChanges, IReadOnlyDictionary<string, double>? statChanges, CancellationToken cancellationToken) {
+	// Stored: what Steam accepted, with the values before and after; empty when nothing was stored
+	private async Task<(WriteResult Result, List<CommittedChange> Stored)> ApplyLocked(GameStats stats, IReadOnlyDictionary<string, bool>? achievementChanges, IReadOnlyDictionary<string, double>? statChanges, CancellationToken cancellationToken) {
 		Dictionary<uint, uint> values = new();
 		List<string> changed = new();
 		List<string> problems = new();
+		List<CommittedChange> stored = new();
 
 		if (achievementChanges != null) {
-			Dictionary<string, AchievementState> byName = new(StringComparer.OrdinalIgnoreCase);
-
-			foreach (AchievementState achievement in stats.Achievements) {
-				byName[achievement.Definition.ApiName] = achievement;
-			}
+			Dictionary<string, AchievementState> byName = stats.AchievementsByName();
 
 			foreach (KeyValuePair<string, bool> change in achievementChanges) {
 				if (!byName.TryGetValue(change.Key, out AchievementState? achievement)) {
@@ -377,15 +487,12 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 				SetBit(stats, values, achievement.Definition, change.Value);
 				changed.Add((change.Value ? "unlocked " : "locked ") + achievement.Definition.ApiName);
+				stored.Add(new CommittedChange(achievement.Definition.ApiName, achievement.Definition.DisplayName, true, change.Value ? 0U : 1U, change.Value ? 1U : 0U));
 			}
 		}
 
 		if (statChanges != null) {
-			Dictionary<string, StatState> byName = new(StringComparer.OrdinalIgnoreCase);
-
-			foreach (StatState stat in stats.Stats) {
-				byName[stat.Definition.Name] = stat;
-			}
+			Dictionary<string, StatState> byName = stats.StatsByName();
 
 			foreach (KeyValuePair<string, double> change in statChanges) {
 				if (!byName.TryGetValue(change.Key, out StatState? stat)) {
@@ -404,28 +511,31 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 
 				uint raw = stat.Definition.Encode(change.Value);
 
-				if (raw == RawValue(stats, stat.Definition)) {
+				uint current = stats.RawValue(stat.Definition);
+
+				if (raw == current) {
 					continue;
 				}
 
 				values[stat.Definition.StatId] = raw;
 				changed.Add($"{stat.Definition.Name}={stat.Definition.Decode(raw).ToString(CultureInfo.InvariantCulture)}");
+				stored.Add(new CommittedChange(stat.Definition.Name, stat.Definition.DisplayName, false, current, raw));
 			}
 		}
 
 		string problemNote = problems.Count > 0 ? $" Skipped: {string.Join("; ", problems)}." : "";
 
 		if (values.Count == 0) {
-			return new WriteResult(problems.Count == 0, $"Nothing to change.{problemNote}");
+			return (new WriteResult(problems.Count == 0, $"Nothing to change.{problemNote}"), []);
 		}
 
-		WriteResult stored = await Store(stats, values, false, cancellationToken).ConfigureAwait(false);
+		WriteResult answer = await Store(stats, values, false, cancellationToken).ConfigureAwait(false);
 
-		if (!stored.Success) {
-			return new WriteResult(false, stored.Message + problemNote);
+		if (!answer.Success) {
+			return (new WriteResult(false, answer.Message + problemNote), []);
 		}
 
-		return new WriteResult(problems.Count == 0, $"Done: {string.Join(", ", changed)}.{problemNote}");
+		return (new WriteResult(problems.Count == 0, $"Done: {string.Join(", ", changed)}.{problemNote}"), stored);
 	}
 
 	internal static string? ValidateStat(StatState stat, double value) {
@@ -454,7 +564,7 @@ internal sealed class UserStatsHandler : ClientMsgHandler {
 		return null;
 	}
 
-	private async Task<WriteResult> Store(GameStats stats, Dictionary<uint, uint> values, bool explicitReset, CancellationToken cancellationToken) {
+	private protected virtual async Task<WriteResult> Store(GameStats stats, Dictionary<uint, uint> values, bool explicitReset, CancellationToken cancellationToken) {
 		if ((Client == null) || !Client.IsConnected || (Client.SteamID == null)) {
 			return new WriteResult(false, "Bot is not connected.");
 		}

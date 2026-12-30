@@ -25,7 +25,7 @@ More screenshots, including dark mode, ASF-ui's theme colours, stats and schedul
 ### What It Does
 
 1. **Lists each bot's games**, with logos, search, achievement completion, sorting (by name or by completion), options to hide completed games and games without achievements, and opens any app by its ID
-2. **Locks and unlocks achievements** and edits statistics, one at a time or in bulk, then commits them in one write
+2. **Locks and unlocks achievements** and edits statistics, one at a time or in bulk, then commits them in one write, which you can revert for 5 minutes
 3. **Schedules unlocks** at the same pace as another player's recorded unlock times, ported from SAM's scheduler
 4. **Fits into ASF-ui**: a SAM menu entry, a side menu with one group open at a time so everything stays in reach, a trophy button on every bot card, ASF-ui's theme, dark mode, icons and tooltips, and its IPC password
 5. **Adds chat/console commands** (`samlist`, `samunlock`, `samlock`, `samschedule`, `samhelp`) for quick changes without the page
@@ -81,7 +81,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 6.1.0.23 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 6.1.0.24 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -108,6 +108,7 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
 | Show only some achievements | The **All**, **Locked** and **Unlocked** filter, or type in **Filter achievements** (matches names, API names and descriptions) |
 | Group achievements by DLC | **By DLC** (shown for games whose achievements Steam splits into sets) lists the base game first, then each DLC under its own heading with its progress, as the Steam library does. The page remembers the choice. Achievements in DLC the bot doesn't own, and archived ones, are marked **can't unlock**: Steam refuses them, so they stay locked and schedules skip them |
 | Edit statistics | **Stats** tab, tick the confirmation box, edit values, then **Commit changes** |
+| Undo a commit | For 5 minutes after committing, **Revert** in the bottom bar lists what goes back, and asks first. Achievements you locked unlock again with today's date, not the first unlock date. Stats that only go up stay as they are, and so does anything that changed since. Restarting ASF or resetting the game ends it early; schedules and commands can't be reverted |
 | Undo changes before committing | **Discard**. Leaving the game, refreshing, and closing the browser tab also ask before dropping them |
 | Reset a game | **Reset…**: unprotected stats go back to their defaults, optionally also locking unprotected achievements |
 | Reload from Steam | Refresh button (↻) |
@@ -261,6 +262,7 @@ If the plugin folder isn't writable, `schedules\` and `asf-ui\` are created in `
 
 - Reads stats and schema with `ClientGetUserStats` (own account or another player)
 - Writes achievement bits and stat values with `ClientStoreUserStats2`, using `crc_stats` from the read
+- Remembers each commit made on the page for 5 minutes, in memory, so it can be reverted (`CommitHistory`)
 - Refuses protected achievements and stats, values outside min/max, and decreases to increment-only stats
 - Works out which DLC each bot owns from its licences and ASF's package database (`DlcOwnership`), so achievements Steam won't unlock are left alone
 - Fetches the games list's achievement progress in batches, a few at a time (`LimitedParallel`)
@@ -273,7 +275,7 @@ If the plugin folder isn't writable, `schedules\` and `asf-ui\` are created in `
 
 ### 4. **SamController** - Web API
 
-- `/Api/SAM/...` endpoints for bots, games, achievements, stats, reset and schedules, protected by ASF's IPC password
+- `/Api/SAM/...` endpoints for bots, games, achievements, stats, revert, reset and schedules, protected by ASF's IPC password
 - Times the Steam calls behind the games list and each game (`SteamTimings`), for the log and a `Server-Timing` header
 
 ### 5. **Scheduling** - Scheduler
@@ -436,12 +438,14 @@ ASF 6.3.11.7's ASF-ui (the submodule's version); `master` runs the same script a
 | `ASFSamPlugin/StatsSchema.cs` | Schema parser | .NET 10 |
 | `ASFSamPlugin/Api/SamController.cs` | `/Api/SAM` endpoints | .NET 10 |
 | `ASFSamPlugin/SteamTimings.cs` | Timings of the Steam calls behind a request | .NET 10 |
+| `ASFSamPlugin/CommitHistory.cs` | The last commit to each game, and what reverting it does | .NET 10 |
 | `ASFSamPlugin/DlcOwnership.cs` | Whether a bot owns a DLC, from its licences | .NET 10 |
 | `ASFSamPlugin/LimitedParallel.cs` | Runs a few Steam requests at once, results in order | .NET 10 |
 | `ASFSamPlugin/Scheduling/` | Schedule model, builder and runner | .NET 10 |
 | `ASFSamPlugin/AsfUiMenu.cs` | SAM entry in ASF-ui's menu | .NET 10 |
 | `ASFSamPlugin/PluginFiles.cs` | Where the plugin's files are, and writing them safely | .NET 10 |
 | `ASFSamPlugin/www/` | The SAM page and ASF-ui integration scripts | Browser |
+| `ASFSamPlugin.Tests/` | Tests for committing, reverting and resetting, with a stand-in for Steam | .NET 10 |
 | `ArchiSteamFarm/` | ASF source (submodule, tag 6.3.11.7) | .NET 10 |
 | `Directory.Build.props` | Version and shared build settings | All |
 | `Directory.Packages.props` | Package versions (from ASF) | All |
@@ -458,7 +462,7 @@ ASF 6.3.11.7's ASF-ui (the submodule's version); `master` runs the same script a
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | Form for reporting bugs | All |
 | `.github/ISSUE_TEMPLATE/feature_request.yml` | Form for feature requests and build issues | All |
 | `.github/pull_request_template.md` | Pull request checklist | All |
-| `.github/workflows/ci.yml` | Build, trim check, JavaScript check and package check | Linux |
+| `.github/workflows/ci.yml` | Tests, build, trim check, JavaScript check and package check | Linux |
 | `.github/workflows/codeql.yml` | CodeQL security analysis (C#, JavaScript, Actions) | Linux |
 | `.github/workflows/release.yml` | One release per build, with a zip for each ASF version | Linux |
 | `.github/workflows/issue_triage.yml` | Labels and acknowledges new bug reports | All |

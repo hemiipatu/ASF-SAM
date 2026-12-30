@@ -216,7 +216,7 @@ def gallery(browser):
     frame.locator("#back").click()
     open_game(page, frame, "Clockwork Orchard")
 
-    # Committing: the changes are listed first, then the result shows as a toast
+    # Committing: the changes are listed first, then the result shows as a toast, and Revert offers to put them back
     tick_locked(frame, 3)
     frame.locator("#commit").click()
     frame.locator("#commit-dialog").wait_for(state="visible")
@@ -224,8 +224,14 @@ def gallery(browser):
     shot(page, "gallery/commit-check")
     frame.locator("#commit-ok").click()
     frame.locator("#toast").wait_for(state="visible")
+    frame.locator("#revert").wait_for(state="visible")
     page.wait_for_timeout(300)
     shot(page, "gallery/commit")
+    frame.locator("#revert").click()
+    frame.locator("#revert-dialog").wait_for(state="visible")
+    page.wait_for_timeout(300)
+    shot(page, "gallery/revert")
+    frame.locator("#revert-dialog").press("Escape")
     frame.locator("#toast").wait_for(state="hidden", timeout=15000)
     settle(page, 600)
 

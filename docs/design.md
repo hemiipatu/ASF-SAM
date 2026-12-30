@@ -123,6 +123,9 @@ offline `#898989`.
 - **Commit changes** and Ctrl+S open `#commit-dialog` (`confirmCommit`), which lists `achChanges` and `statChanges`; only
   its confirm button calls `commit()`. `beforeunload` asks while anything is pending, except between a successful commit
   and the reload that clears it (`state.committed`). Leaving SAM for another ASF-ui page doesn't ask: the frame is kept.
+- **Revert** (`#revert`, `confirmRevert`) shows while the game's details carry a `Revert`: the last commit, what each
+  change would do now, and the seconds left. The plugin decides all of it and enforces the 5 minutes; the page only
+  counts down. The commit's ID goes back with the request, so a tab left open can't revert a commit it never showed.
 - Keyboard shortcuts are one `keydown` listener on the page, off while a dialog is open. The page takes focus when it opens
   or is shown again, as keys pressed in ASF-ui itself never reach the frame.
 - Saved settings in `localStorage` (JSON encoded): `asf-ui:layout:theme`, `asf-ui:layout:dark-mode`,
