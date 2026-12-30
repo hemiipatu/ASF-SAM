@@ -167,12 +167,10 @@ def docs(browser):
 
     # ASF-ui's Commands page completing a SAM command
     terminal = open_commands(page)
-    terminal.type("help samunlock")
-    terminal.press("Enter")
+    terminal.type("samunlock Alpha 4100010 ACH_03_GREEN_THUMB,")
+    page.locator(".sam-matches__item").first.wait_for()
     page.wait_for_timeout(300)
-    terminal.type("samlist A")
-    page.wait_for_timeout(300)
-    shot(page, "commands-autocomplete", clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": 230})
+    shot(page, "commands-autocomplete", clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": 380})
     context.close()
 
 

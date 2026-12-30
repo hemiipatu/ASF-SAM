@@ -34,7 +34,9 @@ jobs:
           done
 
       - name: Test
-        run: dotnet test ASFSamPlugin.Tests --nologo
+        run: |
+          node --test ASFSamPlugin.Tests/commands.test.js
+          dotnet test ASFSamPlugin.Tests --nologo
 
       - name: Build, Trim Check and Package
         # Clean Release build, checks every member the plugin uses exists in ASF's trimmed win-x64 release,
@@ -46,7 +48,7 @@ jobs:
           # The package must hold exactly the plugin, its page and the license files
           expected=$(printf '%s\n' \
             ASFSamPlugin.dll LICENSE.txt LICENSES/Apache-2.0.txt THIRD-PARTY-NOTICES.md \
-            www/app.js www/asf-ui-menu.js www/icons.js www/index.html www/style.css www/theme.js www/tooltip.js | sort)
+            www/app.js www/asf-ui-menu.js www/commands.js www/icons.js www/index.html www/style.css www/theme.js www/tooltip.js | sort)
           actual=$(cd dist/ASFSamPlugin && find . -type f | sed 's|^\./||' | sort)
           if [ "$expected" != "$actual" ]; then
             echo "::error::Unexpected package contents"

@@ -5,7 +5,7 @@
 //  - a "SAM" entry in the side menu that shows the SAM page inside ASF-ui's content area (URL hash #sam)
 //  - a side menu with one group open at a time, and UI Config settings for plugin pages (see the end of this file)
 //  - an achievements button on every bot card that opens SAM for that bot (#sam=<bot>)
-//  - SAM's commands in the Commands page's Tab autocomplete, "help <command>" and "commands" list
+//  - SAM's commands in the Commands page's "help <command>" and "commands" list, with matches as you type (commands.js)
 // Everything is best effort: if ASF-ui's markup isn't what we expect, nothing is changed.
 (() => {
 	const LINK_ID = "sam-asf-menu-link";
@@ -260,16 +260,8 @@
 		}
 	}
 
-	// ---------- Commands page autocomplete ----------
-	// ASF-ui builds its command list from the wiki's Commands table (asfCommands on the Commands page component,
-	// "command" holding the name and parameters as in the wiki). [Bots] also gets ASF-ui's bot name completion.
-	const SAM_COMMANDS = [
-		{ command: "samhelp", access: "FamilySharing", description: "Lists ASF-SAM's commands." },
-		{ command: "samlist [Bots] <AppID>", access: "Master", description: "Lists the achievements of the game with <AppID> for the given bot instances; [x] marks unlocked ones." },
-		{ command: "samunlock [Bots] <AppID> <ApiNames>", access: "Master", description: "Unlocks the given achievements (API names, separated by commas, or all) of the game with <AppID> for the given bot instances. Protected achievements are never changed." },
-		{ command: "samlock [Bots] <AppID> <ApiNames>", access: "Master", description: "Locks the given achievements (API names, separated by commas, or all) of the game with <AppID> for the given bot instances. Protected achievements are never changed." },
-		{ command: "samschedule [Bots]", access: "Master", description: "Shows the status of achievement schedules for the given bot instances (manage them on the SAM page)." },
-	];
+	// ---------- Commands page ----------
+	// commands.js holds SAM's command list and the matches under the input
 	const isSamCommand = (entry) => entry && typeof entry.command === "string" && entry.command.split(" ")[0] === "samhelp";
 
 	// The Commands page component: the Vue 2 instance on its <main>, or a component sharing that element
@@ -289,13 +281,14 @@
 	const watched = new WeakSet();
 	function addCommands() {
 		const element = document.querySelector(".app main.commands");
-		if (!element) return;
+		if (!element || !window.SamCommands) return;
 		const vm = commandsComponent(element);
 		if (!vm || watched.has(vm) || typeof vm.$watch !== "function") return;
 		watched.add(vm);
 		vm.$watch("asfCommands", (list) => {
-			if (Array.isArray(list) && !list.some(isSamCommand)) vm.asfCommands = list.concat(SAM_COMMANDS);
+			if (Array.isArray(list) && !list.some(isSamCommand)) vm.asfCommands = list.concat(window.SamCommands.COMMANDS);
 		}, { immediate: true });
+		window.SamCommands.attach(vm, basePath());
 	}
 
 	// Any other side-menu click leaves the SAM view (ASF-ui may not change the URL if it's already on that page)
@@ -391,13 +384,19 @@
 		});
 	}).observe(document.documentElement, { childList: true, subtree: true });
 
+	// Loaded beside this file, with its version. Both are optional: the rest works without them.
+	const version = (document.currentScript && new URL(document.currentScript.src).searchParams.get("v")) || "";
+	function loadScript(name, ready) {
+		try {
+			const script = document.createElement("script");
+			script.src = `${basePath()}SAM/${name}?v=${encodeURIComponent(version)}`;
+			script.onload = () => { try { ready(); } catch { /* leave ASF-ui alone */ } };
+			document.head.appendChild(script);
+		} catch { /* optional */ }
+	}
 	// ASF-ui style tooltips for our own buttons only (ASF-ui's own elements keep v-tooltip)
-	try {
-		const script = document.createElement("script");
-		script.src = `${basePath()}SAM/tooltip.js?v=${encodeURIComponent((document.currentScript && new URL(document.currentScript.src).searchParams.get("v")) || "")}`;
-		script.onload = () => window.SamTooltip && window.SamTooltip.enable("[data-sam-tooltip]");
-		document.head.appendChild(script);
-	} catch { /* tooltips are optional */ }
+	loadScript("tooltip.js", () => window.SamTooltip && window.SamTooltip.enable("[data-sam-tooltip]"));
+	loadScript("commands.js", addCommands);
 
 	try {
 		addMenuLink();
