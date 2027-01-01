@@ -146,7 +146,7 @@ Set one achievement's wait yourself, in the preview before saving or on a paused
 
 Each bot queues its schedules so it plays one game at a time, like a person would, or runs several at once.
 
-![The Schedules page: Alpha farms a game's cards while its achievements unlock, with two games up next and when they start; Beta plays one game, and an error has stopped another](images/schedules.png)
+![The Schedules page: Alpha farms a game's cards while its achievements unlock, with two games up next and when they start; Beta plays one game, and an error has stopped another; Gamma is offline, so its schedule waits](images/schedules.png)
 
 ![Ask each time: starting a schedule while the bot's queue is busy asks whether to queue it or run it alongside](images/gallery/ask-each-time.png)
 
@@ -165,4 +165,4 @@ matching bots, games and achievements show as you type, **Tab** takes the first,
 
 ---
 
-**Last Updated:** December 2026
+**Last Updated:** January 2027
