@@ -44,6 +44,7 @@ Run the tests. They use a stand-in for Steam, so no account is touched:
 
 ```bash
 dotnet test ASFSamPlugin.Tests
+node --test ASFSamPlugin.Tests/commands.test.js
 ```
 
 Then run `tools/package.sh`: it does a clean Release build, the trim check against ASF's win-x64 release, and

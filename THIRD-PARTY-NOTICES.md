@@ -1,7 +1,7 @@
 # Third-Party Notices
 
 ASF-SAM is licensed under the zlib License (see [LICENSE.txt](LICENSE.txt)). It contains code, styles and icons
-derived from the third-party works below, each under its own license. These notices are also shipped inside the
+derived from the third-party works below, each under its own licence. These notices are also shipped inside the
 plugin package (`plugins/ASFSamPlugin/`).
 
 ---
