@@ -293,6 +293,7 @@ If the plugin folder isn't writable, `schedules\` and `asf-ui\` are created in `
 ### 7. **tools\** - Build tooling
 
 - `package.sh`: clean build, trim check, `dist\` folder and zip
+- `retarget.py`: moves the plugin to another ASF release
 - `check-trim.sh`, `TrimCheck`, `extract_bundle.py`: verify the plugin against ASF's trimmed release
 - `screenshots\`: retakes the screenshots in `docs\images\` from demo data (see [Screenshots](#screenshots))
 
@@ -396,7 +397,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 - CI checks the JavaScript syntax, runs the tests, builds the plugin from clean, runs the trim check against ASF's `win-x64` release, checks the package holds exactly the expected files, and uploads it.
 - CodeQL scans the C# code, the JavaScript and the GitHub Actions workflows on pushes, pull requests, and weekly. Alerts appear in the repository's Security tab; code scanning must be enabled for the repository, and CodeQL default setup disabled when using this advanced workflow.
 - A weekly health check confirms the services the plugin uses (Steam Community, Steam Hunters, Steam's CDN, Google Fonts, ASF's releases) are reachable, and opens an issue when one fails. While that issue is open it checks daily, and closes it once they all answer.
-- A daily check opens an issue when ASF has a newer stable release than `master` targets, because ASF's plugin updater only installs a zip built for the exact ASF version running.
+- A daily check opens a pull request that moves `master` to ASF's newest stable release once the tests, build and trim check pass against it, or an issue if they don't, because ASF's plugin updater only installs a zip built for the exact ASF version running.
 - Each push to `master` or `asf-v6` that changes the plugin with a new `<Version>` builds one release with a zip for each ASF version (both branches) and their SHA-256 checksums; a line of its own reading `[skip release]` in the commit message holds it (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Dependabot keeps the GitHub Actions up to date.
 
@@ -407,7 +408,7 @@ git submodule update --init
 tools/package.sh
 ```
 
-`tools/package.sh` does a clean Release build, runs the trim check against ASF's `win-x64` release and writes `dist\ASFSamPlugin\` plus `dist\ASFSamPlugin-<version>-ASF-<ASF version>.zip`. The ASF submodule is pinned to the `7.0.1.10` tag (the `asf-v6` branch pins `6.3.11.7`); to target another ASF release, check out its tag in `ArchiSteamFarm\`, match its `TargetFramework` and run the script again.
+`tools/package.sh` does a clean Release build, runs the trim check against ASF's `win-x64` release and writes `dist\ASFSamPlugin\` plus `dist\ASFSamPlugin-<version>-ASF-<ASF version>.zip`. The ASF submodule is pinned to the `7.0.1.10` tag (the `asf-v6` branch pins `6.3.11.7`); to target another ASF release, run `python3 tools/retarget.py <ASF version>`, which updates the submodule, the versions and the docs, then run the script again.
 
 ### Screenshots
 
@@ -455,6 +456,7 @@ the `asf-v6` branch, which runs the same script against ASF 6.3.11.7.
 | `Directory.Packages.props` | Package versions (from ASF) | All |
 | `tools/package.sh` | Build, trim check and package | Linux / WSL |
 | `tools/check-trim.sh` | Trim check against an ASF release | Linux / WSL |
+| `tools/retarget.py` | Moves the plugin to another ASF release | Python 3 |
 | `tools/TrimCheck/` | Reference checker | .NET 11 |
 | `tools/extract_bundle.py` | Extracts ASF's single-file bundle | Python 3 |
 | `tools/screenshots/` | Demo server and capture script for the documentation screenshots | Python 3 |
@@ -471,7 +473,7 @@ the `asf-v6` branch, which runs the same script against ASF 6.3.11.7.
 | `.github/workflows/codeql.yml` | CodeQL security analysis (C#, JavaScript, Actions) | Linux |
 | `.github/workflows/release.yml` | One release per build, with a zip for each ASF version | Linux |
 | `.github/workflows/issue_triage.yml` | Labels and acknowledges new bug reports | All |
-| `.github/workflows/source_health.yml` | Weekly check of the services ASF-SAM depends on; daily check for a new stable ASF release | All |
+| `.github/workflows/source_health.yml` | Weekly check of the services ASF-SAM depends on; daily retarget to a new stable ASF release | All |
 | `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
 | `dist/` | Package output (not in git) | All |
 | `CONTRIBUTING.md` | Commit message, branch and release conventions | All |
