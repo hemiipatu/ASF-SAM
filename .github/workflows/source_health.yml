@@ -8,8 +8,8 @@ on:
     - cron: '0 6 * * *'
   workflow_dispatch:
     inputs:
-      pretend_pinned:
-        description: 'Test the ASF release check as if master pinned this ASF tag (e.g. 7.0.0.11); writes the issue to the summary instead of opening it'
+      test_asf:
+        description: 'Try the retarget with this ASF release (e.g. a pre-release): shows the changes in the summary and opens nothing'
         required: false
         default: ''
 
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   check-health:
-    if: inputs.pretend_pinned == ''
+    if: inputs.test_asf == ''
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -45,25 +45,34 @@ jobs:
             core.info(issue ? `#${issue.number} is open.` : 'No health issue is open.');
             core.setOutput('number', issue ? issue.number : '');
 
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - name: Validate Upstream HTTP Endpoints
         id: health_check
         if: env.DAILY != 'true' || steps.open_issue.outputs.number != ''
         run: |
           python - <<'PY'
-          import os, time, urllib.request, urllib.error
+          import os, re, time, urllib.request, urllib.error
 
           def table_cell(value):
               return str(value).replace('|', '\\|').replace('`', "'").replace('\r', ' ').replace('\n', ' ').strip()
 
           # The services ASF-SAM depends on (see ASFSamPlugin/Scheduling/ScheduleBuilder.cs, www/app.js,
           # www/index.html and tools/check-trim.sh). `content` is text the response must contain, if any.
+          # Read from the repository, because tools/retarget.py can't change a workflow file
+          with open('Directory.Build.props', encoding='utf-8') as props:
+              ASF = re.search(r'\(ASF ([\d.]+) runs on', props.read()).group(1)
+
           SERVICES = [
               ('Profile resolving (Steam Community XML)', 'https://steamcommunity.com/id/gabelogannewell/?xml=1', '<steamID64>'),
               ('Schedule sources (Steam Hunters)', 'https://steamhunters.com/', None),
               ('Game header images', 'https://cdn.cloudflare.steamstatic.com/steam/apps/440/header.jpg', None),
               ('Achievement icons', 'https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/', None),
               ('Web font (Google Fonts)', 'https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600', 'Source Sans Pro'),
-              ('ASF release for the trim check', 'https://github.com/JustArchiNET/ArchiSteamFarm/releases/download/7.0.1.10/ASF-win-x64.zip', None),
+              ('ASF release for the trim check', f'https://github.com/JustArchiNET/ArchiSteamFarm/releases/download/{ASF}/ASF-win-x64.zip', None),
               ('ASF release for the trim check (asf-v6)', 'https://github.com/JustArchiNET/ArchiSteamFarm/releases/download/6.3.11.7/ASF-win-x64.zip', None),
           ]
 
@@ -190,17 +199,21 @@ jobs:
 
   # A new stable ASF release means the plugin needs retargeting: ASF updates itself, and ASF's plugin updater only installs
   # a zip built for the exact ASF version running, so until master targets the new release, plugin updates stop.
+  # This job finds the release, the next one retargets and checks it, and the last one opens the pull request.
   asf-release:
     runs-on: ubuntu-latest
     permissions:
-      issues: write
       contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.compare.outputs.version }}
 
     steps:
       - name: Compare master's ASF with the latest stable ASF release
+        id: compare
         uses: actions/github-script@v9
         env:
-          PRETEND_PINNED: ${{ inputs.pretend_pinned }}
+          TEST_ASF: ${{ inputs.test_asf }}
         with:
           script: |
             const upstream = { owner: 'JustArchiNET', repo: 'ArchiSteamFarm' };
@@ -213,18 +226,20 @@ jobs:
               return false;
             };
 
+            const test = (process.env.TEST_ASF || '').trim();
+            if (test) {
+              core.setOutput('version', test);
+              return;
+            }
+
             // The ASF tag the master submodule is pinned to
-            const pretend = (process.env.PRETEND_PINNED || '').trim();
-            let pinned = pretend;
+            const { data: repo } = await github.rest.repos.get(context.repo);
+            const { data: submodule } = await github.rest.repos.getContent({ ...context.repo, path: 'ArchiSteamFarm', ref: repo.default_branch });
+            const tags = await github.paginate(github.rest.repos.listTags, { ...upstream, per_page: 100 });
+            const pinned = tags.find((tag) => tag.commit.sha === submodule.sha)?.name;
             if (!pinned) {
-              const { data: repo } = await github.rest.repos.get({ owner: context.repo.owner, repo: context.repo.repo });
-              const { data: submodule } = await github.rest.repos.getContent({ owner: context.repo.owner, repo: context.repo.repo, path: 'ArchiSteamFarm', ref: repo.default_branch });
-              const tags = await github.paginate(github.rest.repos.listTags, { ...upstream, per_page: 100 });
-              pinned = tags.find((tag) => tag.commit.sha === submodule.sha)?.name;
-              if (!pinned) {
-                core.setFailed(`The ArchiSteamFarm submodule (${submodule.sha}) isn't on an ASF release tag`);
-                return;
-              }
+              core.setFailed(`The ArchiSteamFarm submodule (${submodule.sha}) isn't on an ASF release tag`);
+              return;
             }
 
             // releases/latest skips pre-releases, as ASF's stable update channel does
@@ -235,70 +250,261 @@ jobs:
               core.info('Up to date.');
               return;
             }
-
-            const hasZip = latest.assets.some((asset) => asset.name === 'ASF-win-x64.zip');
-            const title = `ASF ${version} is out: retarget master from ${pinned}`;
-            const body = [
-              `ArchiSteamFarm **${version}** was released on ${latest.published_at.slice(0, 10)} (${latest.html_url}). \`master\` still targets ASF **${pinned}**.`,
-              '',
-              `ASF updates itself, and ASF's plugin updater only installs a zip built for the exact ASF version running, so installs that move to ${version} stop getting ASF-SAM updates until a release has a \`-ASF-${version}.zip\`.`,
-              '',
-              `Changes since ${pinned}: https://github.com/JustArchiNET/ArchiSteamFarm/compare/${pinned}...${version}`,
-              '',
-              '### Retarget',
-              '',
-              `- [ ] Check out tag \`${version}\` in \`ArchiSteamFarm/\` (and match \`TargetFramework\` if ASF's .NET version changed)`,
-              `- [ ] \`tools/package.sh\` builds and the trim check passes against ${version}'s \`ASF-win-x64.zip\`` + (hasZip ? '' : ' (**not in the release yet**)'),
-              '- [ ] Check whether ASF-ui changed (`www/scripts/main.*.bundle.js`); if it did, compare the copied rules in `style.css` part 1',
-              `- [ ] Bump \`<Version>\`, \`PAGE_VERSION\` and the \`?v=\` cache-busters, and replace ${pinned} with ${version} in the docs, \`source_health.yml\` and \`demo_server.py\``,
-              '- [ ] Retake the screenshots (`tools/screenshots/take.sh`)',
-              '- [ ] Merge without `[skip release]` so the release has the new zip',
-            ].join('\n');
-
-            if (pretend) {
-              core.summary.addHeading('Test run: this issue would be opened', 3).addRaw(`**${title}**\n\n${body}\n`);
-              await core.summary.write();
-              core.info(`Test run for pinned ${pretend}: wrote the issue to the summary, opened nothing.`);
+            if (!latest.assets.some((asset) => asset.name === 'ASF-win-x64.zip')) {
+              core.notice(`ASF ${version} has no ASF-win-x64.zip yet; trying again tomorrow.`);
               return;
             }
+
+            // A closed one counts too: closing it means it isn't wanted
+            const { data: pulls } = await github.rest.pulls.list({ ...context.repo, state: 'all', head: `${context.repo.owner}:build/asf-${version}` });
+            if (pulls.length) {
+              core.info(`#${pulls[0].number} already covers ASF ${version} (${pulls[0].state}).`);
+              return;
+            }
+            core.setOutput('version', version);
+
+  # Runs ASF's code, so it can only read; the files go to the next job as an artifact
+  retarget:
+    needs: asf-release
+    if: needs.asf-release.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.asf-release.outputs.version }}
+    outputs:
+      base: ${{ steps.base.outputs.sha }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.test_asf != '' && github.ref || 'master' }}
+          submodules: true
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Note the Starting Commit
+        id: base
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Retarget
+        run: |
+          mkdir -p "$RUNNER_TEMP/retarget"
+          python3 tools/retarget.py "$VERSION" "$RUNNER_TEMP/retarget/result.json"
+          git diff --name-only -z --ignore-submodules=all | xargs -0 cp --parents -t "$RUNNER_TEMP/retarget"
+          {
+            echo "### Retarget to ASF $VERSION"
+            echo
+            echo '```diff'
+            git diff
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test
+        run: |
+          node --test ASFSamPlugin.Tests/commands.test.js
+          dotnet test ASFSamPlugin.Tests --nologo
+
+      - name: Build, Trim Check and Package
+        run: bash tools/package.sh "$VERSION"
+
+      - name: Upload Package
+        uses: actions/upload-artifact@v7
+        with:
+          name: ASFSamPlugin
+          path: dist/ASFSamPlugin/
+          if-no-files-found: error
+
+      - name: Upload the Changed Files
+        uses: actions/upload-artifact@v7
+        with:
+          name: retarget
+          path: ${{ runner.temp }}/retarget/
+          include-hidden-files: true # .github/ISSUE_TEMPLATE
+          if-no-files-found: error
+
+  # A pull request when everything passed, otherwise an issue
+  propose:
+    needs: [asf-release, retarget]
+    if: ${{ !cancelled() && inputs.test_asf == '' && needs.asf-release.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Download the Changed Files
+        if: needs.retarget.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: retarget
+          path: retarget
+
+      - name: Open the Pull Request or Issue
+        uses: actions/github-script@v9
+        env:
+          VERSION: ${{ needs.asf-release.outputs.version }}
+          BASE: ${{ needs.retarget.outputs.base }}
+          PASSED: ${{ needs.retarget.result == 'success' }}
+        with:
+          script: |
+            const fs = require('fs');
+            const { VERSION: version, BASE: base } = process.env;
+            const here = context.repo;
+            const plugin = here.repo;
+            const run = `${context.serverUrl}/${here.owner}/${here.repo}/actions/runs/${context.runId}`;
+            const release = `https://github.com/JustArchiNET/ArchiSteamFarm/releases/tag/${version}`;
+            const reason = `ASF updates itself, and ASF's plugin updater only installs a zip built for the exact ASF version running, so installs that move to ${version} stop getting ${plugin} updates until a release has a \`-ASF-${version}.zip\`.`;
+            const labels = ['dependencies', 'automated'];
 
             for (const label of [
               { name: 'dependencies', color: '0366d6', description: 'Pull requests that update a dependency file' },
               { name: 'automated', color: 'ededed', description: 'Opened by repository automation' }
             ]) {
               try {
-                await github.rest.issues.getLabel({ owner: context.repo.owner, repo: context.repo.repo, name: label.name });
+                await github.rest.issues.getLabel({ ...here, name: label.name });
               } catch (error) {
                 if (error.status !== 404) throw error;
                 try {
-                  await github.rest.issues.createLabel({ owner: context.repo.owner, repo: context.repo.repo, ...label });
+                  await github.rest.issues.createLabel({ ...here, ...label });
                 } catch (createError) {
                   if (createError.status !== 422) throw createError;
                 }
               }
             }
 
+            const open = await github.paginate(github.rest.issues.listForRepo, { ...here, state: 'open', labels: labels.join(','), per_page: 100 });
+            const openIssue = open.find((item) => !item.pull_request && item.title.startsWith('ASF ') && item.title.includes(': retarget master'));
+
             // One open issue at a time: a later release than the one it names gets a comment on it instead
-            const open = await github.paginate(github.rest.issues.listForRepo, { owner: context.repo.owner, repo: context.repo.repo, state: 'open', labels: 'dependencies,automated', per_page: 100 });
-            const existing = open.find((issue) => issue.title.startsWith('ASF ') && issue.title.includes(': retarget master'));
-            if (existing) {
-              if (existing.title === title) {
-                core.info(`#${existing.number} already tracks ${version}.`);
+            async function openOrUpdateIssue(problem) {
+              const title = `ASF ${version} is out: retarget master`;
+              const body = [
+                `ArchiSteamFarm **${version}** is out (${release}), and the automatic retarget didn't work: ${problem}`,
+                '',
+                reason,
+                '',
+                '### Retarget',
+                '',
+                `- [ ] \`python3 tools/retarget.py ${version}\` updates the submodule, versions and docs (if it stops, it says why)`,
+                `- [ ] The tests pass, and \`tools/package.sh\` builds and passes the trim check`,
+                '- [ ] If the script says ASF-ui\'s styles changed, compare the copied rules in `style.css` part 1',
+                '- [ ] Retake the screenshots (`tools/screenshots/take.sh`)',
+                '- [ ] Merge without `[skip release]` so the release has the new zip'
+              ].join('\n');
+              if (openIssue?.title === title) {
+                core.info(`#${openIssue.number} already tracks ${version}.`);
                 return;
               }
-              await github.rest.issues.update({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, title });
-              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body: `**Update:** ASF ${version} is now the latest stable release.\n\n` + body });
-              core.info(`Updated #${existing.number} for ${version}.`);
+              if (openIssue) {
+                await github.rest.issues.update({ ...here, issue_number: openIssue.number, title });
+                await github.rest.issues.createComment({ ...here, issue_number: openIssue.number, body: `**Update:** ASF ${version} is now the latest stable release.\n\n` + body });
+                core.info(`Updated #${openIssue.number} for ${version}.`);
+                return;
+              }
+              const issue = { ...here, title, body, labels, assignees: [here.owner] };
+              let created;
+              try {
+                created = (await github.rest.issues.create({ ...issue, type: 'Task' })).data;
+              } catch (error) {
+                // Issue types are an organisation feature on some accounts; open it without one rather than not at all
+                core.warning(`Couldn't set the issue type (${error.message}); opening it without one.`);
+                created = (await github.rest.issues.create(issue)).data;
+              }
+              core.info(`Opened #${created.number}.`);
+            }
+
+            if (process.env.PASSED !== 'true') {
+              await openOrUpdateIssue(`see what failed in [the run](${run}).`);
               return;
             }
 
-            const issue = { owner: context.repo.owner, repo: context.repo.repo, title, body, labels: ['dependencies', 'automated'], assignees: [context.repo.owner] };
-            let created;
-            try {
-              created = (await github.rest.issues.create({ ...issue, type: 'Task' })).data;
-            } catch (error) {
-              // Issue types are an organisation feature on some accounts; open it without one rather than not at all
-              core.warning(`Couldn't set the issue type (${error.message}); opening it without one.`);
-              created = (await github.rest.issues.create(issue)).data;
+            const result = JSON.parse(fs.readFileSync('retarget/result.json', 'utf8'));
+            const title = `build: target ASF ${version} (${result.new_plugin})`;
+
+            // Made through the API, without an author, so GitHub signs the commit
+            const { data: parent } = await github.rest.git.getCommit({ ...here, commit_sha: base });
+            const { data: files } = await github.rest.git.getTree({ ...here, tree_sha: parent.tree.sha, recursive: 'true' });
+            const tree = [{ path: 'ArchiSteamFarm', mode: '160000', type: 'commit', sha: result.submodule }];
+            for (const path of result.changed) {
+              const mode = files.tree.find((file) => file.path === path).mode;
+              tree.push({ path, mode, type: 'blob', content: fs.readFileSync(`retarget/${path}`, 'utf8') });
             }
-            core.info(`Opened #${created.number}.`);
+            const { data: newTree } = await github.rest.git.createTree({ ...here, base_tree: parent.tree.sha, tree });
+            const message = `${title}\n\nMoves the ASF submodule to the ${version} tag and passes the trim check against its win-x64 build, so installs on ASF ${version} get plugin updates.`;
+            const { data: commit } = await github.rest.git.createCommit({ ...here, message, tree: newTree.sha, parents: [base] });
+
+            // The branch can only exist already if an earlier run stopped before opening its pull request
+            const branch = `build/asf-${version}`;
+            try {
+              await github.rest.git.createRef({ ...here, ref: `refs/heads/${branch}`, sha: commit.sha });
+            } catch (error) {
+              if (error.status !== 422) throw error;
+              await github.rest.git.updateRef({ ...here, ref: `heads/${branch}`, sha: commit.sha, force: true });
+            }
+
+            const styles = result.same_styles
+              ? `- [x] ASF-ui's styles are the same as in ${result.old_asf}`
+              : '- [ ] ASF-ui\'s styles changed: compare the copied rules in `style.css` part 1, then update the ASF version it names';
+            const body = [
+              '## Summary',
+              '',
+              `Moves ${plugin} from ASF ${result.old_asf} to [ASF ${version}](${release}), as version ${result.new_plugin}.`,
+              '',
+              '## Changes',
+              '',
+              '| File | Change |',
+              '| :--- | :--- |',
+              `| \`ArchiSteamFarm\` | Submodule moved to the \`${version}\` tag ([ASF's changes](https://github.com/JustArchiNET/ArchiSteamFarm/compare/${result.old_asf}...${version})) |`,
+              ...result.changed.map((path) => `| \`${path}\` | New ASF or plugin version |`),
+              '',
+              '## Why',
+              '',
+              `- ${reason}`,
+              '',
+              '## Impact',
+              '',
+              `Merging releases ${result.new_plugin} for ASF ${version}. Installs still on ASF ${result.old_asf} stay on ${result.old_plugin} until ASF updates.`,
+              '',
+              '## Testing',
+              '',
+              `The ticked checks ran in [this run](${run}), which also has the built plugin to try. CI doesn't start by itself on a pull request opened by a workflow.`,
+              '',
+              '- [x] Tests pass',
+              `- [x] Builds and passes the trim check against ASF ${version}'s \`win-x64\` release`,
+              styles,
+              '- [ ] Loads in ASF',
+              '- [ ] Screenshots retaken (`tools/screenshots/take.sh`)',
+              ...(openIssue ? ['', `Closes #${openIssue.number}`] : [])
+            ].join('\n');
+
+            let pull;
+            try {
+              pull = (await github.rest.pulls.create({ ...here, title, body, head: branch, base: 'master' })).data;
+            } catch (error) {
+              await openOrUpdateIssue(`the changes are ready on the \`${branch}\` branch, but the pull request couldn't be opened (${error.message}). Check that **Allow GitHub Actions to create and approve pull requests** is on in Settings, Actions, General.`);
+              core.setFailed(`Couldn't open the pull request: ${error.message}`);
+              return;
+            }
+            await github.rest.issues.addLabels({ ...here, issue_number: pull.number, labels });
+            await github.rest.issues.addAssignees({ ...here, issue_number: pull.number, assignees: [here.owner] });
+            core.info(`Opened #${pull.number}.`);
+
+            // Retargets to earlier ASF releases are no longer needed. One with commits added by hand is left open.
+            const older = (await github.paginate(github.rest.pulls.list, { ...here, state: 'open', per_page: 100 }))
+              .filter((item) => item.number !== pull.number && item.head.repo?.full_name === `${here.owner}/${here.repo}` && item.head.ref.startsWith('build/asf-') && item.user.login === 'github-actions[bot]');
+            for (const item of older) {
+              const { data: commits } = await github.rest.pulls.listCommits({ ...here, pull_number: item.number });
+              const untouched = commits.length === 1;
+              await github.rest.issues.createComment({ ...here, issue_number: item.number, body: `Replaced by #${pull.number}, which targets ASF ${version}.` + (untouched ? '' : ' Left open because it has commits added by hand.') });
+              if (!untouched) continue;
+              await github.rest.pulls.update({ ...here, pull_number: item.number, state: 'closed' });
+              await github.rest.git.deleteRef({ ...here, ref: `heads/${item.head.ref}` });
+            }

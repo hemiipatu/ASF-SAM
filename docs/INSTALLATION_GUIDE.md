@@ -192,10 +192,9 @@ To update by hand instead:
 Each zip is built for one ASF version, because ASF's Windows build is trimmed. After ASF updates, wait for a release
 with a zip for the new ASF version (the plugin updater then installs it), or build one yourself:
 
-1. Check out the matching tag in the ASF submodule and set its `TargetFramework`:
+1. Move the plugin to the new ASF version (the submodule, the versions and the docs):
    ```bash
-   git -C ArchiSteamFarm fetch --tags
-   git -C ArchiSteamFarm checkout <new ASF version>
+   python3 tools/retarget.py <new ASF version>
    ```
 2. Check the plugin against the new release:
    ```bash
