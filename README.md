@@ -42,7 +42,7 @@ whose version you already have.
 
 | Your ASF | Zip | Built from |
 | :--- | :--- | :--- |
-| 7.0.0.12 | `ASFSamPlugin-7.x.x.x-ASF-7.0.0.12.zip` (7.0.0.11 up to 7.1.0.10; 0.8.0.0 before) | `master` |
+| 7.0.1.10 | `ASFSamPlugin-7.x.x.x-ASF-7.0.1.10.zip` (7.0.0.12 up to 7.1.0.25; 7.0.0.11 up to 7.1.0.10; 0.8.0.0 before) | `master` |
 | 6.3.11.7 | `ASFSamPlugin-6.x.x.x-ASF-6.3.11.7.zip` (0.7.x before) | `asf-v6` (fixes only) |
 
 Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/latest).
@@ -202,7 +202,7 @@ Each bot has a setting, **Run schedules** on its card on the **Schedules** page,
 | **Several at once** | Runs it alongside the queue |
 | **Ask each time** | Asks whether to **Queue it** or **Run alongside** |
 
-![The Schedules page: Alpha farms a game's cards while its achievements unlock, with two games up next and when they start; Beta plays one game, and an error has stopped another](docs/images/schedules.png)
+![The Schedules page: Alpha farms a game's cards while its achievements unlock, with two games up next and when they start; Beta plays one game, and an error has stopped another; Gamma is offline, so its schedule waits](docs/images/schedules.png)
 
 The page starts with the next unlock of any bot, then has a card per bot: what it's doing, its running, paused and stopped schedules, when the queued ones are likely to start, and the finished ones.
 
@@ -409,6 +409,8 @@ tools/package.sh
 `tools/package.sh` does a clean Release build, runs the trim check against ASF's `win-x64` release and writes `dist\ASFSamPlugin\` plus `dist\ASFSamPlugin-<version>-ASF-<ASF version>.zip`. The ASF submodule is pinned to the `6.3.11.7` tag; to target another ASF release, check out its tag in `ArchiSteamFarm\`, match its `TargetFramework` and run the script again.
 
 ### Screenshots
+
+`docs/images/dark/` holds the same pictures in dark mode. `THEMES=dark` or `THEMES=light` in front of the command below takes only one set.
 
 The screenshots in `docs/images/` come from demo data, not a real account: ASF-ui from ASF's release, the SAM page
 from `ASFSamPlugin/www/`, and made-up bots, games (one with DLC achievement sets), achievements and schedules served by
