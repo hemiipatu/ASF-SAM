@@ -98,6 +98,9 @@ changes on either of them:
 - **Holding a release:** put `[skip release]` on a line of its own in the merge commit's message (for example in the
   squash body) to wait until the other branch's change is merged too; that merge then releases both. A message that
   only mentions it within a sentence doesn't hold anything. If a release was held by mistake, run the workflow by hand.
+- **Merging during a release:** if either branch moves on while a release is building, that run publishes nothing and
+  starts again from the newest commits, because GitHub can refuse to release older ones. If a newer commit is held, it
+  stops instead.
 - **Trying it:** run the workflow by hand with **dry run** ticked (and the branches to build) to get both zips and the
   notes as a workflow artifact without publishing.
 

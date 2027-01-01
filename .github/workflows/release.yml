@@ -38,8 +38,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
+      actions: write # to start the release again, see "Check for Newer Commits"
     env:
       # Release numbers are v<SERIES>.<n>; n is one more than the highest existing v<SERIES>.* tag
       SERIES: '0.8.0'
@@ -177,8 +179,42 @@ jobs:
           name: release-v${{ steps.plan.outputs.number }}-dry-run
           path: out/
 
-      - name: Create GitHub Release
+      # GitHub can refuse to release a commit that is no longer its branch's newest (error 403, seen when a workflow
+      # change was merged during the build). The newest commits are released instead, unless one of them is held back.
+      - name: Check for Newer Commits
+        id: newest
         if: steps.plan.outputs.release == 'true' && env.DRY_RUN != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ASF7_REF: ${{ inputs.asf7_ref || 'master' }}
+          ASF6_REF: ${{ inputs.asf6_ref || 'asf-v6' }}
+        run: |
+          MOVED=false
+          HELD=false
+          check() {
+            local newest message
+            newest=$(git -C "$1" ls-remote origin "refs/heads/$2" | cut -f1)
+            # A line built from a commit instead of a branch has nothing newer to compare with
+            if [ -z "$newest" ] || [ "$newest" = "$(git -C "$1" rev-parse HEAD)" ]; then return; fi
+            echo "$2 has newer commits"
+            MOVED=true
+            message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$newest" --jq .commit.message | tr -d '\r')
+            if grep -qxE '[[:space:]]*\[skip release\][[:space:]]*' <<< "$message"; then HELD=true; fi
+          }
+          check asf7 "$ASF7_REF"
+          check asf6 "$ASF6_REF"
+          if [ "$MOVED" = false ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [ "$HELD" = true ]; then
+            echo "::warning::Nothing was released: a newer commit has a [skip release] line. Run this workflow by hand to release."
+          else
+            echo "::notice::There are newer commits, so this starts a new release from them."
+            gh workflow run release.yml --ref "$GITHUB_REF_NAME" -f "asf7_ref=$ASF7_REF" -f "asf6_ref=$ASF6_REF"
+          fi
+
+      - name: Create GitHub Release
+        if: steps.newest.outputs.publish == 'true'
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         with:
           tag: v${{ steps.plan.outputs.number }}
@@ -194,7 +230,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Mark Each Line's Released Commit
-        if: steps.plan.outputs.release == 'true' && env.DRY_RUN != 'true'
+        if: steps.newest.outputs.publish == 'true'
         run: |
           # asf<major>-<version> marks where each line's release notes start next time
           for LINE in asf7 asf6; do
