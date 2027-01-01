@@ -187,6 +187,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }} # the checkouts are in subfolders, so gh can't work it out
           ASF7_REF: ${{ inputs.asf7_ref || 'master' }}
           ASF6_REF: ${{ inputs.asf6_ref || 'asf-v6' }}
         run: |
