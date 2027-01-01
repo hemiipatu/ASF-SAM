@@ -242,6 +242,10 @@ internal class UserStatsHandler : ClientMsgHandler {
 		Dictionary<uint, uint> statValues = response.stats.GroupBy(static stat => stat.stat_id).ToDictionary(static group => group.Key, static group => group.Last().stat_value);
 		Dictionary<uint, List<uint>> unlockTimes = response.achievement_blocks.GroupBy(static block => block.achievement_id).ToDictionary(static group => group.Key, static group => group.Last().unlock_time);
 
+		// Asked once per DLC, not once per achievement: each answer goes through all the bot's licences
+		Dictionary<uint, bool?> owned = new();
+		bool? ownsOnce(uint dlcAppID) => owned.TryGetValue(dlcAppID, out bool? known) ? known : owned[dlcAppID] = OwnsApp(dlcAppID);
+
 		List<AchievementState> achievements = new(schema.Achievements.Count);
 
 		foreach (AchievementDefinition definition in schema.Achievements) {
@@ -253,7 +257,7 @@ internal class UserStatsHandler : ClientMsgHandler {
 			bool unlocked = statValues.TryGetValue(definition.StatId, out uint value) ? (value & mask) != 0 : unlockTime != 0;
 			DateTime? unlockedAt = unlocked && (unlockTime != 0) ? DateTimeOffset.FromUnixTimeSeconds(unlockTime).UtcDateTime : null;
 
-			achievements.Add(new AchievementState(definition, unlocked, unlockedAt, schema.CanUnlock(definition, OwnsApp)));
+			achievements.Add(new AchievementState(definition, unlocked, unlockedAt, schema.CanUnlock(definition, ownsOnce)));
 		}
 
 		List<StatState> stats = new(schema.Stats.Count);
@@ -609,14 +613,18 @@ internal class UserStatsHandler : ClientMsgHandler {
 		return new WriteResult(true, "OK");
 	}
 
-	private static void Complete<T>(ConcurrentDictionary<ulong, (ulong GameID, TaskCompletionSource<T> Tcs)> pending, JobID targetJobID, ulong gameID, T body) {
-		// Prefer the job id Steam echoes back; fall back to matching by game id in case it isn't set
-		if ((targetJobID != JobID.Invalid) && pending.TryRemove(targetJobID.Value, out (ulong GameID, TaskCompletionSource<T> Tcs) byJob)) {
-			byJob.Tcs.TrySetResult(body);
+	internal static void Complete<T>(ConcurrentDictionary<ulong, (ulong GameID, TaskCompletionSource<T> Tcs)> pending, JobID targetJobID, ulong gameID, T body) {
+		// Match by the job id Steam echoes back. One that isn't waiting any more timed out: it may hold another player's
+		// stats, so it mustn't answer a newer request for the same game
+		if (targetJobID != JobID.Invalid) {
+			if (pending.TryRemove(targetJobID.Value, out (ulong GameID, TaskCompletionSource<T> Tcs) byJob)) {
+				byJob.Tcs.TrySetResult(body);
+			}
 
 			return;
 		}
 
+		// No job id: match by game
 		foreach ((ulong jobID, (ulong pendingGameID, TaskCompletionSource<T> _)) in pending) {
 			if ((pendingGameID == gameID) && pending.TryRemove(jobID, out (ulong GameID, TaskCompletionSource<T> Tcs) byGame)) {
 				byGame.Tcs.TrySetResult(body);

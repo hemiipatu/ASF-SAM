@@ -110,7 +110,7 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 			// If any plugin throws, ASF drops every plugin's reply and answers "Unknown command!", so never let exceptions escape
 			bot.ArchiLogger.LogGenericException(e);
 
-			return bot.Commands.FormatBotResponse($"{nameof(SamPlugin)} error: {e.GetType().Name}: {e.Message}");
+			return access >= EAccess.Master ? bot.Commands.FormatBotResponse($"{nameof(SamPlugin)} error: {e.GetType().Name}: {e.Message}") : null;
 		}
 	}
 
@@ -122,6 +122,11 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 		string command = args[0].ToUpperInvariant();
 
 		if (command == "SAMHELP") {
+			// As ASF's own help: anyone who can message the bot gets here, so strangers get no answer
+			if (access < EAccess.FamilySharing) {
+				return null;
+			}
+
 			return bot.Commands.FormatBotResponse(
 				$"{Name} {Version}" + Environment.NewLine +
 				"samlist [bots] <appID> - list achievements ([x] = unlocked)" + Environment.NewLine +
@@ -133,16 +138,17 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 		}
 
 		if (command == "SAMSCHEDULE") {
-			if (access < EAccess.Master) {
-				return null;
-			}
-
 			string? filter = args.Length > 1 ? args[1] : null;
 			HashSet<Bot>? filterBots = filter != null ? Bot.GetBots(filter) : null;
 			StringBuilder status = new();
 
 			foreach (Scheduling.AchievementSchedule schedule in Scheduling.ScheduleManager.List()) {
 				if ((filterBots != null) && !filterBots.Any(candidate => string.Equals(candidate.BotName, schedule.BotName, StringComparison.OrdinalIgnoreCase))) {
+					continue;
+				}
+
+				// Master of one bot isn't Master of the others; a schedule whose bot is gone is the owner's to see
+				if ((Bot.BotsReadOnly != null) && Bot.BotsReadOnly.TryGetValue(schedule.BotName, out Bot? target) ? Commands.GetProxyAccess(target, access, steamID) < EAccess.Master : access < EAccess.Owner) {
 					continue;
 				}
 
@@ -165,7 +171,11 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 				}
 			}
 
-			return bot.Commands.FormatBotResponse(status.Length > 0 ? "Schedules:" + status : "No schedules. Create one on the /SAM web page.");
+			if (status.Length == 0) {
+				return access >= EAccess.Master ? bot.Commands.FormatBotResponse("No schedules. Create one on the /SAM web page.") : null;
+			}
+
+			return bot.Commands.FormatBotResponse("Schedules:" + status);
 		}
 
 		if (command is not ("SAMLIST" or "SAMUNLOCK" or "SAMLOCK")) {
@@ -178,11 +188,11 @@ internal sealed partial class SamPlugin : IBot, IBotCardsFarmerInfo, IBotCommand
 		int appIDIndex = args.Length - (isList ? 1 : 2);
 
 		if (appIDIndex is not (1 or 2)) {
-			return bot.Commands.FormatBotResponse(isList ? "Usage: samlist [bots] <appID>" : $"Usage: {args[0].ToLowerInvariant()} [bots] <appID> <apiName[,apiName...]|all>");
+			return access < EAccess.Master ? null : bot.Commands.FormatBotResponse(isList ? "Usage: samlist [bots] <appID>" : $"Usage: {args[0].ToLowerInvariant()} [bots] <appID> <apiName[,apiName...]|all>");
 		}
 
 		if (!uint.TryParse(args[appIDIndex], NumberStyles.None, CultureInfo.InvariantCulture, out uint appID) || (appID == 0)) {
-			return bot.Commands.FormatBotResponse($"Invalid appID: {args[appIDIndex]}");
+			return access < EAccess.Master ? null : bot.Commands.FormatBotResponse($"Invalid appID: {args[appIDIndex]}");
 		}
 
 		string? botNames = appIDIndex == 2 ? args[1] : null;

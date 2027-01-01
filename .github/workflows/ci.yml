@@ -12,6 +12,7 @@ permissions:
 jobs:
   build-and-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Repository
@@ -19,6 +20,7 @@ jobs:
         with:
           # The ArchiSteamFarm submodule (pinned to the targeted ASF release) is needed to build the plugin
           submodules: true
+          persist-credentials: false
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
@@ -45,7 +47,7 @@ jobs:
 
       - name: Check Package Contents
         run: |
-          # The package must hold exactly the plugin, its page and the license files
+          # The package must hold exactly the plugin, its page and the licence files
           expected=$(printf '%s\n' \
             ASFSamPlugin.dll LICENSE.txt LICENSES/Apache-2.0.txt THIRD-PARTY-NOTICES.md \
             www/app.js www/asf-ui-menu.js www/commands.js www/icons.js www/index.html www/style.css www/theme.js www/tooltip.js | sort)
