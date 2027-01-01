@@ -5,7 +5,7 @@
 	const $ = (id) => document.getElementById(id);
 	const API = "../Api/SAM";
 	// Must match the plugin DLL's version (checked by the build); a mismatch means www and the DLL were copied from different builds
-	const PAGE_VERSION = "7.1.0.26";
+	const PAGE_VERSION = "7.1.0.27";
 	const STORE_PASSWORD = "sam-ipc-password";
 	const STORE_BOT = "sam-bot";
 	const STORE_GAME_SORT = "sam-game-sort";
@@ -920,25 +920,29 @@
 	// pending: a prefetch of this game, used once when it opens (if it failed, Steam is asked again).
 	// Without one (refresh, after a commit or reset) the game always comes fresh from Steam.
 	async function reloadGame(pending = null) {
-		if (!state.game) return;
+		const game = state.game;
+		if (!game) return;
 		const path = gamePath();
-		if (!pending) forgetPrefetch(state.game.appID);
+		if (!pending) forgetPrefetch(game.appID);
 		busy(true);
 		try {
 			const json = await (pending ? pending.catch(() => readGame(path)) : readGame(path));
-			state.game.achievements = json.Result.Achievements || [];
-			state.game.stats = json.Result.Stats || [];
-			state.game.sets = json.Result.Sets || [];
-			state.game.revert = json.Result.Revert || null;
+			// Another game, or no game, was opened meanwhile
+			if (state.game !== game) return;
+			game.achievements = json.Result.Achievements || [];
+			game.stats = json.Result.Stats || [];
+			game.sets = json.Result.Sets || [];
+			game.revert = json.Result.Revert || null;
 			clearChanges();
 			achRows.rows.clear(); // each row's box compares with the state it was made from, and shows its unlock time
 			renderGame();
-			noteProgress(state.game.appID, state.game.achievements);
+			noteProgress(game.appID, game.achievements);
 		} catch (error) {
+			if (state.game !== game) return;
 			// A game Steam lists without achievements usually has no stats either: say so calmly instead of an error
-			const listed = state.games.find((game) => game.AppID === state.game.appID);
+			const listed = state.games.find((candidate) => candidate.AppID === game.appID);
 			if (listed && hasNoAchievements(listed)) {
-				$("game-summary").textContent = `AppID ${state.game.appID} · No achievements or stats`;
+				$("game-summary").textContent = `AppID ${game.appID} · No achievements or stats`;
 				fill($("achievements"), el("li", { class: "muted" }, "This game has no achievements, and Steam has no stats for it."));
 				fill($("stats"), el("li", { class: "muted" }, "This game has no editable stats."));
 				renderToolbar([]);
@@ -1290,6 +1294,7 @@
 
 	// Sends a write for the open game to Steam, then shows the game as Steam now has it
 	async function sendChanges(path, body, done) {
+		const target = gamePath();
 		busy(true);
 		$("revert").disabled = true;
 		try {
@@ -1302,7 +1307,8 @@
 		} finally {
 			await sleep(SETTLE_MS);
 			busy(false);
-			await reloadGame();
+			// Another game opened meanwhile keeps its own pending changes
+			if (state.game && gamePath() === target) await reloadGame();
 			$("revert").disabled = false;
 			state.committed = false;
 		}

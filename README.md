@@ -79,9 +79,9 @@ Both are in the [latest release](https://github.com/hemiipatu/ASF-SAM/releases/l
    ```
    <ASF folder>\plugins\ASFSamPlugin\
    ```
-   It contains `ASFSamPlugin.dll`, the `www\` folder and the license files; the DLL and `www\` must come from the same build.
+   It contains `ASFSamPlugin.dll`, the `www\` folder and the licence files; the DLL and `www\` must come from the same build.
 
-4. **Start ASF.** The log shows `SamPlugin 7.1.0.26 loaded` and `added a SAM link to ASF-ui's menu`.
+4. **Start ASF.** The log shows `SamPlugin 7.1.0.27 loaded` and `added a SAM link to ASF-ui's menu`.
 
 5. **Open ASF's web interface** (`http://localhost:1242/`), press **Ctrl+F5** once, and choose **SAM** in the side menu.
 
@@ -133,7 +133,7 @@ On a Mac, use **Cmd** instead of **Ctrl**.
 
 #### Commands
 
-All commands but `samhelp` need **Master** access. Without `[bots]` the command acts on the bot that received it.
+All commands but `samhelp` (**FamilySharing**) need **Master** access. Without `[bots]` the command acts on the bot that received it.
 
 On ASF-ui's **Commands** page, matches show under the input as you type: commands, bots, games by AppID or name, and
 the achievements the command can still change. **Tab** takes the first, a click takes any and **Esc** hides them. The
@@ -241,7 +241,7 @@ After installing and the first start, the plugin folder in ASF looks like this:
 ├── ASFSamPlugin.dll        # the plugin
 ├── LICENSE.txt             # zlib License
 ├── THIRD-PARTY-NOTICES.md  # credits for SAM, ASF-ui and Font Awesome
-├── LICENSES\Apache-2.0.txt # license text for the ASF-ui parts
+├── LICENSES\Apache-2.0.txt # licence text for the ASF-ui parts
 ├── www\                    # the SAM page (index.html, app.js, style.css, theme.js, icons.js, tooltip.js, asf-ui-menu.js, commands.js)
 ├── schedules\              # one <bot>_<appID>.json per schedule (created on first start), and bots.settings
 └── asf-ui\index.html       # ASF-ui's page plus the SAM menu script (regenerated every start)
@@ -383,7 +383,7 @@ must print `OK`.
 ## 🔒 Security
 
 - **IPC password:** The page and its API sit behind ASF's IPC password. The page reuses the password ASF-ui saved in the same browser and asks only if there is none or it is rejected.
-- **Command access:** All commands but `samhelp` need **Master** access, the same as ASF's own account-changing commands.
+- **Command access:** All commands but `samhelp` (**FamilySharing**) need **Master** access to the bot they act on, the same as ASF's own account-changing commands. Anyone else gets no answer.
 - **Protected data:** Achievements and stats that only game servers may set are never changed.
 - **No changes to ASF:** ASF's own files and configs are never modified; the menu entry is served from a copy of ASF-ui's page in the plugin folder.
 - **Network use:** Steam (through the bot's connection), Steam's CDNs for images, Steam Community for schedule profiles, and Google Fonts for ASF-ui's font.
@@ -393,7 +393,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 
 ### Automated Checks
 
-- CI checks the JavaScript syntax, builds the plugin from clean, runs the trim check against ASF's `win-x64` release, checks the package holds exactly the expected files, and uploads it.
+- CI checks the JavaScript syntax, runs the tests, builds the plugin from clean, runs the trim check against ASF's `win-x64` release, checks the package holds exactly the expected files, and uploads it.
 - CodeQL scans the C# code, the JavaScript and the GitHub Actions workflows on pushes, pull requests, and weekly. Alerts appear in the repository's Security tab; code scanning must be enabled for the repository, and CodeQL default setup disabled when using this advanced workflow.
 - A weekly health check confirms the services the plugin uses (Steam Community, Steam Hunters, Steam's CDN, Google Fonts, ASF's releases) are reachable, and opens an issue when one fails. While that issue is open it checks daily, and closes it once they all answer.
 - A daily check opens an issue when ASF has a newer stable release than `master` targets, because ASF's plugin updater only installs a zip built for the exact ASF version running.
@@ -478,7 +478,7 @@ the `asf-v6` branch, which runs the same script against ASF 6.3.11.7.
 | `SECURITY.md` | How to report a vulnerability privately | All |
 | `.editorconfig` | Line endings, indentation and encoding for editors | All |
 | `LICENSE.txt` | zlib License | All |
-| `THIRD-PARTY-NOTICES.md` | Credits and licenses for SAM, ASF-ui and Font Awesome | All |
+| `THIRD-PARTY-NOTICES.md` | Credits and licences for SAM, ASF-ui and Font Awesome | All |
 | `LICENSES/Apache-2.0.txt` | Apache License 2.0 text (ASF-ui) | All |
 | `README.md` | This file | All |
 
@@ -526,4 +526,4 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ---
 
-**Last Updated:** December 2026
+**Last Updated:** January 2027

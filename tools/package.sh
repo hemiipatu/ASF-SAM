@@ -27,7 +27,7 @@ rm -rf dist
 mkdir -p dist/ASFSamPlugin
 cp "$OUT/ASFSamPlugin.dll" dist/ASFSamPlugin/
 cp -r "$OUT/www" dist/ASFSamPlugin/
-# Licenses and attributions travel with every package
+# Licences and attributions travel with every package
 cp LICENSE.txt THIRD-PARTY-NOTICES.md dist/ASFSamPlugin/
 cp -r LICENSES dist/ASFSamPlugin/
 
