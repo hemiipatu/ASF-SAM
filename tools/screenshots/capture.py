@@ -18,6 +18,8 @@ BASE = sys.argv[1].rstrip("/")
 OUT = sys.argv[2]
 DARK = "dark" in sys.argv[3:]
 VIEWPORT = {"width": 1280, "height": 800}
+ACHIEVEMENTS = "#achievements li.row, #achievements .sam-set"
+PHONE = {"width": 390, "height": 844}
 
 # Steam's CDN addresses the pages use, served from the demo server instead
 ART = re.compile(r"https://[a-z.]*steamstatic\.com/.*?/apps/(\d+)/header\.jpg")
@@ -74,6 +76,29 @@ def fit(page, frame):
     page.set_viewport_size({"width": VIEWPORT["width"], "height": max(VIEWPORT["height"], height + 90)})
 
 
+def whole_rows(page, frame, rows, size=VIEWPORT):
+    """Change the window's height so it ends between two rows instead of through one. A page that nearly fits is shown whole."""
+    page.set_viewport_size(size)
+    page.wait_for_timeout(200)
+    change = frame.locator("body").evaluate("""(body, rows) => {
+        const rest = document.documentElement.scrollHeight - scrollY - innerHeight;
+        if (rest <= 120) return Math.max(0, rest);
+
+        const bar = document.getElementById("actions").getBoundingClientRect();
+        const end = bar.height ? bar.top : innerHeight; // the Commit bar covers the bottom of a game's page
+        const boxes = [...body.querySelectorAll(rows)].map((row) => row.getBoundingClientRect()).filter((box) => box.height);
+        const cut = boxes.find((box) => box.top < end && box.bottom > end);
+        if (!cut) return 0;
+
+        // Whichever is nearer: after the row that is cut, or before it. Half the gap between rows is kept
+        const above = Math.max(...boxes.filter((box) => box.bottom <= cut.top).map((box) => box.bottom));
+        const gap = Number.isFinite(above) ? Math.min(8, (cut.top - above) / 2) : 0;
+        return Math.round(cut.bottom - end < end - cut.top ? cut.bottom + gap - end : cut.top - gap - end);
+    }""", rows)
+    page.set_viewport_size({"width": size["width"], "height": size["height"] + change})
+    page.wait_for_timeout(300)
+
+
 def new_context(browser, theme="blue", dark=DARK, viewport=None, scale=1, mobile=False):
     """A fresh browser profile with ASF-ui's theme and dark mode set, as ASF-ui's UI Config saves them."""
     context = browser.new_context(
@@ -108,6 +133,7 @@ def open_schedules(page, frame):
 
 
 def open_commands(page):
+    page.set_viewport_size(VIEWPORT)
     page.goto(f"{BASE}/commands")
     terminal = page.locator(".terminal__input:not(.terminal__input--autocomplete)")
     terminal.wait_for()
@@ -144,12 +170,14 @@ def docs(browser):
     frame = sam_frame(page)
     frame.locator("#games > *").first.wait_for()
     settle(page, 1200)
+    whole_rows(page, frame, "#games > *")
     shot(page, "games-list")
 
     # A game's achievements, with two locked ones ticked so the pending changes and Commit show
     open_game(page, frame, "Clockwork Orchard")
     tick_locked(frame, 2)
     settle(page, 600)
+    whole_rows(page, frame, ACHIEVEMENTS)
     shot(page, "game-achievements")
     frame.locator("#discard").click()
 
@@ -159,10 +187,12 @@ def docs(browser):
     scroll_to(frame.locator("#sched-preview-box"), 14)
     page.mouse.move(1, VIEWPORT["height"] - 1)
     settle(page, 800)
+    whole_rows(page, frame, "#sched-preview-items > *")
     shot(page, "schedule-preview")
 
     # The Schedules page
     open_schedules(page, frame)
+    fit(page, frame)
     shot(page, "schedules")
 
     # ASF-ui's Commands page completing a SAM command
@@ -179,8 +209,10 @@ def gallery(browser):
         # Dark mode: the page follows ASF-ui's
         context = new_context(browser, dark=True)
         page, frame = open_sam(context)
+        whole_rows(page, frame, "#games > *")
         shot(page, "gallery/dark-games")
         open_game(page, frame, "Clockwork Orchard")
+        whole_rows(page, frame, ACHIEVEMENTS)
         shot(page, "gallery/dark-game")
         context.close()
 
@@ -188,12 +220,14 @@ def gallery(browser):
     context = new_context(browser, theme="purple")
     page, frame = open_sam(context)
     open_game(page, frame, "Frostline Couriers")
+    whole_rows(page, frame, ACHIEVEMENTS)
     shot(page, "gallery/theme-purple")
     context.close()
     if not DARK:
         context = new_context(browser, theme="orange", dark=True)
         page, frame = open_sam(context)
         open_schedules(page, frame)
+        fit(page, frame)
         shot(page, "gallery/theme-orange-dark")
         context.close()
 
@@ -204,6 +238,7 @@ def gallery(browser):
     frame.locator("#game-sort").select_option("progress-desc")
     frame.locator("#hide-complete").click()
     settle(page, 800)
+    whole_rows(page, frame, "#games > *")
     shot(page, "gallery/sort-and-hide")
 
     # Opening a game by its AppID
@@ -213,13 +248,14 @@ def gallery(browser):
     # The toolbar reflows under the pointer once the sort list resets, so move it off the buttons (no tooltip)
     page.mouse.move(1, VIEWPORT["height"] - 1)
     settle(page, 600)
-    shot(page, "gallery/open-appid", clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": 330})
+    shot(page, "gallery/open-appid", clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": 363})
     frame.locator("#game-search").fill("")
 
     # Filtering a game's achievements
     open_game(page, frame, "Clockwork Orchard")
     frame.locator("#ach-search").fill("clock")
     settle(page, 600)
+    whole_rows(page, frame, ACHIEVEMENTS)
     shot(page, "gallery/achievement-filter")
     frame.locator("#ach-search").fill("")
 
@@ -231,12 +267,14 @@ def gallery(browser):
     scroll_to(frame.locator("#achievements .sam-set").nth(1), 70)
     page.mouse.move(1, VIEWPORT["height"] - 1)
     settle(page, 800)
+    whole_rows(page, frame, ACHIEVEMENTS)
     shot(page, "gallery/dlc-groups")
     frame.locator("#group-by-set").click()
     frame.locator("#back").click()
     open_game(page, frame, "Clockwork Orchard")
 
     # Committing: the changes are listed first, then the result shows as a toast, and Revert offers to put them back
+    whole_rows(page, frame, ACHIEVEMENTS)
     tick_locked(frame, 3)
     frame.locator("#commit").click()
     frame.locator("#commit-dialog").wait_for(state="visible")
@@ -264,6 +302,7 @@ def gallery(browser):
     field.fill("50")
     field.dispatch_event("change")
     settle(page, 600)
+    whole_rows(page, frame, "#stats li.row")
     shot(page, "gallery/stats")
     frame.locator("#discard").click()
 
@@ -306,6 +345,9 @@ def gallery(browser):
     page.close()
     page, frame = open_sam(context)
     load_player(page, frame, "Lanternfield")
+    scroll_to(frame.locator("#sched-preview-box"), 14)
+    settle(page, 800)
+    whole_rows(page, frame, "#sched-preview-items > *")
     page.once("dialog", lambda dialog: dialog.accept())  # "Start this schedule?"
     frame.locator("#sched-start").click()
     frame.locator("#start-dialog").wait_for(state="visible")
@@ -323,12 +365,15 @@ def gallery(browser):
     context.close()
 
     # Phone: the games list, a game and the Schedules page on a narrow screen
-    context = new_context(browser, viewport={"width": 390, "height": 844}, scale=2, mobile=True)
+    context = new_context(browser, viewport=PHONE, scale=2, mobile=True)
     page, frame = open_sam(context)
+    whole_rows(page, frame, "#games > *", PHONE)
     shot(page, "gallery/phone-games")
     open_game(page, frame, "Clockwork Orchard")
+    whole_rows(page, frame, ACHIEVEMENTS, PHONE)
     shot(page, "gallery/phone-game")
     open_schedules(page, frame)
+    whole_rows(page, frame, "#schedules > *", PHONE)
     shot(page, "gallery/phone-schedules")
     context.close()
 

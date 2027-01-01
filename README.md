@@ -202,7 +202,7 @@ Each bot has a setting, **Run schedules** on its card on the **Schedules** page,
 | **Several at once** | Runs it alongside the queue |
 | **Ask each time** | Asks whether to **Queue it** or **Run alongside** |
 
-![The Schedules page: Alpha farms a game's cards while its achievements unlock, with two games up next and when they start; Beta plays one game, and an error has stopped another](docs/images/schedules.png)
+![The Schedules page: Alpha farms a game's cards while its achievements unlock, with two games up next and when they start; Beta plays one game, and an error has stopped another; Gamma is offline, so its schedule waits](docs/images/schedules.png)
 
 The page starts with the next unlock of any bot, then has a card per bot: what it's doing, its running, paused and stopped schedules, when the queued ones are likely to start, and the finished ones.
 
