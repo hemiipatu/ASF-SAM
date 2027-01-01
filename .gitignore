@@ -63,3 +63,7 @@ _ReSharper*/
 
 # Other build output
 out/
+
+# Python bytecode, which scripts leave behind in any project
+__pycache__/
+*.py[cod]
